@@ -37,9 +37,9 @@ Nenhuma implementação de funcionalidades, alteração de schema Prisma, execu�
 - [x] Configuração do .gitignore.
 - [x] Clonagem da base de referência do Alla Gestão.
 - [x] Verificação preliminar de arquivos sensíveis por nome.
-- [ ] Primeiro commit da documentação.
-- [ ] Criação do repositório privado no GitHub.
-- [ ] Configuração do workspace no VS Code.
+- [X] Primeiro commit da documentação.
+- [X] Criação do repositório privado no GitHub.
+- [X] Configuração do workspace no VS Code.
 - [ ] Auditoria técnica do código existente.
 - [ ] Verificação de credenciais inseridas no código.
 - [ ] Análise dos componentes candidatos ao reaproveitamento.
@@ -89,6 +89,11 @@ Atividades realizadas:
 - Verificação do commit de referência.
 - Verificação preliminar de arquivos sensíveis.
 - Simulação dos arquivos a serem incluídos no Git.
+- Primeiro commit da documentação: 917cb37.
+- Criação e vinculação do repositório ALLASOFTWARE/AllaArena.
+- Sincronização da branch main com o GitHub.
+- Configuração do workspace com AllaArena e AllaGestaoReferencia.
+- Definição dos limites de atuação da IA no AGENTS.md.
 
 Testes:
 
@@ -102,14 +107,21 @@ A implementação permanece condicionada à aprovação da arquitetura e da mode
 
 ## 6. Próxima sessão
 
-1. Finalizar o primeiro commit da documentação.
-2. Criar e vincular o repositório privado do Alla Arena.
-3. Configurar o workspace do VS Code.
-4. Enviar o prompt oficial da etapa 00 ao Codex.
-5. Auditar a base de referência.
-6. Produzir e revisar os documentos de arquitetura e modelagem.
-7. Apresentar as decisões pendentes aos responsáveis.
-8. Aguardar aprovação antes de implementar.
+1. Verificar as permissões do Codex no workspace.
+2. Enviar o prompt oficial da etapa 00.
+3. Realizar a auditoria técnica da base AllaGestaoReferencia.
+4. Verificar possíveis credenciais inseridas no código.
+5. Identificar os componentes candidatos ao reaproveitamento.
+6. Produzir a proposta completa de arquitetura.
+7. Produzir a modelagem do banco de dados, relacionamentos e dicionário de dados.
+8. Documentar os fluxos operacionais e a estratégia de integridade financeira.
+9. Definir a arquitetura de integração com a Evolution API.
+10. Definir a estratégia de testes e os critérios de aceitação.
+11. Apresentar ambiguidades, riscos e decisões pendentes.
+12. Atualizar o registro de progresso.
+13. Aguardar aprovação explícita de Laura e Alan.
+
+Não iniciar a implementação nesta sessão.
 
 ## 7. Registro obrigatório por sessão
 
