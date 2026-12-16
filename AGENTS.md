@@ -23,10 +23,6 @@ A base de referência corresponde ao repositório `ALLASOFTWARE/AllaSoftware`, b
 
 É expressamente proibido modificar, excluir, reorganizar ou executar alterações no repositório `AllaGestaoReferencia`.
 
-Durante o módulo 00, somente os documentos expressamente autorizados do AllaArena poderão ser criados ou modificados.
-
-Não instalar dependências, executar migrations, iniciar servidores, acessar bancos de produção, copiar credenciais ou implementar funcionalidades nesta etapa.
-
-A implementação somente poderá começar após aprovação explícita da arquitetura e da modelagem por Laura e Alan.
+Laura e Alan aprovaram a arquitetura, o modelo central, a modelagem progressiva e a preparação técnica do módulo 00. Estão autorizados arquivos de fundação, dependências locais, bancos locais isolados, testes e servidores locais; migrations apenas estruturais, revisadas e não destrutivas. Não implementar o módulo 01 ou regras comerciais antes da homologação e autorização. Não acessar produção, copiar credenciais ou alterar a referência.
 
 A presença de código no workspace não constitui autorização para modificá-lo.

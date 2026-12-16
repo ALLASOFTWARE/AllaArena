@@ -76,3 +76,83 @@ A SPEC permanece como fonte oficial dos requisitos.
 O plano de implementação permanece como referência obrigatória para a ordem de desenvolvimento.
 
 Nenhuma implementação deverá ser iniciada antes da aprovação da arquitetura e da modelagem do banco de dados.
+## 6. Revisão de arquitetura — sessão 002, 15/12/2026
+
+**Status:** recomendações e hipóteses abaixo aguardam Laura e Alan; não são regras aprovadas. Decisões já confirmadas constam da seção 1 e da SPEC. Implementação e módulo 01 continuam bloqueados até aprovação explícita da arquitetura e modelagem e atendimento dos critérios do módulo 00.
+
+| Criticidade | Questão, evidência e recomendação | Decisão necessária |
+|---|---|---|
+| Crítica | SPEC §7.3 exige API/provedor oficial compatível; RF25 e instrução da etapa fixam Evolution API, cuja versão/modo/compatibilidade oficial não foram informados. Não presumir que uma conexão específica satisfaça ambos. | Responsáveis devem esclarecer compatibilidade e, se necessário, aprovar correção da SPEC; nenhuma substituição unilateral. Bloqueia implementação da integração afetada. |
+| Crítica | Arquitetura financeira: referência usa Float e não garante os invariantes necessários; proposta usa Decimal, cobrança por origem/devedor/parcela, alocação, caixa e compensações auditadas. | Aprovar modelo, reconciliação de reabertura e exceções antes do módulo 02/06. |
+| Crítica | Excesso de pagamento e redução da comanda reaberta podem deixar crédito, troco ou devolução. | Aprovar regras de destino, autorização, limites, validade e uso de créditos; não descartar pagamentos anteriores. |
+| Crítica | Concorrência: exclusão de intervalos PostgreSQL e FKs compostas recomendadas; extensão e SQL além da expressividade usual do Prisma exigem validação. | Aprovar estratégia, versão e plano de migrations não destrutivas após avaliação. |
+| Alta | Credencial de criptografia tem fallback estático em `src/utils/crypto.js`; JWT no localStorage aumenta impacto de XSS. | Exigir segredo independente e falha segura; decidir sessões, rotação, revogação e tratamento de legado. Não reproduzir valor. |
+| Alta | Comissão por aluno/aula e salário combinado: base, momento e estornos ausentes. | Aprovar fórmula, vigência e tratamento de cancelamentos antes de automatizar; professor sem remuneração não gera despesa. |
+| Alta | Cliente único: nome/telefone isolados não identificam pessoa inequivocamente. | Definir identificador, duplicidade, cadastro sem telefone, resolução e unificação com histórico. |
+| Alta | Preço por faixa e recorrência: sobreposição, intervalo atravessando faixas, fuso, horizonte e conflitos de série não definidos. | Aprovar precedência, cálculo e comportamento parcial; não bloquear planejamento. |
+| Alta | Proporcional, arredondamento, vencimento 29–31, competência não mensal e políticas de inadimplência. | Recomendações: centavos determinísticos, último dia do mês curto e políticas configuráveis; responsáveis devem aprovar fórmula e datas. |
+| Alta | Rateio em centavos precisa de ordem estável para resto e distribuição de desconto. | Aprovar critério determinístico e tratamento dos pagamentos coletivos, sem alterar total. |
+| Alta | Reabrir com mesa já ocupada; itens transferidos entre comandas e estorno de pagamento já conciliado. | Definir destinos permitidos, reconciliação e autorização; proibir efeito automático ambíguo até decisão. |
+| Alta | Cancelamento de reserva paga: retenção, devolução parcial, crédito e prazos não especificados. | Aprovar políticas configuráveis, competência de autorização e tratamento contabilístico; registrar vínculo ao pagamento original. |
+| Alta | Evolution: versão, modo de conexão, webhook, idempotência remota e infraestrutura não conhecidos. | Identificar instalação e capacidades; timeout de resultado desconhecido exige reconciliação, sem promessa de exatamente uma entrega. |
+| Média | Caixa: sessões simultâneas, movimentos fora de sessão e ajustes após fechamento. | Definir regras por caixa/operador e permissão; guardar contagem por meio e trilha. |
+| Média | Privacidade, consentimento, retenção, exclusão, auditoria e backups. | Aprovar política LGPD, base de tratamento, prazo, RPO/RTO, testes e responsáveis. Não incluir dados pessoais em logs. |
+| Média | Infraestrutura, versão final das dependências, testes, gerenciamento de segredos e PWA offline. | Validar versões e CVEs, ambientes e ferramentas; recomendar cache somente de ativos públicos e nenhuma mutação offline por padrão. |
+| Média | Relatórios de lucro sem custo suficiente e critério econômico. | Aprovar definição de resultado de caixa/econômico; não apresentar margem exata sem base confiável. |
+| Média | Schema da referência, migrations e todos os controllers não foram revisados integralmente; busca de segredos é limitada. | Concluir auditoria estática, verificar migrations e dependências e executar baseline isolado quando autorizado; nenhuma classificação é garantia. |
+
+Não se recomenda alterar SPEC ou plano sem aprovação. Proposta pontual: esclarecer na SPEC §7 a relação entre exigência de canal oficial e o modo Evolution escolhido após identificação da instalação. Outras políticas podem ser registradas por decisão aprovada antes de eventual alteração normativa.
+
+## 7. Registro de decisões para revisão 00.2
+
+Todas as recomendações permanecem pendentes; a escolha da Evolution API e o reaproveitamento comercial já estão aprovados. Bloqueio imediato significa impedimento para implementação ou operação, não para continuar planejamento documental.
+
+| ID | Questão e alternativas | Recomendação e justificativa | Impacto / módulo | Limite para aprovação | Bloqueio imediato? |
+|---|---|---|---|---|---|
+| D01 | Arquitetura/modelo: aprovar ou revisar | revisar integralmente antes de aprovar, preservando SPEC | estrutura e banco / 00–09 | antes de implementar | Sim, implementação |
+| D02 | Evolution e canal: modo oficial compatível ou outro modo suportado | identificar versão, modo e compatibilidade; manter Evolution aprovada e esclarecer §7/RF25 | adaptador, política e operação / 08 | antes de implementar integração | Não ao planejamento |
+| D03 | Associação individual: manter grupo obrigatório ou permitir vínculo sem grupo | preservar RN02/RF05 até aprovação; se ampliar, aprovar mudança normativa | relacionamento e agenda / 04 | antes de implementar associação | Não ao planejamento |
+| D04 | Benefícios, horas e descontos: nenhum, descritivo ou saldo utilizável | definir condições, vigência e consumo rastreável antes de operacionalizar | modelo e cobrança / 04 | antes de implementar benefícios | Não |
+| D05 | Comissão: por matrícula, recebimento, aula ou combinação | validar base, competência, cancelamentos e aprovação; sem cálculo automático até então | remuneração e contas / 04 | antes da automação | Não |
+| D06 | Vencimento e proporcional: último dia ou outra regra; arredondamento | último dia e centavos determinísticos são recomendações, com fórmula a aprovar | mensalidades / 04 | antes da geração | Não |
+| D07 | Cancelamento e crédito: devolver, reter, creditar e prazos | política configurável com vínculo ao pagamento e autorização explícita | financeiro/agenda / 02–03 | antes desses fluxos | Não |
+| D08 | Rateio: ordem para centavo residual e descontos | ordenação estável aprovada e soma exata | alocações / 06 | antes do fechamento | Não |
+| D09 | Reabertura com mesa ocupada ou excesso pago: negar, desvincular ou remanejar; crédito/troco/devolução | impedir reocupação sem tratamento aprovado e preservar pagamentos | caixa/estoque/comanda / 06 | antes da reabertura | Não |
+| D10 | Cliente único: documento, telefone, combinação ou revisão manual | combinar identificadores com resolução humana para casos ambíguos; evitar dedução por nome | clientes e privacidade / 01 | antes do cadastro definitivo | Não |
+| D11 | Preços/recorrência: precedência, faixas atravessadas, horizonte e conflitos | definir precedência e transações por intervalo; nenhum overwrite silencioso | agenda / 03 | antes de reservar | Não |
+| D12 | Concorrência: exclusão PostgreSQL ou locks serializáveis | exclusão por quadra/intervalo e locks por saldo, sujeito a validação técnica | migrations/Prisma / 02–06 | antes de implementar invariantes | Não |
+| D13 | Sessões de caixa: uma por caixa ou simultâneas; lançamentos fora de sessão | uma sessão ativa por caixa é hipótese, sujeita à rotina real | caixa / 02 | antes de abertura/fechamento | Não |
+| D14 | Privacidade: retenção, anonimização, consentimento, RPO/RTO | política documentada, menor privilégio e restauração testada | todos, backup / 01/08/09 | antes de dados reais e publicação | Não |
+| D15 | PWA: offline para ativos ou para operações | somente ativos públicos em cache inicialmente; evita dados sensíveis obsoletos | experiência / 09 | antes da implementação PWA | Não |
+| D16 | Day Use coletivo: bloqueio de quadra, preço por período, capacidade | definir por arena sem frequência individual; não presumir direitos | agenda/comanda / 03/06 | antes do fluxo | Não |
+| D17 | Planos SaaS: vigência, limites, vencimento e suspensão | histórico versionado e suspensão sem apagar dados; decidir limites comerciais | plataforma / 01 | antes de gerir assinaturas | Não |
+| D18 | Sessão e segredos: cookies ou tokens e rotação | sessão curta, refresh revogável e segredo independente; validar CSRF/XSS | identidade/operação / 01 | antes de autenticação | Não |
+| D19 | Receita/lucro: caixa versus competência e custo disponível | separar recebido, vendido e pendente; não calcular margem exata sem custo | relatórios / 07 | antes de publicar indicador | Não |
+| D20 | Ambiente baseline: ferramentas, banco e migrations | banco novo isolado, dados sintéticos e suíte executável; não executar referência | critérios módulo 00 | antes de concluir 00 | Sim para concluir 00, não para planejar |
+
+O detalhamento e as alternativas são propostas. Revisão de D01 por Laura Gonçalves e Alan e autorização de implementação são condições explícitas; as demais decisões só bloqueiam seus fluxos conforme indicado. Sessão de preparação depende de autorização para operações hoje proibidas.
+
+## 8. Priorização para a transição incremental
+
+**Proposta, não aprovação.** A matriz D01–D20 permanece como histórico e detalhamento; o quadro abaixo define o momento de revisão, sem adiar invariantes estruturais de segurança, tenant e financeiro.
+
+| Quando | Decisões / foco | Efeito |
+|---|---|---|
+| Agora, antes de implementar | D01: aprovar ou revisar arquitetura, núcleo de dados e modelagem progressiva; confirmar stack recomendada e independência dos ambientes. D12/D18: concordar com os invariantes de isolamento, autorização, auditoria, Decimal, origem única, idempotência e concorrência, sem escolher cada detalhe físico. | Sem aprovação explícita de Laura e Alan, implementação bloqueada. A decisão não aprova operações de preparação hoje proibidas. |
+| Preparação do 00 | D20: autorizar explicitamente instalação, ambiente/banco e, separadamente, código/migrations quando necessários; escolher ferramentas e versões e demonstrar testes. | Critérios do plano permanecem obrigatórios antes de 01. |
+| Antes do módulo 01 | D10 identidade única do cliente; D17 planos e suspensão SaaS; detalhes de D18 sobre sessão/revogação e permissões. | Definir e aprovar critérios antes dos respectivos fluxos; não enfraquecer isolamento. |
+| Antes do módulo 02 e antes de usar nos demais | D07 créditos/estornos, D12 estratégia física de locks/constraints, D13 sessões de caixa; especificar operação de alocação e origem. | Necessários antes de implementar o núcleo financeiro; invariantes já são pressupostos para aprovação central. |
+| Antes do módulo 03 | D11 preços/recorrência e políticas de cancelamento pago relacionadas a D07. | Evitar conflito de agenda e dupla receita. |
+| Antes do módulo 04 | D03 associação individual apenas se alteração/interpretação da SPEC for aprovada; D04 benefícios, D05 comissão, D06 vencimento/proporcional. | Não alterar RN02 nem automatizar comissão sem decisão. |
+| Antes do módulo 06 | D08 rateio, D09 reabertura, D16 Day Use e configuração de estoque. | Proteger centavos, pagamentos e estoque. |
+| Antes dos módulos 07–09 | D19 resultado/lucro; D02 versão/modo da Evolution e divergência §7/RF25; D14 retenção/backup e D15 PWA. | Definir cada política antes do fluxo e antes de dados reais/publicação quando aplicável. |
+
+Perguntas indispensáveis agora: (1) aprovam a abordagem de modelagem progressiva, preservando SPEC e critérios do plano? (2) aprovam a arquitetura e o núcleo de dados/invariantes propostos, inclusive a stack recomendada, ou indicam ajustes? (3) após essa revisão, autorizam em etapa própria a preparação independente e quais operações dentre instalação, criação de banco, código de baseline e migrations? A aprovação técnica e a autorização operacional devem ser registradas separadamente para cada responsável/ação aplicável.
+
+## Aprovação e fundação técnica — sessão 007
+
+Laura e Alan aprovaram expressamente monólito modular, Node/Express, React/Vite, PostgreSQL/Prisma, modelo central e invariantes, modelagem progressiva e reaproveitamento seletivo. Autorizaram fundação técnica local e suas dependências/testes; não autorizaram módulo 01, produção, deploy ou alterações destrutivas. Os detalhes de cada domínio continuam sujeitos a aprovação anterior à respectiva implementação.
+
+Ambiente observado: Node 22.22.1, npm 10.9.4, cliente `psql` 15.5; versão do servidor PostgreSQL não verificada. Fixados Express 5.3.0, React/React DOM 19.3.1, Vite 7.3.8, Prisma/adapter 7.10.1, pg 8.23.1, cors 2.8.6 e dotenv 18.0.10 nos manifests/locks. Node 22 instalado atende aos requisitos oficiais do Prisma 7; a linha Node 22 é LTS e Express 5 suporta Node 18+. Prisma 6.19.3 inicialmente apresentou avisos altos; a atualização para 7.10.1 e override de `effect` 3.22.6 eliminaram os avisos reportados na instalação. O override deve ser revisado em atualizações do Prisma e após alterações de dependências; `npm audit` não prova ausência de vulnerabilidades. Referências: [Prisma 7 requisitos](https://www.prisma.io/docs/orm/v7/reference/system-requirements), [Prisma adapters](https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/database-drivers), [Express suporte](https://expressjs.com/en/support/), [Node releases](https://nodejs.org/en/about/previous-releases).
+
+Escolhida baseline sem modelos e sem migration, pois nenhuma tabela é necessária para verificar conectividade. Na sessão 008, os responsáveis informaram a configuração dos bancos e usuários isolados e a aprovação das validações, registradas em `progresso.md`.
