@@ -37,3 +37,7 @@ IDs abaixo são referenciados individualmente em `rastreabilidade-requisitos.md`
 | P09 — RF24, RNF02/07/08, UC15 | Instalar em navegadores compatíveis; operar fluxo de garçom em telefone e teclado; negar relatório/ajuste indevido; inspeção do cache não encontra respostas sensíveis; backup restaurado em ambiente isolado reconcilia dados e tempos com RPO/RTO aprovados. |
 
 Nenhum item acima é resultado de teste. Critério de aprovação: todos os asserts do grupo, incluindo inspeção persistida, passam no ambiente definido; qualquer falha de integridade, isolamento ou segurança bloqueia avanço do módulo correspondente.
+
+## Evidências parciais do módulo 01
+
+As suítes `npm test`, `npm run test:db`, `npm run test:module01:db`, `npm run test:module01:http` e `npm run test:module01:concurrency` têm responsabilidades diferentes; os resultados concretos e os ambientes estão em `progresso.md`. `npm run test:module01:browser` só deve rodar no cluster temporário dedicado descrito no README, pois cria fixtures persistentes. Exercita Chrome headless, SMTP de captura, dois tenants e concorrência; não substitui validação manual de acessibilidade, segurança nem cobre toda a matriz A01. Não usar bancos de desenvolvimento para testes.

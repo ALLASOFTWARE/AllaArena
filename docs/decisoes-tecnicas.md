@@ -156,3 +156,34 @@ Laura e Alan aprovaram expressamente monólito modular, Node/Express, React/Vite
 Ambiente observado: Node 22.22.1, npm 10.9.4, cliente `psql` 15.5; versão do servidor PostgreSQL não verificada. Fixados Express 5.3.0, React/React DOM 19.3.1, Vite 7.3.8, Prisma/adapter 7.10.1, pg 8.23.1, cors 2.8.6 e dotenv 18.0.10 nos manifests/locks. Node 22 instalado atende aos requisitos oficiais do Prisma 7; a linha Node 22 é LTS e Express 5 suporta Node 18+. Prisma 6.19.3 inicialmente apresentou avisos altos; a atualização para 7.10.1 e override de `effect` 3.22.6 eliminaram os avisos reportados na instalação. O override deve ser revisado em atualizações do Prisma e após alterações de dependências; `npm audit` não prova ausência de vulnerabilidades. Referências: [Prisma 7 requisitos](https://www.prisma.io/docs/orm/v7/reference/system-requirements), [Prisma adapters](https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/database-drivers), [Express suporte](https://expressjs.com/en/support/), [Node releases](https://nodejs.org/en/about/previous-releases).
 
 Escolhida baseline sem modelos e sem migration, pois nenhuma tabela é necessária para verificar conectividade. Na sessão 008, os responsáveis informaram a configuração dos bancos e usuários isolados e a aprovação das validações, registradas em `progresso.md`.
+
+## Revisão para planejamento do módulo 01
+
+A autorização atual cobre o planejamento, não implementação nem migrations. `plano-modulo-01.md` apresenta as decisões por fluxo: D10 identidade e duplicidade de cliente; D17 planos, transições e suspensão SaaS; D18 sessões, recuperação, canal de entrega e bootstrap; e identidade por arena versus conta compartilhada, junto à precedência de permissões e à atribuição de administrador. As propostas não estão aprovadas e não alteram a SPEC nem o núcleo aprovado; em particular, substituir usuário por arena por identidade compartilhada exige aprovação explícita. D14 permanece necessária antes de dados reais/publicação. Detalhes financeiros, agenda e Evolution aguardam seus respectivos módulos.
+
+## Decisões aprovadas por Laura — implementação do módulo 01
+
+Em 15/12/2026, Laura aprovou o plano e autorizou implementação progressiva: cliente com nome obrigatório, CPF opcional validado e único por arena, telefone opcional com alerta de duplicidade e nomes iguais permitidos; contas independentes por arena, e-mail único na arena e login com slug; perfis proprietário, administrador, financeiro, atendente e garçom, overrides com negativa prevalente, proteção contra escalada e do último proprietário, administração atribuída só pelo proprietário. Sessões opacas revogáveis em cookies protegidos com CSRF, Argon2id, recuperação por e-mail com token de uso único, rate limiting e criação do primeiro superadmin por script sem credenciais fixas. Assinatura SaaS manual com estados em teste, ativa, vencida, suspensa e cancelada, planos configuráveis, sem gateway ou exclusão automática; administrador de arena suspensa pode consultar dados enquanto operações comerciais novas ficam bloqueadas. As regras não autorizam recursos de módulos posteriores ou acesso a produção. Outras ambiguidades seguem pendentes quando pertinentes.
+
+## Limite de usuários SaaS — decisão de Laura
+
+A SPEC prevê limite configurável de usuários por plano. Laura decidiu que contam somente usuários ativos, incluindo o proprietário, e que não se criam usuários além do proprietário inicial enquanto a arena não tiver assinatura vigente. A reativação de usuários também exige assinatura vigente e respeita o mesmo limite. A contagem, o cadastro e a reativação devem ser protegidos contra concorrência.
+
+
+## Complemento D17 e D18 — 17/12/2026
+
+Regras de assinatura e hierarquia aprovadas por Laura.
+
+- Política centralizada em assinaturaService.js.
+- Validação de vigência compartilhada entre cadastro e
+  reativação de usuários.
+- Tolerância calculada por dias civis, adotando provisoriamente
+  America/Sao_Paulo.
+- Gestão dos estados da assinatura permanece manual.
+- Assinatura vencida sem data de vencimento não autoriza
+  operações dependentes de vigência.
+- Hierarquia baseada nas permissões efetivas e na proteção
+  dos perfis OWNER e ADMIN.
+- Nenhuma migration adicional foi necessária.
+- Os módulos comerciais deverão reutilizar a política central
+  de vigência, sem duplicar sua implementação.

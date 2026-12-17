@@ -35,19 +35,92 @@ Outbox transacional e job persistente em PostgreSQL são recomendação inicial 
 
 A unicidade local evita duplicação interna, mas timeout após aceitação remota deixa resultado indeterminado: não reenviar cegamente; consultar/reconciliar por identificador se a versão permitir, senão manter estado incerto para decisão operacional. Entrega exatamente uma vez não pode ser garantida sem suporte do provedor. Desconexão pausa, alerta e preserva pendências; na retomada revalidar elegibilidade e expiração. Disponibilidade, bloqueios e compatibilidade oficial do canal permanecem riscos.
 
-## Estrutura sugerida
+
+## Estrutura adotada — módulo 01
+
+O Alla Arena utiliza um monólito modular organizado
+em camadas, seguindo o padrão estrutural do Alla Gestão,
+com implementação, repositório e banco independentes.
 
 ```text
-src/  server.js  config/  middlewares/  routes/  controllers/
-      modules/{identidade,clientes,financeiro,agenda,ensino,estoque,comandas,relatorios}/
-      integrations/evolution/  jobs/  services/  utils/
-prisma/  schema.prisma  migrations/
-frontend/src/  pages/  components/  services/  routes/  modules/
-tests/  unit/  integration/  api/  e2e/  security/
-docs/  (especificação, decisões, fluxos, testes e progresso)
+AllaArena/
+├── src/
+│   ├── config/
+│   ├── controllers/
+│   ├── middlewares/
+│   ├── routes/
+│   ├── services/
+│   ├── utils/
+│   ├── validators/
+│   ├── app.js
+│   └── server.js
+├── frontend/
+│   └── src/
+│       ├── components/
+│       ├── layouts/
+│       ├── pages/
+│       ├── routes/
+│       ├── services/
+│       ├── utils/
+│       ├── App.jsx
+│       ├── ArenaPanel.jsx
+│       ├── PlatformPanel.jsx
+│       ├── index.css
+│       └── main.jsx
+├── prisma/
+│   ├── schema.prisma
+│   └── migrations/
+├── scripts/
+├── tests/
+├── docs/
+├── AGENTS.md
+├── README.md
+└── package.json
 ```
 
-Estrutura lógica proposta, não movimentação física. Mantém backend na raiz conforme referência e separa casos de uso por domínio; pastas só serão materializadas após aprovação. Configuração por variáveis de ambiente documentadas sem valores reais. Estratégia financeira, modelo e fluxos estão em `modelo-dados.md` e `fluxos-operacionais.md`; auditoria e testes em seus respectivos documentos.
+### Responsabilidades do backend
+
+- config: configuração e validação do ambiente.
+- controllers: tratamento das requisições e respostas HTTP.
+- middlewares: autenticação, autorização, CSRF e erros.
+- routes: definição dos endpoints e permissões.
+- services: regras de negócio, transações e persistência.
+- utils: funções auxiliares reutilizáveis.
+- validators: validação e normalização de entradas.
+- app.js: configuração e composição da aplicação Express.
+- server.js: inicialização e encerramento da aplicação.
+
+### Responsabilidades do frontend
+
+- components: componentes reutilizáveis da interface.
+- layouts: estruturas compartilhadas de apresentação.
+- pages: telas específicas de cada funcionalidade.
+- routes: navegação e proteção de rotas.
+- services: comunicação com a API.
+- utils: funções auxiliares e permissões.
+- App.jsx: composição principal da aplicação.
+- ArenaPanel.jsx: organização do painel operacional.
+- PlatformPanel.jsx: organização do painel SaaS.
+- index.css: estilos globais e identidade visual.
+- main.jsx: inicialização do React.
+
+### Diretrizes de implementação
+
+- Preservar a separação entre os domínios comerciais.
+- Concentrar regras de negócio nos services.
+- Definir permissões explicitamente nas rotas protegidas.
+- Obter o contexto empresarial da sessão autenticada.
+- Manter identidades operacionais e de plataforma separadas.
+- Reutilizar componentes sem duplicar regras de negócio.
+- Criar novas estruturas somente quando necessárias.
+- Preservar transações, auditoria e isolamento multiempresa.
+- Modelar progressivamente os módulos futuros.
+
+As antigas pastas src/http e src/modules foram
+removidas após a migração dos componentes e imports.
+
+A organização em camadas não altera as fronteiras
+dos domínios nem as dependências do plano de implementação.
 
 ## Complemento 00.2: SaaS, Evolution e preparação futura
 
@@ -91,3 +164,74 @@ Nenhuma dessas operações foi executada nesta sessão. Aprovar arquitetura/mode
 A estrutura inicial aprovada está em `src/config`, `src/http`, `src/server.js`, `prisma`, `tests` e `frontend`. O Express separa criação da aplicação e inicialização; lê configuração validada, restringe CORS, padroniza erros e registra mensagens sem conteúdo de exceções ou URLs. `/health` verifica o processo; `/health/database` executa `SELECT 1` via Prisma/adapter PostgreSQL e não expõe detalhes de falhas. SIGINT/SIGTERM fecham servidor e conexão. A página temporária consulta `/health`; não implementa domínios comerciais.
 
 O Prisma 7 usa `prisma.config.js`, schema sem modelos e adapter `pg`; nenhuma migration foi criada. A URL é validada para localhost e o nome exclusivo de desenvolvimento ou testes, sem parâmetros de conexão adicionais. Conforme validação informada pelos responsáveis na sessão 008, os bancos e usuários independentes estão configurados, o acesso cruzado foi negado e o teste real de integração passou. A validação da URL é uma proteção adicional, não substitui as permissões do PostgreSQL. A configuração atual é restrita ao desenvolvimento local, não é configuração de produção.
+
+## Módulo 01 em desenvolvimento
+
+O schema agora contém os modelos do módulo 01 e três migrations incrementais; os registros anteriores descrevem a baseline histórica. Sessões opacas de arena e plataforma usam cookies distintos, hash no banco, expiração e CSRF, com autorização e escopo aplicados no backend. Perfis e permissões individuais têm negativa explícita prevalente; alterações de acesso revogam sessões. A criação e reativação de usuários serializam a contagem de ativos pela arena. Operações críticas implementadas gravam auditoria em transação. Essas propriedades devem continuar sendo verificadas nos testes e não substituem revisão de segurança.
+
+O limitador usa contadores no PostgreSQL compartilhados entre instâncias e limpeza limitada de expirados. Recuperações respondem antes da busca e do envio para reduzir diferenças de tempo, e o SMTP implementado é restrito a captura local. A fila em memória não garante entrega após encerramento; capacidade sob carga, infraestrutura de produção, segredos e operação ainda exigem trabalho específico. O módulo permanece em desenvolvimento; consulte `progresso.md` para testes reais e pendências.
+
+
+## Consolidação estrutural — módulo 01
+
+Em 17/12/2026, foi consolidada a organização em camadas
+do backend e frontend, seguindo o padrão estrutural
+do Alla Gestão sem modificar o repositório de referência.
+
+O frontend possui painéis independentes para plataforma
+SaaS e operação da arena, com navegação por rotas,
+layouts compartilhados e componentes reutilizáveis.
+
+A autorização administrativa passou a utilizar permissões
+explícitas em cada endpoint, eliminando a dependência
+de comparações textuais com o caminho da requisição.
+
+A sequência administrativa é:
+
+1. Autenticação da sessão.
+2. Validação CSRF para métodos de alteração.
+3. Identificação do contexto empresarial.
+4. Verificação da permissão específica da rota.
+5. Execução do controller e service.
+
+Foram aprovados testes de regressão contra variações
+de maiúsculas, minúsculas e barras finais nas URLs
+administrativas.
+
+A suíte unitária e HTTP com dependências simuladas
+possui 43 testes aprovados e nenhuma falha.
+
+A homologação definitiva depende dos testes reais
+de integração e da validação funcional do módulo 01.
+
+
+## Complemento da arquitetura — 17/12/2026
+
+Estrutura atual do backend:
+
+- src/config
+- src/controllers
+- src/middlewares
+- src/routes
+- src/services
+- src/utils
+- src/validators
+- src/app.js
+- src/server.js
+
+Estrutura atual do frontend:
+
+- frontend/src/components
+- frontend/src/layouts
+- frontend/src/pages
+- frontend/src/routes
+- frontend/src/services
+- frontend/src/utils
+
+A função requireOperationalSubscription centraliza a
+verificação de vigência. Operações comerciais futuras deverão
+utilizá-la na transação correspondente, respeitando o lock
+da arena e os controles de concorrência.
+
+A função canManageUser centraliza a comparação da hierarquia
+e das permissões efetivas para alterações administrativas.

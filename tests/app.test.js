@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createApp } from '../src/http/app.js';
+import { createApp } from '../src/app.js';
 
 async function withServer(database, action) {
   const app = createApp({ config: { corsOrigin: 'http://127.0.0.1:5173' }, database, logger: { error() {} } });

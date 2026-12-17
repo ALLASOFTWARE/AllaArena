@@ -5,3 +5,215 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  OVERDUE
+  SUSPENDED
+  CANCELED
+}
+
+enum RoleKind {
+  OWNER
+  ADMIN
+  FINANCE
+  ATTENDANT
+  WAITER
+  STOCK
+}
+
+model Arena {
+  id            String         @id @default(uuid()) @db.Uuid
+  slug          String         @unique
+  name          String
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
+  users         User[]
+  roles         Role[]
+  clients       Client[]
+  subscriptions Subscription[]
+  auditEvents   AuditEvent[]
+}
+
+model PlatformUser {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  name         String
+  passwordHash String
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  sessions     PlatformSession[]
+  resets       PlatformPasswordReset[]
+  auditEvents  AuditEvent[]
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  arenaId     String           @db.Uuid
+  kind        RoleKind
+  arena       Arena            @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  permissions RolePermission[]
+  users       User[]
+  @@unique([arenaId, id])
+  @@unique([arenaId, kind])
+}
+
+model RolePermission {
+  id         String  @id @default(uuid()) @db.Uuid
+  arenaId    String  @db.Uuid
+  roleId     String  @db.Uuid
+  permission String
+  role       Role    @relation(fields: [arenaId, roleId], references: [arenaId, id], onDelete: Restrict)
+  @@unique([arenaId, roleId, permission])
+}
+
+model User {
+  id           String           @id @default(uuid()) @db.Uuid
+  arenaId      String           @db.Uuid
+  roleId       String           @db.Uuid
+  email        String
+  name         String
+  passwordHash String
+  active       Boolean          @default(true)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
+  arena        Arena            @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  role         Role             @relation(fields: [arenaId, roleId], references: [arenaId, id], onDelete: Restrict)
+  permissions  UserPermission[]
+  sessions     UserSession[]
+  resets       UserPasswordReset[]
+  auditEvents  AuditEvent[]
+  @@unique([arenaId, id])
+  @@unique([arenaId, email])
+}
+
+model UserPermission {
+  id         String  @id @default(uuid()) @db.Uuid
+  arenaId    String  @db.Uuid
+  userId     String  @db.Uuid
+  permission String
+  allowed    Boolean
+  user       User    @relation(fields: [arenaId, userId], references: [arenaId, id], onDelete: Restrict)
+  @@unique([arenaId, userId, permission])
+}
+
+model UserSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  arenaId   String    @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  csrfHash  String
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [arenaId, userId], references: [arenaId, id], onDelete: Restrict)
+  @@index([arenaId, userId])
+}
+
+model PlatformSession {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  tokenHash String       @unique
+  csrfHash  String
+  expiresAt DateTime     @db.Timestamptz(3)
+  revokedAt DateTime?    @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+  user      PlatformUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model UserPasswordReset {
+  id        String    @id @default(uuid()) @db.Uuid
+  arenaId   String    @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  user      User      @relation(fields: [arenaId, userId], references: [arenaId, id], onDelete: Restrict)
+}
+
+model PlatformPasswordReset {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  tokenHash String       @unique
+  expiresAt DateTime     @db.Timestamptz(3)
+  usedAt    DateTime?    @db.Timestamptz(3)
+  user      PlatformUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model SaasPlan {
+  id        String            @id @default(uuid()) @db.Uuid
+  name      String
+  active    Boolean           @default(true)
+  versions  SaasPlanVersion[]
+}
+
+model SaasPlanVersion {
+  id            String         @id @default(uuid()) @db.Uuid
+  planId        String         @db.Uuid
+  amount        Decimal        @db.Decimal(18, 2)
+  trialDays     Int
+  toleranceDays Int
+  userLimit     Int
+  courtLimit    Int
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  plan          SaasPlan       @relation(fields: [planId], references: [id], onDelete: Restrict)
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id        String             @id @default(uuid()) @db.Uuid
+  arenaId   String             @db.Uuid
+  versionId String             @db.Uuid
+  status    SubscriptionStatus
+  startsAt  DateTime           @db.Timestamptz(3)
+  dueDate   DateTime?          @db.Date
+  endedAt   DateTime?          @db.Timestamptz(3)
+  arena     Arena              @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  version   SaasPlanVersion    @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  @@index([arenaId, startsAt])
+}
+
+model Client {
+  id          String    @id @default(uuid()) @db.Uuid
+  arenaId     String    @db.Uuid
+  name        String
+  cpf         String?
+  phone       String?
+  birthDate   DateTime? @db.Date
+  notes       String?
+  creditLimit Decimal?  @db.Decimal(18, 2)
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  arena       Arena     @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  @@unique([arenaId, id])
+  @@unique([arenaId, cpf])
+  @@index([arenaId, phone])
+  @@index([arenaId, name])
+}
+
+model AuditEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  arenaId        String?       @db.Uuid
+  userId         String?       @db.Uuid
+  platformUserId String?       @db.Uuid
+  action         String
+  entity         String
+  entityId       String
+  reason         String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  arena          Arena?        @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  user           User?         @relation(fields: [arenaId, userId], references: [arenaId, id], onDelete: Restrict)
+  platformUser   PlatformUser? @relation(fields: [platformUserId], references: [id], onDelete: Restrict)
+  @@index([arenaId, createdAt])
+}
+
+// Contadores técnicos de autenticação compartilhados entre processos.
+model AuthThrottle {
+  key       String   @id @db.VarChar(64)
+  count     Int
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([expiresAt])
+}

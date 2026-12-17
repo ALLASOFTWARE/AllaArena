@@ -1,4 +1,0 @@
-:root { font-family: system-ui, sans-serif; color: #172336; background: #f4f6f8; }
-body { margin: 0; }
-main { max-width: 36rem; margin: 12vh auto; padding: 2rem; }
-button { background: #135c55; color: white; padding: .75rem 1rem; border: 0; border-radius: .35rem; font: inherit; cursor: pointer; }

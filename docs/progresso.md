@@ -2,20 +2,20 @@
 
 ## 1. Estado atual
 
-Módulo atual: 00 — Preparação e auditoria.
+Módulo atual: 01 — Multiempresa, autenticação e pessoas.
 
-Estado: CONCLUÍDO e homologado tecnicamente, com base nas validações confirmadas pelos responsáveis na sessão 008.
+Estado: CONCLUÍDO E HOMOLOGADO TECNICAMENTE NO AMBIENTE LOCAL. Módulo 00 concluído e homologado tecnicamente conforme sessão 008.
 
-Fase atual: encerramento do módulo 00 e aguardando aprovação para o próximo passo. Auditoria estática concluída no escopo documentado; arquitetura e núcleo aprovados, com modelagem progressiva.
+Fase atual: encerramento técnico do módulo 01. Auditoria estática concluída no escopo documentado; arquitetura e núcleo aprovados, com modelagem progressiva.
 
 A autorização de reaproveitamento comercial foi confirmada em 15/12/2026.
 
-Fundação técnica implementada; os responsáveis confirmaram bancos independentes, integração real e validação da interface. Não há funcionalidades comerciais, modelos de domínio físicos nem migrations. O módulo 01 permanece não iniciado e depende de autorização específica.
+Fundação técnica implementada; os responsáveis confirmaram bancos independentes, integração real e validação da interface. O módulo 01 possui modelos físicos e três migrations aplicadas; os módulos comerciais ainda não foram iniciados. A implementação e migrations não destrutivas do módulo 01 foram autorizadas por Laura.
 
 ## 2. Progresso dos módulos
 
 - Módulo 00 — Preparação e auditoria: CONCLUÍDO e homologado tecnicamente.
-- Módulo 01 — Multiempresa, autenticação e pessoas: NÃO INICIADO.
+- Módulo 01 — Multiempresa, autenticação e pessoas: CONCLUÍDO.
 - Módulo 02 — Núcleo financeiro e caixas: NÃO INICIADO.
 - Módulo 03 — Quadras, preços e agenda: NÃO INICIADO.
 - Módulo 04 — Associações, alunos e professores: NÃO INICIADO.
@@ -103,7 +103,7 @@ A implementação permanece condicionada à aprovação da arquitetura e da mode
 
 ## 6. Próxima sessão
 
-Aguardar aprovação dos responsáveis sobre o encerramento e, separadamente, autorização para planejar ou iniciar o módulo 01. Revisar o desenho e as decisões do domínio antes de implementá-lo.
+Implementar o módulo 01 e registrar testes, limitações e homologação antes de avançar.
 
 ## 7. Registro obrigatório por sessão
 
@@ -130,7 +130,7 @@ Não avançar para o módulo seguinte sem atender aos critérios de conclusão e
 
 ## 8. Restrição vigente
 
-O núcleo e a fundação foram aprovados; a implementação do módulo 01 e de regras comerciais depende de autorização específica. A modelagem de cada domínio será detalhada e aprovada antes da respectiva implementação.
+O núcleo, a fundação e a implementação do módulo 01 foram aprovados; módulos posteriores dependem de autorização específica. A modelagem de cada domínio será detalhada e aprovada antes da respectiva implementação.
 ## 9. Sessão 002 — 15/12/2026
 
 Módulo 00 — EM ANDAMENTO. Objetivo: auditoria estática e propostas de arquitetura, dados, fluxos e testes; sem implementação.
@@ -208,3 +208,222 @@ Alterados nesta sessão: `docs/progresso.md` e `docs/estrategia-testes.md`. Os d
 ### Sessão 009 — 15/12/2026: versionamento do módulo 00
 
 Laura aprovou o relatório de encerramento e autorizou o commit `feat: concluir fundação técnica do módulo 00` e o push para `origin/main`. Confirmados repositório AllaArena e branch `main`; referência limpa no commit `a4864ae`. Revisados o estado Git, os exemplos de ambiente, as regras de exclusão e os arquivos candidatos; busca heurística por padrões selecionados de credenciais não encontrou correspondências, sem garantir ausência de todos os segredos. Nenhum teste de aplicação foi repetido nesta sessão; os resultados anteriores permanecem na sessão 008. Alterado apenas este registro de progresso para documentar o versionamento. Módulo 01 continua não iniciado; nenhuma alteração na referência nem deploy. Próximo passo: aguardar autorização dos responsáveis.
+
+### Sessão 010 — 15/12/2026: planejamento do módulo 01
+
+Módulo 01 em planejamento. Laura autorizou iniciar o planejamento, com proibição explícita de código, migrations, commit, push e deploy até nova autorização. Consultados AGENTS, SPEC, plano, arquitetura, modelo, permissões, casos de uso, decisões, progresso, auditoria já concluída e fundação versionada; verificados pontualmente nomes dos candidatos na referência, sem repetir auditoria nem alterar a referência.
+
+Criado `docs/plano-modulo-01.md` com escopo RF01/RF02/RF18, proposta de modelos, contratos, interfaces, segurança, ordem e critérios; atualizados `docs/decisoes-tecnicas.md` e este progresso. Decisões D10, D17, D18 e política de identidade/permissões dependem dos responsáveis para os fluxos afetados; D14 antes de dados reais/publicação. Requisitos financeiros e vínculos de ensino dependem de módulos posteriores e não foram declarados implementados.
+
+Comandos de leitura e verificação: `cat`, `sed`, `rg`, `git status`, `git rev-parse` e consulta a recomendações OWASP. Nenhum teste executado nesta sessão, pois houve somente documentação; validações anteriores permanecem registradas. Nenhuma instalação, conexão de banco, migration, aplicação, commit ou deploy. Próximo passo: revisar o plano e obter decisões e autorização para implementação; não iniciar código antecipadamente.
+
+### Sessão 011 — 15/12/2026: implementação inicial do módulo 01
+
+Laura aprovou o plano, as decisões de clientes, SaaS, autenticação e permissões e autorizou a implementação. Registradas na SPEC §18 e em `decisoes-tecnicas.md`, com histórico preservado. Estado do módulo 01: EM DESENVOLVIMENTO; não está pronto para homologação.
+
+Implementados schema Prisma inicial e migration `202612150001_module01` gerada de uma baseline vazia e revisada estaticamente: cria tabelas, enums, índices, FKs compostas e checks, sem `DROP`, `TRUNCATE`, exclusão ou migração de dados. `prisma validate` e `prisma generate` passaram. A migration não foi executada pelo agente; sua aplicação no banco exclusivo de testes e verificação foram solicitadas a Laura, sem compartilhamento de senha. Não executar em outros bancos sem conferir o destino e a baseline.
+
+Adicionadas dependências novas `argon2` e `nodemailer`; verificação do lock comparado ao HEAD detectou zero alterações de versão em dependências preexistentes. Criados validadores de CPF/telefone, avaliação de permissões, funções internas de sessão e redefinição, serviço inicial de cliente, criação transacional de arena e função inicial de alteração de acesso. Estes componentes ainda não estão integrados a rotas e não constituem funcionalidades prontas; são necessárias revisão de segurança e verificação em PostgreSQL. Testes de banco `test:module01:db` foram preparados com proteção do destino e rollback de dados sintéticos, mas não foram executados nesta sessão.
+
+Comandos e resultados: `npm run prisma:validate` e `npm run prisma:generate` passaram; `npm test` passou com 17 testes (8 baseline e 9 novos, com serviços simulados); `npm run build --prefix frontend` passou, ainda para a interface anterior do módulo 00; `git diff --check` passou. Estes testes não comprovam integração real, isolamento, migração, concorrência ou interface do módulo 01. Nenhum banco de desenvolvimento foi usado em testes; nenhum commit, push ou deploy.
+
+Pendências: executar e verificar a migration e os testes reais somente em `alla_arena_test`; completar e testar API com autenticação por cookies, CSRF e rate limiting, recuperação por e-mail local, bootstrap de superadmin, gestão SaaS completa, usuários/overrides, clientes e auditoria, interfaces responsivas, cenários de segurança, isolamento e regressão. Nenhuma tela nova do módulo 01 foi concluída; nenhum componente interno deve ser tratado como API pronta. Continuar após retorno dos comandos locais de banco, sem iniciar módulos posteriores.
+
+### Sessão 012 — 15/12/2026: conferência da fundação existente
+
+Confrontada a solicitação de fundação com o histórico: módulo 00 já foi concluído e versionado, e há alterações posteriores não concluídas do módulo 01. Preservado o trabalho existente; nenhum código ou banco foi alterado nesta sessão. Alterado somente este registro.
+
+Executados `npm test` (17 testes aprovados, incluindo testes de serviços simulados), `npm run build --prefix frontend` (aprovado), `npm run prisma:validate` (aprovado), `git diff --check` (sem erros), `git check-ignore .env frontend/.env` (ambos ignorados), versões de Node, npm e cliente PostgreSQL e consulta ao estado Git dos dois repositórios. Referência limpa no commit `a4864ae52a676278650adaf6362f1e60655435bc`. Os testes de integração com PostgreSQL e a comunicação no navegador não foram repetidos; os resultados informados anteriormente permanecem atribuídos aos responsáveis na sessão 008. Nenhum servidor, migration, instalação, commit, push ou deploy executado nesta sessão.
+
+Pendências: permanecem as da sessão 011 para o módulo 01; suas alterações não comprometidas não constituem funcionalidade homologada. Próximo passo: aguardar orientação dos responsáveis, preservando as restrições aplicáveis.
+
+### Sessão 013 — 15/12/2026: retomada do módulo 01
+
+Confirmados o diretório AllaArena, remoto `ALLASOFTWARE/AllaArena` e HEAD `106d371`; alterações preexistentes preservadas. Consultados AGENTS, SPEC, plano geral, plano do módulo 01, decisões, progresso, schema, migration, testes e serviços existentes. Confirmados `prisma/migrations/202612150001_module01/migration.sql` e `npm run test:module01:db`. A aplicação da migration e os testes PostgreSQL do módulo 01 continuam sem comprovação nesta sessão; não inferir o estado atual do banco a partir do arquivo.
+
+Alterado somente este registro. Comandos de inspeção: `pwd`, `git remote -v`, `git status`, `git log`, `git diff --stat`, `git diff --check`, `cat` e `rg`. Nenhum teste, acesso ao banco, migration, instalação, commit, push ou deploy nesta sessão. Próximo passo: conferir manualmente destino e baseline de `alla_arena_test`, aplicar a migration revisada somente se cabível, executar os testes reais e retomar integração de autenticação, autorização e demais fluxos do módulo 01.
+
+### Sessão 014 — 15/12/2026: validação informada e continuidade do módulo 01
+
+Laura confirmou manualmente: repositório `ALLASOFTWARE/AllaArena`; servidor de testes `127.0.0.1:5432`, banco `alla_arena_test`, usuário `arena_test` e baseline inicialmente vazia. Informou `prisma:validate` e `prisma:generate` aprovados; migration `202612150001_module01` aplicada exclusivamente no banco de testes e `prisma migrate status` atualizado; `npm run test:db` com 1 aprovação e `npm run test:module01:db` com 2 aprovações, exercitando unicidade de CPF por arena e bloqueio de vínculo de perfil entre arenas. Variáveis e credenciais temporárias foram removidas após os testes. Essas evidências foram fornecidas por Laura; não foram observadas diretamente pelo agente nesta sessão.
+
+Implementação parcial: adicionados `src/http/auth.js` e `tests/auth-http.test.js`; alterados `src/http/app.js` e `src/modules/identity/sessions.js`. Incluídos login de arena, consulta da sessão e logout com cookie HttpOnly/SameSite, origem restrita, CSRF no logout, limitação local de tentativas e resposta sanitizada. A verificação de senha fictícia reduz a diferença de tempo para arena ou usuário inexistente. A migration aplicada não foi modificada. Nenhum outro serviço foi integrado a rotas nesta sessão.
+
+Executados `npm test` (19 aprovações, com banco simulado nos testes HTTP), `npm run build --prefix frontend` (aprovado), `npm run prisma:validate` (aprovado) e `git diff --check` (sem erro). Nenhum acesso a banco, migration, instalação, commit, push ou deploy. A limitação de tentativas é local ao processo e perde estado ao reiniciar; não é adequada para múltiplas instâncias. O token CSRF é entregue no login e ainda não há fluxo para recuperá-lo após recarregar a página. A configuração atual é local e não constitui configuração de produção. Login HTTP, concorrência e segurança ainda precisam de testes com PostgreSQL isolado e navegador.
+
+Módulo 01 permanece EM DESENVOLVIMENTO, sem homologação. Pendentes integração de recuperação e sessões de plataforma, bootstrap de superadmin, APIs de plataforma/assinaturas, usuários, perfis, clientes e auditoria, interface responsiva e testes de integração, concorrência, isolamento e regressão completos. Próximo passo: completar os fluxos e validar a integração exclusivamente em `alla_arena_test`, sem solicitar credenciais no chat.
+
+### Sessão 015 — 15/12/2026: continuidade de autenticação e integração
+
+Laura autorizou a continuidade do módulo 01. Implementados: recuperação de CSRF após recarga para sessões de arena e plataforma; sessões HTTP separadas de plataforma; endpoints iniciais de login/logout, listagem/criação de arenas e consulta/criação de clientes com contexto empresarial, permissão e CSRF; solicitação e consumo de recuperação de senha de arena, com adaptador SMTP restrito a `127.0.0.1:1025`; script interativo de bootstrap do primeiro superadmin com trava transacional e auditoria; interface inicial de login, recuperação, logout e verificação da API. Recursos ainda não constituem módulo concluído. A senha e os tokens não são incluídos intencionalmente em logs ou respostas indevidas.
+
+Preparada a migration incremental `202612150002_auth_throttle`, sem modificar a migration inicial aplicada, para compartilhar contadores de tentativas no PostgreSQL usando UPSERTs atômicos. O login passa a depender da nova tabela e falha se a migration estiver ausente. A migration não foi aplicada nesta sessão; validação manual solicitada a Laura no banco exclusivo de testes, com instruções no README. O novo teste de integração verifica limite e rollback em uma transação, mas não comprova concorrência entre instâncias. Contadores expirados ainda não são removidos: risco de crescimento que precisa ser tratado antes de uso operacional. Hashes de identificadores são pseudônimos, não anonimização.
+
+Arquivos desta etapa: `README.md`, `package.json`, `prisma/schema.prisma`, migration incremental, `src/http/{app,auth,clients,platform}.js`, `src/server.js`, `src/modules/identity/{sessions,password-reset,local-mail,throttle}.js`, `src/modules/platform/{bootstrap,sessions}.js`, `scripts/bootstrap-superadmin.js`, `frontend/src/{main.jsx,style.css}`, testes HTTP/serviços/bootstrap/integração e este registro. Alterações anteriores preservadas. Executados `npm test` (25 aprovações, bancos e correio simulados nos novos testes), `npm run prisma:validate`, `npm run prisma:generate`, `npm run build --prefix frontend` e `git diff --check`, todos com sucesso. Não foram executados testes reais de banco, SMTP ou navegador nesta sessão; sem acesso a banco, migration aplicada, commit, push ou deploy.
+
+Pendentes: confirmar aplicação e teste reais da migration incremental; testar concorrência com múltiplas conexões, bootstrap em PostgreSQL isolado, entrega SMTP local e navegador; implementar gestão de planos e assinaturas, edição de arenas, usuários/perfis/permissões, edição e situação de clientes, consulta de auditoria e interfaces correspondentes; completar recuperação de plataforma, tratamento do ciclo de vida de tentativas e proteção contra enumeração por tempo, auditoria e demais cenários da SPEC. Não considerar o módulo pronto para homologação.
+
+Complemento da sessão: adicionados `src/modules/platform/plans.js`, `tests/platform-plans.test.js` e rotas de listagem/criação de plano com primeira versão e auditoria transacional. O valor é validado como string decimal. A gestão de versões e assinaturas continua pendente. Reexecutado `npm test` com 27 aprovações e `git diff --check` sem erros; não houve teste em banco real. Aguarda-se a validação manual da migration incremental e do teste real antes de considerar comprovado o limitador compartilhado.
+
+### Sessão 016 — 15/12/2026: validação informada e continuidade
+
+Laura confirmou que a migration incremental `202612150002_auth_throttle` e os testes de integração foram validados com sucesso no banco exclusivo `alla_arena_test`. Esta é uma confirmação informada, não uma execução observada pelo agente; não foram fornecidos quantitativos ou resultados adicionais. As duas migrations aplicadas devem permanecer intactas.
+
+Laura decidiu que o limite de usuários do SaaS conta somente usuários ativos, incluindo o proprietário inicial; cadastro de outros usuários e reativação exigem assinatura vigente e respeitam o limite. Decisões registradas na SPEC e em `decisoes-tecnicas.md`. Cadastro e reativação foram implementados sob trava transacional da arena; os testes atuais usam simulação e não comprovam concorrência PostgreSQL.
+
+Implementação nesta sessão: edição/situação de clientes com escopo da arena, trava e auditoria; listagem de usuários, perfis e auditoria, cadastro de usuário, alteração de acesso e overrides individuais; listagem/criação de assinaturas, mudança de estado e substituição histórica; criação de versão de plano e edição de arena; telas iniciais responsivas de plataforma, clientes, usuários, permissões e auditoria; alteração de senha com revogação de sessões; recuperação de senha com resposta anterior à consulta e ao envio; limpeza periódica em lotes de contadores expirados. Criado teste de integração de concorrência com 11 clientes PostgreSQL independentes: ele deixa dois contadores sintéticos temporários sujeitos à limpeza após expirarem. Não foi executado pelo agente por ausência de URL de teste no ambiente; solicitada execução local sem compartilhamento de credenciais. A ausência de espera pela entrega SMTP reduz o canal de tempo, mas não comprova ausência de enumeração; envio assíncrono sem fila durável pode perder pedidos durante encerramento.
+
+Arquivos alterados incluem SPEC, decisões, README e este progresso; `package.json`, `src/http/{auth,clients,platform,arena-admin}.js`, `src/http/app.js`, `src/server.js`, serviços de identidade, clientes e plataforma, `frontend/src/{main,ArenaPanel,PlatformPanel}.jsx`, `frontend/src/style.css` e testes em `tests/`. Nenhuma migration foi modificada. Executados `npm test` (35 aprovações com simulações), `npm run build --prefix frontend` e `npm run prisma:validate` com sucesso; verificações reais de PostgreSQL, SMTP e navegador não foram realizadas pelo agente. A execução de `git diff --check` identificou finais de linha adicionados em `docs/spec.md`, ajustados posteriormente e sujeitos a nova verificação. Nenhum commit, push, deploy ou alteração na referência.
+
+Pendências: resultados reais dos novos testes de integração e concorrência; revisão de segurança/concorrência de todos os serviços e validação multiempresa no PostgreSQL; finalizar recuperação de plataforma, gestão completa de perfis/permissões, telas e testes de interface; testar bootstrap e SMTP local; avaliar capacidade de limpeza e durabilidade da entrega de recuperação. O módulo continua EM DESENVOLVIMENTO e não está pronto para homologação.
+
+Complemento: PostgreSQL 15 temporário criado em diretório isolado `/tmp`, com dados e credenciais fictícios, escutando somente em `127.0.0.1:55439`; as duas migrations foram aplicadas nesse ambiente novo. `npm run test:db` passou com 1 teste, `npm run test:module01:db` passou com 5 testes, incluindo cenário integrado de duas arenas, e `npm run test:module01:concurrency` passou com 1 teste em 11 conexões independentes. O servidor temporário foi encerrado; o banco de testes habitual de Laura não foi acessado pelo agente. Houve aviso de depreciação de consultas simultâneas na mesma transação, posteriormente ajustado para consultas sequenciais; o teste real deverá ser repetido após essa alteração. A primeira tentativa de iniciar o PostgreSQL dentro do sandbox foi bloqueada pela criação de socket; repetição com autorização de execução externa passou.
+
+Também adicionadas recuperação de plataforma e edição de permissões de perfil, além de interfaces iniciais de plataforma, perfis e contas. Após essas mudanças, `npm test` passou com 37 testes simulados; build anterior passou, e novas alterações de interface exigem repetição. Atestar apenas os cenários executados, não o módulo completo.
+
+### Continuação — 16/12/2026
+
+Incluídos edição de usuários, busca/paginação de clientes, usuários, arenas, planos e auditoria; consulta da arena; auditoria de plataforma separada; nova versão e inativação de plano; alteração de senha da plataforma; exibição e edição de permissões e perfil; formulários para dados completos de cliente. Preparada `202612150003_role_stock`, aditiva e sem alterar as duas migrations aplicadas, para perfil de estoque previsto na SPEC. A terceira migration foi aplicada e testada somente em clusters temporários do agente; sua aplicação no banco de testes habitual dos responsáveis ainda depende de execução local com destino confirmado.
+
+Validação real em PostgreSQL 15 temporário e exclusivo, dados sintéticos e processos encerrados: as três migrations passaram; `npm run test:db` passou com 1 teste, `npm run test:module01:db` com 5, `npm run test:module01:http` com 1 e `npm run test:module01:concurrency` com 1. Foram exercitados CPF e FKs empresariais, limpeza e limite de tentativas, serviços integrados, sessão, auditoria, recusa HTTP de acesso cruzado e recusa de acesso administrativo do garçom. Um teste próprio com dois clientes PostgreSQL independentes verificou que criação concorrente respeita o limite, CPF repetido gera uma única criação, token de recuperação é consumido uma única vez e permanece um proprietário ativo; falha de auditoria reverteu criação de cliente. O teste com 11 conexões confirmou dez tentativas aceitas e a décima primeira negada.
+
+`npm run test:module01:browser` passou em cluster temporário dedicado, Chrome headless e SMTP de captura local: bootstrap interativo criou o primeiro superadmin com senha sintética oculta e recusou repetição; em largura móvel foram exercitados login, recarga/CSRF, edição de perfil, permissão individual, cadastro de cliente, logout, e-mail local, redefinição de senha e cadastro de plano. O primeiro teste real encontrou falha na desserialização de `pg_advisory_xact_lock` no bootstrap, corrigida trocando a consulta para execução sem desserialização; testes posteriores passaram. As primeiras tentativas do teste de recuperação também identificaram uma corrida no próprio teste e a necessidade de decodificar a mensagem SMTP capturada; ajustadas e repetidas com sucesso. Não foram usados dados ou credenciais reais.
+
+Persistiu aviso de depreciação `pg` nas suítes que compartilham uma transação; rastreamento aponta para `@prisma/adapter-pg`. As suítes passaram, mas a compatibilidade com uma futura versão principal do driver precisa de revisão. O teste de navegador não cobre todos os formulários, dispositivos ou acessibilidade; entrega assíncrona de recuperação não é durável e limpeza de contadores não foi avaliada sob carga. Estas limitações não são homologação de produção.
+
+
+### Continuação — 16 e 17/12/2026: reorganização estrutural
+
+Laura optou por continuar a implementação manualmente,
+com orientação pelo ChatGPT e execução local no VS Code.
+
+Foi adotada a organização em camadas do Alla Gestão,
+preservando a independência do Alla Arena e as regras
+de negócio anteriormente aprovadas.
+
+#### Frontend
+
+- Separação das páginas operacionais e de plataforma.
+- Layouts compartilhados e sidebar responsiva.
+- Navegação por React Router.
+- Proteção de rotas por autenticação e permissões.
+- Componentes reutilizáveis para formulários e paginação.
+- Separação dos serviços de comunicação com a API.
+- Identidade visual própria do Alla Arena.
+
+#### Backend
+
+- Separação em controllers, middlewares, routes,
+  services, utils e validators.
+- Centralização da composição HTTP em src/app.js.
+- Reorganização dos serviços de identidade, clientes,
+  usuários, permissões, auditoria e plataforma SaaS.
+- Remoção dos arquivos temporários de compatibilidade.
+- Atualização dos imports dos testes.
+- Autorização explícita por rota administrativa.
+
+#### Banco de dados
+
+Laura informou a aplicação das três migrations
+nos bancos independentes de desenvolvimento e testes:
+
+- 202612150001_module01
+- 202612150002_auth_throttle
+- 202612150003_role_stock
+
+Nenhuma migration adicional foi necessária durante
+a reorganização estrutural.
+
+#### Validações executadas localmente
+
+- npm test: 43 testes aprovados, zero falhas.
+- Teste administrativo: 2 testes aprovados.
+- Teste de regressão de variações de URL: aprovado.
+- npm run prisma:validate: aprovado.
+- npm run prisma:generate: aprovado, versão 7.10.1.
+- Build do frontend: aprovado.
+- git diff --check: sem erros.
+
+Resultados informados por Laura mediante saídas
+dos comandos executados no ambiente local.
+
+#### Pendências
+
+- Reexecutar testes reais de integração PostgreSQL.
+- Reexecutar testes HTTP e de concorrência.
+- Reexecutar teste automatizado de navegador.
+- Concluir validação funcional dos dois painéis.
+- Conferir aplicação das regras da SPEC.
+- Revisar arquivos candidatos ao versionamento.
+- Obter aprovação para homologação, commit e push.
+
+Módulo 01 permanece em validação final.
+
+Nenhum commit, push ou deploy realizado nesta etapa.
+
+
+### Continuação — 17/12/2026: validação final do módulo 01
+
+O projeto atualizado foi revisado a partir de um ZIP enviado
+por Laura.
+
+Atividades realizadas:
+
+- Atualização do teste de navegador para as novas rotas.
+- Validação do menu móvel e persistência das sessões.
+- Centralização da política de vigência de assinaturas.
+- Reforço da hierarquia de permissões.
+- Adição de cenários de regressão das políticas aprovadas.
+
+Resultados confirmados por Laura:
+
+- Suíte unitária e HTTP anterior aos ajustes finais:
+  43 testes aprovados.
+- Integração PostgreSQL, HTTP e concorrência anteriores:
+  8 testes aprovados.
+- Teste de navegador em cluster descartável: aprovado.
+- Bootstrap interativo e recuperação por SMTP local: aprovados.
+- Regressão após os ajustes finais: 14 testes aprovados.
+- Dois novos testes das políticas de assinatura e hierarquia:
+  aprovados, incluindo integração real com PostgreSQL.
+- Validação de sintaxe dos serviços: aprovada.
+- git diff --check: aprovado.
+
+Os 14 testes de regressão incluem cenários da suíte anterior.
+Os resultados não devem ser somados como testes distintos.
+
+Limitações:
+
+- Aviso de depreciação do driver pg permanece registrado.
+- SMTP local e configuração de ambiente ainda não constituem
+  infraestrutura de produção.
+- O bloqueio de operações comerciais deverá ser integrado
+  aos módulos seguintes.
+- Nenhuma migration adicional, alteração na referência ou
+  deploy foi realizada.
+
+Estado: validado tecnicamente no escopo local, aguardando
+aprovação final e versionamento.
+
+Próximo módulo: 02 — Núcleo financeiro e caixas.
+A implementação do módulo 02 ainda não foi iniciada.
+
+
+### Encerramento do módulo 01 — 17/12/2026
+
+Módulo concluído e homologado no escopo técnico local.
+
+Regressão final: 43 testes aprovados, nenhuma falha.
+
+Testes de integração PostgreSQL, isolamento entre arenas,
+concorrência, autenticação, permissões, navegação móvel,
+recuperação de senha e políticas de assinatura aprovados
+nas sessões registradas.
+
+Nenhuma migration adicional foi necessária.
+
+Credenciais locais ignoradas pelo Git.
+Referência do Alla Gestão preservada.
+
+Próxima etapa: planejamento do módulo 02.
+Nenhum deploy autorizado.

@@ -684,3 +684,33 @@ UC15 — Garçom usa PWA no celular. Aceite: instalar em navegador compatível, 
 
 
 Sem cadastro de fornecedor, sem frequência individual e sem portal de professor. Não automatizar comissão sem validar sua base de cálculo. A definição de lucro deve distinguir resultado de caixa e resultado econômico; não apresentar margem exata sem dados de custo suficientes.
+
+## 18. DECISÕES APROVADAS PARA O MÓDULO 01
+
+Aprovadas por Laura para implementação do módulo 01; complementam as regras anteriores sem alterar os demais domínios.
+
+**Clientes:** nome obrigatório; CPF e telefone opcionais. CPF informado deve ser normalizado, validado e único por arena; telefone normalizado gera alerta de possível duplicidade, sem impedir cadastro. Nomes iguais são permitidos. Cada cliente possui identificador interno único e seus dados são independentes entre arenas. Fiado exige cliente cadastrado conforme as regras desta SPEC.
+
+**Assinaturas SaaS:** estados em teste, ativa, vencida, suspensa e cancelada; gestão manual pelo superadmin, sem integração a gateway nesta etapa. Planos têm valores, vencimentos, período experimental, tolerância e limites de usuários e quadras configuráveis. Permitir ativação, suspensão e reativação. Na arena suspensa, administrador pode consultar dados, mas novas operações comerciais são bloqueadas. Sem exclusão automática de dados. Assinaturas da plataforma são independentes de mensalidades de associados.
+
+**Autenticação:** sessões opacas revogáveis e armazenadas de forma segura; cookies HttpOnly, Secure em produção e SameSite adequado, com proteção CSRF. Senhas usam Argon2id. Recuperação por e-mail usa token temporário de uso único, armazenado de forma segura, e respostas que não revelem existência de contas. Primeiro superadmin é criado por script seguro em terminal, sem credenciais fixas. Limitar tentativas; revogar sessões no logout, alteração de senha, inativação ou perda de acesso. Usar provedor de e-mail local em desenvolvimento e testes, sem tokens em logs.
+
+**Identidade e autorização:** contas operacionais são independentes por arena; mesmo e-mail pode existir em arenas distintas, com unicidade na arena. O login identifica explicitamente a arena por identificador exclusivo. Credenciais, sessões, perfis e permissões são independentes por arena, e a identidade do superadmin é separada. Perfis iniciais: proprietário, administrador, financeiro, atendente e garçom; perfis operacionais são personalizáveis. Permissões individuais podem complementar ou restringir o perfil, prevalecendo a negativa explícita. Nenhum usuário pode elevar seus privilégios ou conceder privilégios superiores aos seus; apenas proprietário atribui perfil de administrador. Proteger o último proprietário ativo contra remoção ou inativação indevida. Toda autorização é obrigatória no backend.
+
+**Limite de usuários SaaS:** contam os usuários ativos, incluindo o proprietário inicial. Uma arena sem assinatura vigente não pode cadastrar outros usuários além do proprietário inicial. A reativação exige assinatura vigente e respeita o mesmo limite. Decisão de Laura registrada durante a implementação do módulo 01.
+
+
+### Complemento aprovado — 17/12/2026
+
+Assinatura ativa ou em teste permite operações. Assinatura
+vencida permite operações durante a tolerância configurada.
+Assinaturas suspensas, canceladas, encerradas ou vencidas fora
+da tolerância bloqueiam cadastro e reativação de funcionários
+e deverão bloquear novas operações comerciais nos módulos
+correspondentes. Dados existentes são preservados.
+
+Somente proprietários podem modificar o acesso de administradores.
+Alterações de usuários e perfis devem respeitar as permissões
+efetivas do responsável pela operação, incluindo concessões
+e restrições individuais. É proibida a elevação dos próprios
+privilégios. A proteção do último proprietário ativo permanece.

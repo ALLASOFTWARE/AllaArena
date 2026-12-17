@@ -1,0 +1,155 @@
+
+import React from 'react';
+
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  UserRoundCog,
+  ShieldCheck,
+  ClipboardList,
+  Settings,
+  CreditCard,
+  Layers3,
+  LogOut,
+  X,
+  ChevronRight,
+} from 'lucide-react';
+
+import BrandLogo from './BrandLogo.jsx';
+
+function getMenuIcon(item) {
+  const label = item.label.toLowerCase();
+
+  if (label.includes('visão')) return LayoutDashboard;
+  if (label.includes('assinatura')) return CreditCard;
+  if (label.includes('plano')) return Layers3;
+  if (label.includes('arena')) return Building2;
+  if (label.includes('cliente')) return Users;
+  if (label.includes('usuário')) return UserRoundCog;
+
+  if (
+    label.includes('permiss') ||
+    label.includes('perfi')
+  ) {
+    return ShieldCheck;
+  }
+
+  if (label.includes('auditoria')) return ClipboardList;
+  if (label.includes('configura')) return Settings;
+
+  return LayoutDashboard;
+}
+
+export default function Sidebar({
+  title,
+  subtitle,
+  menuItems = [],
+  activePage,
+  menuOpen,
+  onNavigate,
+  onClose,
+  onLogout,
+}) {
+  return (
+    <aside
+      id="dashboard-sidebar"
+      className={`dashboard-sidebar ${
+        menuOpen ? 'sidebar-open' : ''
+      }`}
+    >
+      <div className="sidebar-brand">
+        <BrandLogo />
+
+        <button
+          type="button"
+          className="sidebar-mobile-close"
+          aria-label="Fechar menu"
+          onClick={onClose}
+        >
+          <X size={20} />
+        </button>
+      </div>
+
+      <div className="sidebar-context">
+        <div className="context-icon">
+          <Building2 size={19} strokeWidth={1.8} />
+        </div>
+
+        <div className="context-copy">
+          <span>AMBIENTE</span>
+          <strong>{title}</strong>
+
+          {subtitle && (
+            <small>{subtitle}</small>
+          )}
+        </div>
+      </div>
+
+      <nav
+        className="sidebar-navigation"
+        aria-label="Menu principal"
+      >
+        <span className="sidebar-label">
+          MENU PRINCIPAL
+        </span>
+
+        {menuItems.map((item) => {
+          const Icon = getMenuIcon(item);
+          const active = activePage === item.id;
+
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`sidebar-item ${
+                active ? 'active' : ''
+              }`}
+              title={item.label}
+              aria-label={item.label}
+              aria-current={
+                active ? 'page' : undefined
+              }
+              disabled={item.disabled}
+              onClick={() => onNavigate(item.id)}
+            >
+              <Icon
+                size={19}
+                strokeWidth={1.8}
+                className="navigation-icon"
+                aria-hidden="true"
+              />
+
+              <span className="navigation-label">
+                {item.label}
+              </span>
+
+              {active && (
+                <ChevronRight
+                  size={14}
+                  className="navigation-indicator"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="sidebar-footer">
+        <button
+          type="button"
+          className="sidebar-logout"
+          title="Sair do sistema"
+          aria-label="Sair do sistema"
+          onClick={onLogout}
+        >
+          <LogOut size={18} strokeWidth={1.8} />
+          <span>Sair do sistema</span>
+        </button>
+
+        <small>Alla Arena</small>
+      </div>
+    </aside>
+  );
+}
