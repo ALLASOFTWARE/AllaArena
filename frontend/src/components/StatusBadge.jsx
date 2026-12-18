@@ -14,6 +14,9 @@ const statuses = {
     label: 'Em teste',
     variant: 'info',
   },
+  PARTIAL: { label: 'Pagamento parcial', variant: 'warning' },
+  PAID: { label: 'Quitada', variant: 'success' },
+  PENDING: { label: 'Pendente', variant: 'info' },
   OVERDUE: {
     label: 'Vencido',
     variant: 'warning',

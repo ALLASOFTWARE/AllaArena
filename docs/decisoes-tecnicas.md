@@ -187,3 +187,175 @@ Regras de assinatura e hierarquia aprovadas por Laura.
 - Nenhuma migration adicional foi necessária.
 - Os módulos comerciais deverão reutilizar a política central
   de vigência, sem duplicar sua implementação.
+
+### Diretriz visual — mobile-first
+
+Laura aprovou Contas a Receber como referência de organização e determinou prioridade para uso em celulares, preservando a identidade existente. Adotar componentes reutilizáveis para formulários e diálogos acessíveis, listagens adaptadas e ações compatíveis com toque, sem criar indicadores sem suporte confiável da API. A diretriz vale para os próximos módulos. A aplicação a telas existentes é progressiva e sua homologação depende de revisão manual responsiva.
+
+## Refinamento das regras operacionais — 18/12/2026
+
+Decisões aprovadas por Laura, considerando o fluxo real
+de atendimento da arena de Léo.
+
+### Clientes e ficha individual
+
+- Cada cliente cadastrado possui uma ficha individual.
+- Cobranças manuais exigem cliente cadastrado.
+- Comandas avulsas não exigem cadastro completo.
+- O cadastro será obrigatório quando houver saldo fiado.
+- A ficha consulta os registros financeiros existentes,
+  sem constituir um segundo controle financeiro.
+
+### Fiado e recebimentos
+
+- Fiado e mensalidades permanecem identificados separadamente.
+- O operador pode receber somente o fiado, somente as
+  mensalidades ou ambos.
+- Recebimentos podem ser integrais ou parciais.
+- A baixa prioriza automaticamente as cobranças mais antigas
+  dentro do conjunto selecionado.
+- O cliente da cobrança será identificado automaticamente.
+- Não exigir preenchimento manual do nome do pagador
+  no recebimento normal de dívidas do cliente.
+- O recebimento convencional de múltiplas cobranças
+  será restrito ao mesmo cliente.
+
+### Limite de fiado
+
+- Cada cliente pode possuir limite individual de fiado.
+- A definição do limite é opcional.
+- Usuários autorizados podem alterar o limite.
+- Pagamentos liberam o limite correspondente.
+- Mensalidades são controladas separadamente do fiado.
+- Ao atingir o limite, bloquear novos valores fiados,
+  mas permitir atendimento com pagamento imediato.
+- Verificar o limite também no fechamento da comanda.
+- Alterações de limite devem ser auditadas.
+
+### Caixas
+
+- A duração de uma sessão de caixa é flexível.
+- Não exigir fechamento diário ou automático à meia-noite.
+- Relatórios consideram a data real das movimentações.
+- Preservar abertura, suprimento, sangria, conferência
+  e fechamento.
+
+### Contas a pagar
+
+- Não exigir cadastro de fornecedores.
+- Permitir despesas futuras e despesas pagas imediatamente.
+- Permitir pagamentos integrais e parciais.
+- Somente pagamentos efetivos representam saídas financeiras.
+
+### Quadras e reservas
+
+- Permitir reserva sem pagamento antecipado.
+- Sinal e pagamento antecipado são opcionais.
+- Receber o valor da quadra diretamente na reserva
+  ou mediante vínculo com uma comanda.
+- Não duplicar cobranças ou pagamentos da reserva.
+- Cancelamentos liberam o horário.
+- Não gerar multas ou dívidas automaticamente.
+- Eventuais pagamentos antecipados serão tratados
+  conforme as regras de devolução e crédito.
+
+### Associações
+
+- Utilizar grupos fixos com dias e horários recorrentes.
+- Gerar mensalidades individuais automaticamente.
+- Permitir cancelar a mensalidade de um mês específico
+  quando o participante não participar naquele período.
+- Não encerrar a associação automaticamente por esse motivo.
+- Permitir liberar ocorrências específicas na agenda.
+- Não exigir controle individual de frequência.
+
+### Aulas e professores
+
+- Utilizar turmas, alunos, professores e horários recorrentes.
+- Integrar aulas à agenda de quadras.
+- Receber mensalidades pela arena.
+- Gerar mensalidades individuais automaticamente.
+- Permitir cancelamento da mensalidade de um mês específico.
+- Não exigir controle de frequência.
+- Professores não precisam possuir acesso ao sistema.
+- Remuneração fixa ou comissão é opcional.
+- A política de cálculo da comissão será detalhada
+  antes da implementação correspondente.
+
+### Produtos e estoque
+
+- Realizar a baixa definitiva no fechamento da comanda.
+- Avisar sobre estoque insuficiente sem bloquear a venda.
+- Permitir saldo negativo de estoque.
+- Preservar o histórico de movimentações e ajustes.
+- Evitar duplicidade de baixa em reaberturas.
+
+### Comandas
+
+- Permitir comandas individuais e coletivas.
+- Permitir comandas avulsas por nome, número ou mesa.
+- Exigir cliente cadastrado somente para atribuição de fiado.
+- Permitir pagamentos por itens, por valores livres
+  e divisão igualitária.
+- Preservar itens já pagos no histórico da comanda.
+- Permitir fechamento com saldo pendente atribuído
+  às fichas dos clientes responsáveis.
+- Permitir reabertura por usuário autorizado.
+- Não exigir justificativa para a reabertura.
+- Registrar automaticamente a reabertura e as alterações
+  na auditoria.
+- Atualizar estoque e financeiro apenas pelas diferenças.
+
+### Rateio de saldo pendente
+
+- Permitir atribuição integral a um cliente.
+- Permitir divisão igualitária entre clientes selecionados.
+- Permitir distribuição manual dos valores.
+- Validar que a soma distribuída corresponde ao saldo.
+- Verificar individualmente os limites de fiado.
+- Vincular as cobranças à comanda original.
+
+### Day Use
+
+- Registrar Day Use como serviço na comanda.
+- Utilizar preço padrão configurado pela arena.
+- Permitir ajuste de preço por usuário autorizado.
+- Cobrar individualmente por participante.
+- Permitir lançamento individual ou coletivo.
+- Utilizar quadras conforme disponibilidade.
+- Não movimentar estoque.
+
+### WhatsApp
+
+- Enviar lembretes de mensalidades automaticamente.
+- Enviar cobrança de fiado somente mediante ação do operador.
+- Permitir envio manual da ficha financeira.
+- Permitir escolher se a mensagem inclui fiado,
+  mensalidades e detalhes dos consumos.
+- Apresentar prévia antes do envio manual.
+
+### Dashboard operacional
+
+Priorizar:
+
+- Agenda do dia.
+- Quadras disponíveis e ocupadas.
+- Comandas abertas.
+- Caixa atual.
+- Recebimentos do dia.
+- Fiado pendente.
+- Mensalidades pendentes.
+
+Manter relatórios financeiros detalhados em área própria.
+
+### Diretriz de implementação
+
+- Priorizar a utilização pelo celular.
+- Preservar a arquitetura modular e o isolamento entre arenas.
+- Reutilizar o núcleo de cobranças, pagamentos e alocações.
+- Preservar transações, idempotência e auditoria.
+- Não criar controles financeiros paralelos.
+- Conciliar estas decisões com a SPEC antes de implementar
+  os fluxos afetados.
+- Estas decisões não representam funcionalidades já
+  implementadas ou homologadas.

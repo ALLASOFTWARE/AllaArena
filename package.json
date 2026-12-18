@@ -17,7 +17,10 @@
     "test:module01:db": "node --test tests/module01.integration.js",
     "test:module01:http": "node --test tests/module01-http.integration.js",
     "test:module01:browser": "node tests/browser-smoke.integration.js",
-    "test:module01:concurrency": "node --test tests/module01-concurrency.integration.js"
+    "test:module01:concurrency": "node --test tests/module01-concurrency.integration.js",
+    "test:module02:cash": "node --test tests/module02-cash.integration.js",
+    "test:module02:charges": "node --test tests/module02-charges.integration.js",
+    "test:module02:payments": "node --test tests/module02-payments.integration.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

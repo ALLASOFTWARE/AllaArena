@@ -1,3 +1,4 @@
+import Modal from '../components/Modal.jsx';
 
 import React, {
   useEffect,
@@ -32,6 +33,7 @@ export default function PlataformaAssinaturas({
 }) {
   // Arenas
 
+  const [editingSubscription, setEditingSubscription] = useState(false);
   const [arenas, setArenas] = useState([]);
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] =
@@ -702,6 +704,9 @@ export default function PlataformaAssinaturas({
 
           {/* Cadastro ou substituição */}
 
+          <button type="button" disabled={busy} onClick={() => setEditingSubscription(true)}>{currentSubscription ? 'Substituir assinatura' : 'Nova assinatura'}</button>
+          {editingSubscription && <Modal title={currentSubscription ? 'Substituir assinatura' : 'Nova assinatura'} busy={busy} onClose={() => setEditingSubscription(false)}>
+          {message && <p role="status">{message}</p>}
           <form onSubmit={saveSubscription}>
             <h2>
               {currentSubscription
@@ -792,6 +797,7 @@ export default function PlataformaAssinaturas({
                   : 'Cadastrar assinatura'}
             </button>
           </form>
+          </Modal>}
         </>
       )}
 

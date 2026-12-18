@@ -1,6 +1,9 @@
-
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { clientPath } from '../routes/paths.js';
 
+import Modal from '../components/Modal.jsx';
+import { Plus, Search, MoreHorizontal, UserRound } from 'lucide-react';
 import clienteService from '../services/clienteService.js';
 
 import CampoInput from '../components/CampoInput.jsx';
@@ -97,7 +100,7 @@ function ClienteForm({
             : 'Salvar cliente'}
       </button>
 
-      {editing && (
+      {onCancel && (
         <button
           type="button"
           className="secondary"
@@ -128,6 +131,8 @@ export default function Clientes({ user, csrf }) {
   // Cadastro e edição
 
   const [form, setForm] = useState({ ...initialForm });
+  const [creating, setCreating] = useState(false);
+  const [details, setDetails] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({ ...initialForm });
 
@@ -196,6 +201,7 @@ export default function Clientes({ user, csrf }) {
       );
 
       setForm({ ...initialForm });
+      setCreating(false);
 
       setMessage(
         response.possibleDuplicate
@@ -312,89 +318,38 @@ export default function Clientes({ user, csrf }) {
 
   return (
     <>
-      {/* Listagem de clientes */}
-
-      {canRead && (
-        <section>
-          <h2>Clientes</h2>
-
-          <form onSubmit={handleSearch}>
-            <CampoInput
-              label="Buscar por nome, telefone ou CPF"
-              placeholder="Pesquisar cliente..."
-              value={search}
-              maxLength={100}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-            />
-
-            <button
-              type="submit"
-              disabled={loading || saving}
-            >
-              Buscar
-            </button>
+      <div className="directory-page">
+        {canWrite && <button className="directory-primary" type="button" onClick={() => { setMessage(''); setCreating(true); }}><Plus size={18}/> Novo cliente</button>}
+        {canRead && <>
+          <form className="directory-filter" onSubmit={handleSearch}>
+            <div className="directory-search"><Search size={18} className="directory-search-icon"/><input aria-label="Buscar por nome, telefone ou CPF" placeholder="Buscar por nome, telefone ou CPF" value={search} maxLength={100} onChange={event => setSearch(event.target.value)}/><button type="submit" className="directory-inline-search" aria-label="Buscar clientes" disabled={loading || saving}><Search size={19}/></button></div>
+            <button type="submit" disabled={loading || saving}>Buscar</button>
           </form>
-
-          {loading ? (
-            <p>Carregando clientes...</p>
-          ) : clients.length === 0 ? (
-            <p>Nenhum cliente encontrado.</p>
-          ) : (
-            <ul>
-              {clients.map((client) => (
-                <li key={client.id}>
-                  <strong>{client.name}</strong>
-
-                  {' — '}
-
-                  <StatusBadge status={client.active} />
-
-                  {canWrite && (
-                    <>
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={saving}
-                        onClick={() => toggle(client)}
-                      >
-                        {client.active
-                          ? 'Inativar'
-                          : 'Ativar'}
-                      </button>
-
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={saving}
-                        onClick={() =>
-                          startEditingClient(client)
-                        }
-                      >
-                        Editar
-                      </button>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <PaginacaoLista
-            page={page}
-            hasMore={hasMore}
-            loading={loading || saving}
-            onPageChange={(targetPage) =>
-              loadClients(targetPage)
-            }
-          />
-        </section>
-      )}
+          <section className="directory-list" aria-label="Lista de clientes">
+            <div className="directory-list-heading"><div><h2>Clientes cadastrados</h2><p>Consulte e gerencie os cadastros da arena.</p></div><UserRound size={20}/></div>
+            {loading ? <p className="directory-empty">Carregando clientes...</p> : clients.length === 0 ? <div className="directory-empty"><UserRound size={24}/><strong>Nenhum cliente encontrado</strong><span>Experimente outra busca ou cadastre um cliente.</span></div> : <>
+              <div className="directory-columns"><span>Cliente</span><span>Telefone</span><span>Situação</span><span>Ações</span></div>
+              <ul className="directory-rows">{clients.map(client => <li key={client.id} className="directory-row">
+                <div className="directory-person"><span className="directory-avatar"><UserRound size={19}/></span><div><Link className="directory-client-link" to={clientPath(client.id)}>{client.name}</Link><small>{client.cpf ? 'CPF cadastrado' : 'CPF não informado'}</small></div></div>
+                <span className="directory-meta" data-label="Telefone">{client.phone || 'Não informado'}</span>
+                <div className="directory-status"><StatusBadge status={client.active}/></div>
+                <details className="directory-menu"><summary aria-label={`Ações para ${client.name}`}><MoreHorizontal size={20}/></summary><div>
+                  <Link className="directory-client-menu-link" to={clientPath(client.id)}>Ver ficha</Link>
+                  <button type="button" onClick={event => { event.currentTarget.closest('details').open = false; setDetails(client); }}>Dados cadastrais</button>
+                  {canWrite && <><button type="button" disabled={saving} onClick={event => { event.currentTarget.closest('details').open = false; startEditingClient(client); }}>Editar</button><button type="button" disabled={saving} onClick={event => { event.currentTarget.closest('details').open = false; toggle(client); }}>{client.active ? 'Inativar' : 'Ativar'}</button></>}
+                </div></details>
+              </li>)}</ul>
+            </>}
+            <PaginacaoLista page={page} hasMore={hasMore} loading={loading || saving} onPageChange={targetPage => loadClients(targetPage)}/>
+          </section>
+        </>}
+      </div>
 
       {/* Edição de clientes */}
 
       {canWrite && editing && (
+        <Modal title="Editar cliente" busy={saving} onClose={cancelEditing}>
+        {message && <p role="status">{message}</p>}
         <ClienteForm
           title="Editar cliente"
           values={editForm}
@@ -404,20 +359,25 @@ export default function Clientes({ user, csrf }) {
           loading={saving}
           editing
         />
+        </Modal>
       )}
 
       {/* Cadastro de clientes */}
 
-      {canWrite && (
+      {canWrite && creating && (
+        <Modal title="Cadastrar cliente" busy={saving} onClose={() => setCreating(false)}>
+        {message && <p role="status">{message}</p>}
         <ClienteForm
           title="Cadastrar cliente"
           values={form}
           onChange={setForm}
           onSubmit={add}
           loading={saving}
+          onCancel={() => setCreating(false)}
         />
+        </Modal>
       )}
-
+      {details && <Modal title="Detalhes do cliente" onClose={() => setDetails(null)}><dl className="shared-details">{[['Nome', details.name], ['Telefone', details.phone || '—'], ['CPF', details.cpf || '—'], ['Nascimento', details.birthDate ? details.birthDate.slice(0, 10).split('-').reverse().join('/') : '—'], ['Observações', details.notes || '—']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></Modal>}
       <p role="status">{message}</p>
     </>
   );

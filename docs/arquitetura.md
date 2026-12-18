@@ -235,3 +235,7 @@ da arena e os controles de concorrência.
 
 A função canManageUser centraliza a comparação da hierarquia
 e das permissões efetivas para alterações administrativas.
+
+### Padrão de interface mobile-first
+
+As interfaces existentes e dos próximos módulos devem priorizar operação em celulares e adaptar-se a tablets e desktops. Utilizar a identidade visual da aplicação, componentes compartilhados, controles com área de toque adequada, formulários legíveis, navegação móvel e listagens responsivas. Apresentar valores apenas quando fornecidos por fonte confiável. Formulários e confirmações devem usar diálogos acessíveis quando apropriado; fluxos complexos podem permanecer em telas dedicadas. Alterações visuais preservam as permissões, contratos, validações e operações financeiras do servidor.

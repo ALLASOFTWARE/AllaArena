@@ -1,3 +1,4 @@
+import Modal from '../components/Modal.jsx';
 
 import React, { useEffect, useState } from 'react';
 
@@ -18,6 +19,7 @@ const initialForm = {
 export default function PlataformaArenas({ csrf }) {
   // Listagem
 
+  const [creating, setCreating] = useState(false);
   const [arenas, setArenas] = useState([]);
 
   const [search, setSearch] = useState('');
@@ -139,6 +141,7 @@ export default function PlataformaArenas({ csrf }) {
       );
 
       setForm({ ...initialForm });
+      setCreating(false);
       setSearch('');
 
       setFormMessage(
@@ -237,6 +240,8 @@ export default function PlataformaArenas({ csrf }) {
 
       {/* Cadastro de arena */}
 
+      <button type="button" onClick={() => { setFormMessage(''); setCreating(true); }}>+ Nova arena</button>
+      {creating && <Modal title="Cadastrar arena" busy={saving} onClose={() => setCreating(false)}>
       <form onSubmit={createArena}>
         <h2>Cadastrar arena</h2>
 
@@ -343,6 +348,8 @@ export default function PlataformaArenas({ csrf }) {
 
         <p role="status">{formMessage}</p>
       </form>
+      </Modal>}
+
     </>
   );
 }

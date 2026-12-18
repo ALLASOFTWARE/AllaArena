@@ -1,3 +1,4 @@
+import Modal from '../components/Modal.jsx';
 
 import React, { useEffect, useState } from 'react';
 
@@ -27,6 +28,7 @@ function formatCurrency(value) {
 export default function PlataformaPlanos({ csrf }) {
   // Listagem
 
+  const [formMode, setFormMode] = useState(null);
   const [plans, setPlans] = useState([]);
 
   const [search, setSearch] = useState('');
@@ -198,6 +200,7 @@ export default function PlataformaPlanos({ csrf }) {
       );
 
       setForm({ ...initialForm });
+      setFormMode(null);
       setSearch('');
       setSelectedPlan('');
       setEditName('');
@@ -252,6 +255,7 @@ export default function PlataformaPlanos({ csrf }) {
         csrf
       );
 
+      setFormMode(null);
       setMessage(
         'Nova versão cadastrada com sucesso.'
       );
@@ -395,20 +399,22 @@ export default function PlataformaPlanos({ csrf }) {
 
       {/* Cadastro e valores */}
 
-      <form onSubmit={createPlan}>
-        <h2>Cadastrar plano</h2>
+      <button type="button" onClick={() => { setMessage(''); setFormMode('create'); }}>+ Novo plano</button>
+      {formMode && <Modal title={formMode === 'version' ? 'Criar versão' : 'Cadastrar plano'} busy={saving} onClose={() => setFormMode(null)}>
+      <form onSubmit={event => { if (formMode === 'version') { event.preventDefault(); createVersion(); } else createPlan(event); }}>
+        <h2>{formMode === 'version' ? 'Criar versão' : 'Cadastrar plano'}</h2>
 
         <fieldset disabled={saving}>
           <legend>Dados comerciais</legend>
 
-          <CampoInput
+          {formMode !== 'version' && <CampoInput
             label="Nome do novo plano"
             placeholder="Ex.: Plano Profissional"
             value={form.name}
             onChange={(event) =>
               updateField('name', event.target.value)
             }
-          />
+          />}
 
           <CampoInput
             label="Mensalidade (R$)"
@@ -449,9 +455,11 @@ export default function PlataformaPlanos({ csrf }) {
           type="submit"
           disabled={saving || loading}
         >
-          {saving ? 'Aguarde...' : 'Cadastrar plano'}
+          {saving ? 'Aguarde...' : formMode === 'version' ? 'Criar versão' : 'Cadastrar plano'}
         </button>
+        {message && <p role="status">{message}</p>}
       </form>
+      </Modal>}
 
       {/* Gerenciamento de plano existente */}
 
@@ -549,16 +557,13 @@ export default function PlataformaPlanos({ csrf }) {
             <h3>Criar nova versão</h3>
 
             <p>
-              Preencha os valores comerciais no
-              formulário acima e utilize o botão
-              abaixo para criar uma nova versão
-              deste plano.
+              Informe os valores comerciais da nova versão.
             </p>
 
             <button
               type="button"
               disabled={saving || loading}
-              onClick={createVersion}
+              onClick={() => { setMessage(''); setFormMode('version'); }}
             >
               Criar nova versão
             </button>

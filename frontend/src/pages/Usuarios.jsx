@@ -1,6 +1,8 @@
 
 import React, { useEffect, useState } from 'react';
 
+import Modal from '../components/Modal.jsx';
+import { Plus, Search, MoreHorizontal, UsersRound } from 'lucide-react';
 import usuarioService from '../services/usuarioService.js';
 
 import CampoInput from '../components/CampoInput.jsx';
@@ -43,6 +45,8 @@ export default function Usuarios({ user, csrf }) {
 
   // Edição
 
+  const [creating, setCreating] = useState(false);
+  const [confirmUser, setConfirmUser] = useState(null);
   const [editing, setEditing] = useState(null);
 
   const [editForm, setEditForm] = useState({
@@ -134,6 +138,7 @@ export default function Usuarios({ user, csrf }) {
       await usuarioService.create(form, csrf);
 
       setForm({ ...initialForm });
+      setCreating(false);
       setMessage('Usuário cadastrado.');
 
       await loadUsers();
@@ -168,6 +173,7 @@ export default function Usuarios({ user, csrf }) {
         csrf
       );
 
+      setConfirmUser(null);
       setMessage(
         item.active
           ? 'Usuário inativado.'
@@ -271,97 +277,32 @@ export default function Usuarios({ user, csrf }) {
 
   return (
     <>
-      {/* Listagem de usuários */}
-
-      <section>
-        <h2>Usuários</h2>
-
-        <form onSubmit={handleSearch}>
-          <CampoInput
-            label="Buscar por nome ou e-mail"
-            placeholder="Pesquisar usuário..."
-            value={search}
-            maxLength={100}
-            onChange={(event) =>
-              setSearch(event.target.value)
-            }
-          />
-
-          <button
-            type="submit"
-            disabled={loading || saving}
-          >
-            Buscar
-          </button>
+      <div className="directory-page">
+        {canManage && <button className="directory-primary" type="button" onClick={() => { setMessage(''); setCreating(true); }}><Plus size={18}/> Novo usuário</button>}
+        <form className="directory-filter" onSubmit={handleSearch}>
+          <div className="directory-search"><Search size={18}/><input aria-label="Buscar por nome ou e-mail" placeholder="Buscar por nome ou e-mail" value={search} maxLength={100} onChange={event => setSearch(event.target.value)}/></div>
+          <button type="submit" disabled={loading || saving}>Buscar</button>
         </form>
-
-        {loading ? (
-          <p>Carregando usuários...</p>
-        ) : users.length === 0 ? (
-          <p>Nenhum usuário encontrado.</p>
-        ) : (
-          <ul>
-            {users.map((item) => (
-              <li key={item.id}>
-                <strong>{item.name}</strong>
-
-                {' — '}
-
-                {roleLabel[item.role?.kind] ||
-                  item.role?.kind ||
-                  'Perfil não informado'}
-
-                {' — '}
-
-                <StatusBadge status={item.active} />
-
-                {item.id === user.id && (
-                  <span> (Você)</span>
-                )}
-
-                {canManage && item.id !== user.id && (
-                  <>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={saving}
-                      onClick={() => toggleUser(item)}
-                    >
-                      {item.active
-                        ? 'Inativar'
-                        : 'Ativar'}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={saving}
-                      onClick={() =>
-                        startEditingUser(item)
-                      }
-                    >
-                      Editar
-                    </button>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <PaginacaoLista
-          page={page}
-          hasMore={hasMore}
-          loading={loading || saving}
-          onPageChange={(targetPage) =>
-            loadUsers(targetPage)
-          }
-        />
-      </section>
+        <section className="directory-list" aria-label="Lista de usuários">
+          <div className="directory-list-heading"><div><h2>Usuários cadastrados</h2><p>Gerencie quem acessa a arena.</p></div><UsersRound size={20}/></div>
+          {loading ? <p className="directory-empty">Carregando usuários...</p> : users.length === 0 ? <div className="directory-empty"><UsersRound size={24}/><strong>Nenhum usuário encontrado</strong><span>Experimente outra busca.</span></div> : <>
+            <div className="directory-columns"><span>Usuário</span><span>Perfil</span><span>Situação</span><span>Ações</span></div>
+            <ul className="directory-rows">{users.map(item => <li key={item.id} className="directory-row">
+              <div className="directory-person"><span className="directory-avatar"><UsersRound size={19}/></span><div><strong>{item.name}{item.id === user.id && ' (Você)'}</strong><small>{item.email || '—'}</small></div></div>
+              <span className="directory-meta" data-label="Perfil">{roleLabel[item.role?.kind] || item.role?.kind || 'Perfil não informado'}</span>
+              <div className="directory-status"><StatusBadge status={item.active}/></div>
+              {canManage && item.id !== user.id && <details className="directory-menu"><summary aria-label={`Ações para ${item.name}`}><MoreHorizontal size={20}/></summary><div><button type="button" disabled={saving} onClick={event => { event.currentTarget.closest('details').open = false; startEditingUser(item); }}>Editar</button><button type="button" disabled={saving} onClick={event => { event.currentTarget.closest('details').open = false; setConfirmUser(item); }}>{item.active ? 'Inativar' : 'Ativar'}</button></div></details>}
+            </li>)}</ul>
+          </>}
+          <PaginacaoLista page={page} hasMore={hasMore} loading={loading || saving} onPageChange={targetPage => loadUsers(targetPage)}/>
+        </section>
+      </div>
 
       {/* Edição de usuários */}
 
       {canManage && editing && (
+        <Modal title="Editar usuário" busy={saving} onClose={cancelEditing}>
+        {message && <p role="status">{message}</p>}
         <form onSubmit={saveUser}>
           <h2>Editar usuário</h2>
 
@@ -397,11 +338,14 @@ export default function Usuarios({ user, csrf }) {
             Cancelar
           </button>
         </form>
+        </Modal>
       )}
 
       {/* Cadastro de usuários */}
 
-      {canManage && (
+      {canManage && creating && (
+        <Modal title="Cadastrar usuário" busy={saving} onClose={() => setCreating(false)}>
+        {message && <p role="status">{message}</p>}
         <form onSubmit={addUser}>
           <h2>Cadastrar usuário</h2>
 
@@ -455,8 +399,9 @@ export default function Usuarios({ user, csrf }) {
               : 'Cadastrar usuário'}
           </button>
         </form>
+        </Modal>
       )}
-
+      {confirmUser && <Modal title={confirmUser.active ? 'Inativar usuário' : 'Ativar usuário'} busy={saving} onClose={() => setConfirmUser(null)} footer={<><button type="button" className="secondary" disabled={saving} onClick={() => setConfirmUser(null)}>Cancelar</button><button type="button" disabled={saving} onClick={() => toggleUser(confirmUser)}>Confirmar</button></>}><p>Confirmar alteração de acesso para {confirmUser.name}?</p>{message && <p role="status">{message}</p>}</Modal>}
       <p role="status">{message}</p>
     </>
   );

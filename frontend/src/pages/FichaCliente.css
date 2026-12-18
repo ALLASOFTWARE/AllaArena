@@ -1,0 +1,283 @@
+/* Ficha do cliente — estrutura responsiva */
+
+.directory-client-link {
+  display: inline-flex;
+  text-decoration: none;
+  color: var(--text, #102d30);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.directory-client-link:hover {
+  color: var(--primary, #007d75);
+  text-decoration: underline;
+}
+.directory-menu .directory-client-menu-link {
+  display: block;
+  padding: 10px;
+  color: var(--primary-hover, #075e59);
+  text-decoration: none;
+  font-weight: 600;
+}
+.directory-menu .directory-client-menu-link:hover {
+  background: var(--background, #f1f5f9);
+}
+.directory-client-link:focus-visible,
+.directory-client-menu-link:focus-visible,
+.client-back:focus-visible {
+  outline: 2px solid var(--primary, #007d75);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.client-profile {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.client-profile-top,
+.client-profile-name,
+.client-profile-actions,
+.client-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.client-profile-top {
+  justify-content: space-between;
+}
+.client-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--primary-hover, #075e59);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.client-refresh {
+  margin: 0;
+}
+.client-profile-panel {
+  padding: 18px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #dce5eb);
+  border-radius: 12px;
+  min-width: 0;
+  box-shadow: 0 2px 8px rgba(13, 50, 52, 0.045);
+}
+.client-profile-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.client-identity > div:last-child {
+  min-width: 0;
+}
+.client-profile-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 54px;
+  height: 54px;
+  color: var(--primary-hover, #075e59);
+  border-radius: 12px;
+  background: #dff4f1;
+}
+.client-profile-name {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.client-profile-name h2 {
+  font-size: 21px;
+  line-height: 1.25;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.client-identity p {
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.client-profile-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.client-profile-actions button {
+  margin: 0;
+}
+.client-personal-data {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--border, #dce5eb);
+  padding-top: 10px;
+}
+.client-personal-data summary {
+  cursor: pointer;
+  color: var(--primary-hover, #075e59);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.client-personal-data dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  margin: 12px 0 4px;
+  gap: 14px;
+}
+.client-personal-data dt,
+.client-indicator span {
+  font-size: 12px;
+  color: var(--text-muted, #64748b);
+}
+.client-personal-data dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.client-personal-data .client-notes { grid-column: 1 / -1; }
+.client-notes dd { white-space: pre-wrap; }
+
+.client-indicators {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.client-indicator {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #dce5eb);
+}
+.client-indicator > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+.client-indicator strong {
+  color: var(--text, #102d30);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.client-indicator--total strong {
+  color: var(--primary-hover, #007d75);
+}
+.client-indicator-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #00796f !important;
+  background: #dff4f1;
+}
+.client-indicator--monthly .client-indicator-icon {
+  color: #98640e !important;
+  background: #fff4d5;
+}
+.client-limit-edit {
+  min-width: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px;
+  justify-content: center;
+}
+.client-profile .receivables-tabs {
+  margin: 0;
+}
+.client-charge-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.client-charge-filter label {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+.client-charge-filter select {
+  width: auto;
+  min-width: 160px;
+  margin: 0;
+}
+.client-profile .receivables-selection,
+.client-profile .financial-feedback { margin: 0; }
+.client-inline-error {
+  font-size: 13px;
+  margin: 0;
+  color: #991b1b;
+}
+.client-pending {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 9px;
+  background: #fff7e2;
+  color: #85560c;
+}
+.client-pending svg { flex-shrink: 0; }
+.client-pending p {
+  font-size: 13px;
+  margin: 5px 0;
+}
+.client-pending a {
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+}
+.client-limit-form .campo-formulario { margin-bottom: 8px; }
+.client-limit-help {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+
+@media (max-width: 1100px) {
+  .client-indicators { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .client-profile-header { grid-template-columns: minmax(0, 1fr); }
+  .client-profile-actions { justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  .client-profile { gap: 10px; }
+  .client-profile-header { padding: 12px; gap: 12px; }
+  .client-profile-avatar { flex-basis: 44px; height: 44px; }
+  .client-profile-name h2 { font-size: 18px; }
+  .client-profile-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .client-profile-actions button {
+    min-height: 44px;
+    padding: 8px 6px;
+    justify-content: center;
+    white-space: normal;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .client-profile-actions button:only-child { grid-column: 1 / -1; }
+  .client-profile-actions button svg { flex-shrink: 0; }
+  .client-refresh { min-width: 44px; min-height: 44px; justify-content: center; }
+  .client-refresh span { display: none; }
+  .client-indicators { gap: 8px; }
+  .client-indicator { padding: 10px; gap: 6px; }
+  .client-indicator strong { font-size: 16px; }
+  .client-indicator span { font-size: 11px; }
+  .client-indicator-icon { flex-basis: 25px; height: 25px; }
+  .client-indicator-icon svg { width: 14px; height: 14px; }
+  .client-limit-edit { min-width: 44px; min-height: 44px; }
+  .client-charge-filter { flex-wrap: nowrap; }
+  .client-charge-filter select { min-width: 0; flex: 1; font-size: 16px; }
+}

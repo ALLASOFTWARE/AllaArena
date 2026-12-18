@@ -427,3 +427,71 @@ Referência do Alla Gestão preservada.
 
 Próxima etapa: planejamento do módulo 02.
 Nenhum deploy autorizado.
+
+### Módulo 02.1 — Controle de caixas
+
+Estado: implementado e validado funcionalmente.
+
+- Cadastro e gestão de caixas.
+- Abertura por funcionário.
+- Suprimento e sangria.
+- Apuração por forma de pagamento.
+- Fechamento com conferência e justificativa.
+- Auditoria, isolamento e idempotência.
+- Migration aplicada nos bancos de desenvolvimento e testes.
+- Teste integrado HTTP/PostgreSQL aprovado.
+- Fluxo de abertura, movimentações e fechamento validado no navegador.
+
+Pendências para homologação:
+- Concorrência entre conexões independentes.
+- Regressão final do módulo financeiro.
+- Persistência das chaves de operação após recarga.
+
+Próxima atividade: módulo 02.2 — Núcleo de cobranças.
+### Continuação — 17/12/2026: módulo 02.3, backend preparado para validação
+
+Implementados os arquivos `src/{validators/pagamentoValidator.js,services/pagamentoService.js,controllers/pagamentoController.js,routes/pagamentoRoutes.js}` e integrado o endpoint `/payments` em `src/app.js`. Atualizados `src/services/cobrancaService.js`, `src/validators/cobrancaValidator.js`, `src/controllers/cobrancaController.js`, permissões de proprietários em `src/services/plataformaArenaService.js` e nomes no frontend; testes em `tests/module02-payment-validation.test.js`, `tests/module02-payments.integration.js` e adaptação da regressão `tests/module02-charges.integration.js`; incluído script no `package.json` e atualizado `docs/modelo-dados.md`.
+
+Recebimentos usam centavos inteiros, validação de pagador, sessão do operador, assinatura, saldo, alocações, idempotência e auditoria na transação financeira; o movimento registra o líquido. Cobranças derivam saldos das alocações, recusam cancelamento após recebimento e filtram situações no banco antes da paginação. A migration `202612170003_module02_payments` foi revisada estaticamente sem alteração e o schema validado; não foi aplicada em nenhum banco nesta sessão. A única URL configurada aponta a `alla_arena` com usuário `arena_dev`; não foi usada para conexão. Credenciais de `alla_arena_test` não estavam disponíveis.
+
+Executados: `npm run prisma:validate` e `npm run prisma:generate`, aprovados; `npm test` fora do sandbox, 43 testes anteriores aprovados; `node --test tests/module02-payment-validation.test.js`, 1 aprovado; `node --check` nos arquivos conferidos e `git diff --check`, sem erros. A primeira tentativa de `npm test` dentro do sandbox teve cinco arquivos HTTP com falha por bloqueio de portas locais (EPERM), resolvido na execução fora do sandbox. Não foram executados integração PostgreSQL, triggers ou regressões reais de caixa/cobrança; o teste integrado novo foi preparado, mas não validado em banco. Nenhum commit, push, deploy ou alteração na referência.
+
+Pendências críticas: confirmar `alla_arena_test`, usuário `arena_test` e histórico antes de aplicar somente a migration pendente; executar integração de pagamentos e regressões de caixas/cobranças, corrigir eventuais falhas e validar HTTP e concorrência. A etapa 02.3 não está concluída ou homologada. Próximo passo: obter execução local dos comandos em banco de testes e seus resultados, sem compartilhar credenciais; nenhum início das etapas 02.4 a 02.6.
+
+### Continuação — 17/12/2026: frontend de recebimentos 02.3
+
+Laura informou, após a sessão anterior, que a migration `202612170003_module02_payments` foi aplicada exclusivamente no PostgreSQL local `alla_arena_test`, que o Prisma Client foi gerado e as seis migrations estão atualizadas. Informou também aprovação de `npm run test:module02:payments`, `npm run test:module02:cash`, `npm run test:module02:charges` e `git diff --check`. São resultados informados por Laura, não execuções observadas nesta sessão.
+
+Criados `frontend/src/components/financeiro/{ReceberCobranca,ResumoRecebimento,HistoricoRecebimentos}.jsx` e `frontend/src/services/pagamentoService.js`; alterados `frontend/src/pages/ContasReceber.jsx`, `frontend/src/components/financeiro/financeiro.css` e `frontend/src/components/StatusBadge.jsx`. A interface seleciona cobranças entre páginas, aceita distribuição parcial ou integral, identifica pagador e caixa do operador, calcula troco em centavos inteiros, envia o recebimento transacional, atualiza saldos e exibe recebimento confirmado. Em caso de resultado incerto, preserva dados e chave na sessão da aba para reenvio idêntico; essa recuperação não sobrevive ao encerramento da aba. Permissões e respostas do backend permanecem obrigatórias.
+
+Limitação do contrato existente: há consulta de pagamento por ID (`GET /payments/:id`), mas não listagem de pagamentos ou alocações por cobrança; portanto a consulta do histórico completo está pendente e a interface informa isso. A localização do caixa exige `cash.read` ou `cash.read.all`, além de `payments.receive`; o backend de recebimento não oferece busca da própria sessão com apenas a última permissão. Não houve alteração no backend, schema ou migrations.
+
+Executados nesta sessão: `npm run build --prefix frontend` aprovado (Vite informa avisos de diretivas `use client` ignoradas); `npm test` aprovado com 44 testes; `git diff --check` executado ao final. Não foram executados testes PostgreSQL ou de navegador, nem acessado banco de desenvolvimento. Pendente: validação manual por Laura após aplicação da migration no banco de desenvolvimento por ela, histórico completo mediante contrato apropriado, recuperação de operações incertas após encerramento da aba e revisão de concorrência já registrada. Etapa 02.3 não homologada; próximo passo é revisar os resultados manuais e decidir o tratamento das limitações, sem iniciar as etapas seguintes.
+
+### Continuação — 17/12/2026: reestruturação visual de Contas a Receber
+
+Reorganizada `frontend/src/pages/ContasReceber.jsx` com abas de cobranças e recebimentos, filtros compactos e avançados, seleção com soma de saldos e atualização antes do recebimento, e fluxos em diálogo. Criados `frontend/src/components/financeiro/{ModalFinanceiro,TabelaCobrancas,DetalhesCobranca}.jsx`; atualizado `frontend/src/components/financeiro/financeiro.css` para tabela compacta, cartões móveis, menu de ações e modais responsivos. Componentes e serviços existentes de cadastro, cancelamento, recebimento e consulta foram preservados; diálogos nativos mantêm foco e restituem o foco anterior. A operação pendente continua recuperável na sessão da aba.
+
+Os indicadores gerais foram omitidos porque a API existente não fornece totais gerais confiáveis; não se utilizou a página atual como total. A consulta de recebimentos permanece por identificador, pois a listagem de histórico por cobrança continua indisponível. Pendentes homologação visual e funcional por Laura em desktop e celular, histórico completo e indicadores mediante contratos adequados, além das pendências financeiras registradas anteriormente.
+
+Executados `npm run build --prefix frontend` (aprovado; avisos de diretivas `use client` ignoradas pelo Vite) e `git diff --check` ao fim da sessão. Não foram executados testes de navegador ou backend, nem acessados bancos. Nenhuma alteração em backend, schema, migrations ou dependências; nenhum commit, push ou deploy. Próximo passo: revisão visual por Laura, sem iniciar outras etapas.
+
+### Continuação — 18/12/2026: padronização mobile-first em andamento
+
+Laura aprovou a organização visual de Contas a Receber como referência. Registrada a diretriz mobile-first em `docs/arquitetura.md` e `docs/decisoes-tecnicas.md`. Criado `frontend/src/components/Modal.jsx`, com diálogo nativo, título, fechamento, tamanhos, foco, bloqueio da rolagem de fundo e tratamento de processamento; `components/financeiro/ModalFinanceiro.jsx` passou a reutilizá-lo, preservando a recuperação de recebimentos incertos. Atualizado `frontend/src/index.css` para tamanhos de toque, formulários, diálogos e responsividade; tabelas de sessões e extrato de caixa foram adaptadas para cartões móveis em `pages/Caixa.css` e `components/caixa/ExtratoCaixa.jsx`.
+
+Alterados `pages/Clientes.jsx`, `Usuarios.jsx`, `Permissoes.jsx`, `Caixa.jsx`, `Arena.jsx`, `PlataformaArenas.jsx`, `PlataformaPlanos.jsx`, `PlataformaAssinaturas.jsx` e `PlataformaConfiguracoes.jsx`: diálogos para cadastro e edição de clientes e usuários, detalhes de clientes, confirmação da situação de usuário, permissões, operações de caixa, alterações de conta, cadastro de arena e plano, versão de plano e formulário de assinatura. Fluxos existentes, serviços e contratos foram preservados; ações em processamento bloqueiam o fechamento do respectivo diálogo.
+
+Executados `npm run build --prefix frontend` (aprovado; Vite emitiu avisos de diretivas `use client` ignoradas) e `git diff --check` ao fim da sessão. Não houve acesso a bancos, execução de migrations ou suíte backend. A revisão visual nas larguras solicitadas não foi realizada nesta sessão; o build não valida interação, foco, teclado virtual ou responsividade real. Persistem adequações em telas e fluxos administrativos, incluindo apresentação das listagens e menus, edição e estado de arenas/planos, detalhes de sessões e confirmações; componentes e estilos gerais não comprovam que todas as páginas atendam ao padrão mobile-first. Pendentes revisão funcional e visual por Laura, conclusão dessas adequações e verificação em navegador. Nenhuma homologação declarada, alteração de backend/schema, instalação, commit, push ou deploy.
+
+### Continuação — 18/12/2026: ajustes visíveis de clientes e usuários
+
+Após Laura informar que não percebeu mudança visual, reorganizadas as páginas `frontend/src/pages/Clientes.jsx` e `Usuarios.jsx` e os estilos de `frontend/src/index.css`: ação principal junto ao título, busca compacta, listagens com cabeçalho, informações em linhas responsivas e menu de ações; preservados formulários, permissões, busca, paginação e operações. Estas alterações tornam visível a padronização sem abrir um diálogo; não constituem a conclusão de todas as páginas pedidas na sessão anterior.
+
+Executados `npm run build --prefix frontend` (aprovado; avisos de `use client` ignorados pelo Vite) e `git diff --check` ao final. Não houve acesso a banco, testes de navegador ou homologação visual. Pendentes revisão visual e funcional por Laura e conclusão da padronização das demais páginas e fluxos anotados anteriormente. Nenhuma alteração em backend, schema ou migrations; sem commit, push ou deploy.
+
+### Continuação — 18/12/2026: refinamento mobile das telas operacionais
+
+Refinadas apenas as apresentações mobile em `frontend/src/pages/Clientes.jsx`, `Caixa.jsx`, `ContasReceber.jsx`, `components/financeiro/TabelaCobrancas.jsx` e respectivos estilos `index.css`, `pages/Caixa.css` e `components/financeiro/financeiro.css`: busca integrada e listagem compacta de clientes; ação de novo caixa no cabeçalho, abas e cartões compactos, atualização na busca e menu de ações secundárias; abas de recebíveis alinhadas ao estilo de caixas, filtros expansíveis, busca compacta e cobranças com saldo, situação e ação de receber priorizada. Valores original e recebido continuam acessíveis nos detalhes. O recebimento individual preserva as cobranças previamente selecionadas em outras páginas.
+
+Executados `npm run build --prefix frontend` (aprovado; avisos do Vite sobre diretivas `use client` ignoradas) e `git diff --check` ao final. Os estilos dos modais em 320, 360 e 390 px foram revisados no código, mas não houve conferência visual em navegador ou com teclado virtual; essa validação e a homologação por Laura permanecem pendentes. Sem acesso a banco, alteração de backend, schema, migrations ou contratos, e sem commit, push ou deploy.

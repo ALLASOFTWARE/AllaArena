@@ -9,15 +9,30 @@ export async function api(path, options = {}) {
     ...options,
   });
 
-  if (!response.ok) {
-    const error = new Error(
-      'Não foi possível concluir a operação.'
-    );
+if (!response.ok) {
+  const error = new Error(
+    'Não foi possível concluir a operação.'
+  );
 
-    error.status = response.status;
+  error.status = response.status;
 
-    throw error;
+  if (response.status < 500) {
+    try {
+      const result = await response.json();
+
+      if (
+        typeof result.error === 'string' &&
+        result.error.length <= 300
+      ) {
+        error.detail = result.error;
+      }
+    } catch {
+      // Preserva a mensagem genérica.
+    }
   }
+
+  throw error;
+}
 
   return response.status === 204
     ? null

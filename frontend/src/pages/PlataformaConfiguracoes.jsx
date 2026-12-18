@@ -1,3 +1,4 @@
+import Modal from '../components/Modal.jsx';
 
 import React, { useState } from 'react';
 
@@ -10,6 +11,7 @@ export default function PlataformaConfiguracoes({
   csrf,
   onSessionEnded,
 }) {
+  const [dialog, setDialog] = useState(null);
   const [currentPassword, setCurrentPassword] =
     useState('');
 
@@ -110,7 +112,8 @@ export default function PlataformaConfiguracoes({
 
       {/* Segurança */}
 
-      <form onSubmit={changePassword}>
+      <><button type="button" className="secondary" disabled={saving} onClick={() => setDialog('changePassword')}>Alterar senha</button>
+        {dialog === 'changePassword' && <Modal title="Alterar senha" busy={saving} onClose={() => setDialog(null)}><form onSubmit={changePassword}>
         <h2>Segurança da conta</h2>
 
         <p>
@@ -167,7 +170,7 @@ export default function PlataformaConfiguracoes({
         </button>
 
         <p role="status">{message}</p>
-      </form>
+      </form></Modal>}</>
     </>
   );
 }

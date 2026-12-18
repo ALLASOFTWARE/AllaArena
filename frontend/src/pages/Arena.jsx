@@ -1,3 +1,4 @@
+import Modal from '../components/Modal.jsx';
 
 import React, { useState } from 'react';
 
@@ -18,6 +19,7 @@ export default function Arena({
 
   // Dados da arena
 
+  const [dialog, setDialog] = useState(null);
   const [arenaName, setArenaName] = useState(
     user.arena.name
   );
@@ -169,7 +171,8 @@ export default function Arena({
       {/* Configurações da arena */}
 
       {canEdit && (
-        <form onSubmit={saveArena}>
+        <><button type="button" className="secondary" disabled={savingArena} onClick={() => setDialog('saveArena')}>Editar arena</button>
+        {dialog === 'saveArena' && <Modal title="Editar arena" busy={savingArena} onClose={() => setDialog(null)}><form onSubmit={saveArena}>
           <h2>Dados da arena</h2>
 
           <CampoInput
@@ -193,12 +196,13 @@ export default function Arena({
           </button>
 
           <p role="status">{arenaMessage}</p>
-        </form>
+        </form></Modal>}</>
       )}
 
       {/* Alteração de senha */}
 
-      <form onSubmit={changePassword}>
+      <><button type="button" className="secondary" disabled={savingPassword} onClick={() => setDialog('changePassword')}>Alterar senha</button>
+        {dialog === 'changePassword' && <Modal title="Alterar senha" busy={savingPassword} onClose={() => setDialog(null)}><form onSubmit={changePassword}>
         <h2>Alterar senha</h2>
 
         <p>
@@ -254,7 +258,7 @@ export default function Arena({
         </button>
 
         <p role="status">{passwordMessage}</p>
-      </form>
+      </form></Modal>}</>
     </>
   );
 }

@@ -35,6 +35,11 @@ model Arena {
   clients       Client[]
   subscriptions Subscription[]
   auditEvents   AuditEvent[]
+  cashRegisters CashRegister[]
+  chargeOrigins ChargeOrigin[]
+  charges       Charge[]
+  payments      Payment[]
+
 }
 
 model PlatformUser {
@@ -85,8 +90,14 @@ model User {
   sessions     UserSession[]
   resets       UserPasswordReset[]
   auditEvents  AuditEvent[]
+  cashSessions       CashSession[]  @relation("CashSessionOperator")
+  closedCashSessions CashSession[]  @relation("CashSessionClosedBy")
+  cashMovements      CashMovement[]
+  receivedPayments Payment[] @relation("PaymentReceiver")
   @@unique([arenaId, id])
   @@unique([arenaId, email])
+  createdChargeOrigins ChargeOrigin[] @relation("ChargeOriginCreator")
+  canceledCharges      Charge[]       @relation("ChargeCanceledBy")
 }
 
 model UserPermission {
@@ -188,10 +199,12 @@ model Client {
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
   arena       Arena     @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  paymentsMade Payment[] @relation("PaymentPayer")
   @@unique([arenaId, id])
   @@unique([arenaId, cpf])
   @@index([arenaId, phone])
   @@index([arenaId, name])
+  charges Charge[]
 }
 
 model AuditEvent {
@@ -216,4 +229,310 @@ model AuthThrottle {
   count     Int
   expiresAt DateTime @db.Timestamptz(3)
   @@index([expiresAt])
+}
+
+// ==================================================
+// MÓDULO 02 — FINANCEIRO E CAIXAS
+// ==================================================
+
+enum PaymentMethod {
+  CASH
+  PIX
+  DEBIT_CARD
+  CREDIT_CARD
+}
+
+enum CashMovementType {
+  RECEIPT
+  PAYMENT
+  SUPPLY
+  WITHDRAWAL
+  REFUND
+  REVERSAL_IN
+  REVERSAL_OUT
+}
+
+// Cadastro do caixa
+
+model CashRegister {
+  id        String   @id @default(uuid()) @db.Uuid
+  arenaId   String   @db.Uuid
+  name      String   @db.VarChar(120)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  sessions CashSession[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+  @@index([arenaId, active])
+}
+
+// Sessão de abertura e fechamento
+
+model CashSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  arenaId        String    @db.Uuid
+  cashRegisterId String    @db.Uuid
+  operatorId     String    @db.Uuid
+
+  openingAmount  Decimal   @default(0) @db.Decimal(18, 2)
+  openingKey     String    @db.VarChar(120)
+  openingNote    String?
+
+  openedAt       DateTime  @default(now()) @db.Timestamptz(3)
+
+  closedAt       DateTime? @db.Timestamptz(3)
+  closedById     String?   @db.Uuid
+  closingKey     String?   @db.VarChar(120)
+  closingNote    String?
+
+  cashRegister CashRegister @relation(fields: [arenaId, cashRegisterId], references: [arenaId, id], onDelete: Restrict)
+
+  operator User @relation("CashSessionOperator", fields: [arenaId, operatorId], references: [arenaId, id], onDelete: Restrict)
+
+  closedBy User? @relation("CashSessionClosedBy", fields: [arenaId, closedById], references: [arenaId, id], onDelete: Restrict)
+
+  movements     CashMovement[]
+  closingCounts CashClosingCount[]
+  payments Payment[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, openingKey])
+  @@unique([arenaId, closingKey])
+
+  @@index([arenaId, cashRegisterId, closedAt])
+  @@index([arenaId, operatorId, closedAt])
+  @@index([arenaId, openedAt])
+}
+
+// Movimentações financeiras do caixa
+
+model CashMovement {
+  id                 String           @id @default(uuid()) @db.Uuid
+  arenaId            String           @db.Uuid
+  sessionId          String           @db.Uuid
+  actorId            String           @db.Uuid
+
+  type               CashMovementType
+  method             PaymentMethod
+
+  amount             Decimal          @db.Decimal(18, 2)
+  description        String?
+  reason             String?
+  payment            Payment?
+
+  operationKey       String           @db.VarChar(120)
+
+  originalMovementId String?          @db.Uuid
+
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+
+  session CashSession @relation(fields: [arenaId, sessionId], references: [arenaId, id], onDelete: Restrict)
+
+  actor User @relation(fields: [arenaId, actorId], references: [arenaId, id], onDelete: Restrict)
+
+  originalMovement CashMovement? @relation("CashMovementReversal", fields: [arenaId, originalMovementId], references: [arenaId, id], onDelete: Restrict)
+
+  reversals CashMovement[] @relation("CashMovementReversal")
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+  @@unique([arenaId, id, sessionId, actorId, method, amount, type], map: "CashMovement_payment_identity_key")
+
+  @@index([arenaId, sessionId, createdAt])
+  @@index([arenaId, originalMovementId])
+}
+
+// Conferência por modalidade de pagamento
+
+model CashClosingCount {
+  id             String        @id @default(uuid()) @db.Uuid
+  arenaId        String        @db.Uuid
+  sessionId      String        @db.Uuid
+
+  method         PaymentMethod
+
+  expectedAmount Decimal       @db.Decimal(18, 2)
+  countedAmount  Decimal       @db.Decimal(18, 2)
+  difference     Decimal       @db.Decimal(18, 2)
+
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+
+  session CashSession @relation(fields: [arenaId, sessionId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, sessionId, method])
+}
+
+// ============================================================
+// MÓDULO 02.2 — NÚCLEO DE COBRANÇAS
+// ============================================================
+
+enum ChargeOriginKind {
+  MANUAL
+}
+
+enum ChargeCategory {
+  CONSUMPTION
+  MEMBERSHIP
+  TUITION
+  COURT_RENTAL
+  DAY_USE
+  OTHER
+}
+
+enum ChargeStatus {
+  ACTIVE
+  CANCELED
+}
+
+// Origem financeira verificável
+
+model ChargeOrigin {
+  id          String           @id @default(uuid()) @db.Uuid
+  arenaId     String           @db.Uuid
+  kind        ChargeOriginKind
+  operationKey String          @db.VarChar(120)
+  createdById String?          @db.Uuid
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  createdBy User? @relation("ChargeOriginCreator", fields: [arenaId, createdById], references: [arenaId, id], onDelete: Restrict)
+
+  charges Charge[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, id, kind])
+  @@unique([arenaId, operationKey])
+  @@index([arenaId, kind, createdAt])
+}
+
+// Cobrança financeira individual
+
+model Charge {
+  id             String           @id @default(uuid()) @db.Uuid
+  arenaId        String           @db.Uuid
+  originId       String           @db.Uuid
+  originKind     ChargeOriginKind
+  clientId       String?          @db.Uuid
+
+  debtorKey      String           @db.VarChar(36)
+  installment    Int              @default(1)
+
+  category       ChargeCategory
+  description    String           @db.VarChar(300)
+  amount         Decimal          @db.Decimal(18, 2)
+
+  competenceDate DateTime         @db.Date
+  dueDate        DateTime?        @db.Date
+
+  status         ChargeStatus     @default(ACTIVE)
+  version        Int              @default(1)
+
+  canceledAt     DateTime?        @db.Timestamptz(3)
+  canceledById   String?          @db.Uuid
+  cancelReason   String?
+  cancelKey      String?          @db.VarChar(120)
+
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+  allocations PaymentAllocation[]
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  origin ChargeOrigin @relation(fields: [arenaId, originId, originKind], references: [arenaId, id, kind], onDelete: Restrict)
+
+  client Client? @relation(fields: [arenaId, clientId], references: [arenaId, id], onDelete: Restrict)
+
+  canceledBy User? @relation("ChargeCanceledBy", fields: [arenaId, canceledById], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, originId, installment, debtorKey])
+  @@unique([arenaId, cancelKey])
+
+  @@index([arenaId, clientId, status])
+  @@index([arenaId, status, dueDate])
+  @@index([arenaId, category, competenceDate])
+  @@index([arenaId, createdAt])
+
+}
+
+// ============================================================
+// MÓDULO 02.3 — PAGAMENTOS E ALOCAÇÕES
+// ============================================================
+
+// Recebimento financeiro efetivo
+
+model Payment {
+  id             String           @id @default(uuid()) @db.Uuid
+
+  arenaId        String           @db.Uuid
+  sessionId      String           @db.Uuid
+  actorId        String           @db.Uuid
+
+  cashMovementId String           @db.Uuid
+  movementType   CashMovementType @default(RECEIPT)
+
+  payerClientId  String?          @db.Uuid
+  payerName      String?          @db.VarChar(200)
+
+  method         PaymentMethod
+
+  amount         Decimal          @db.Decimal(18, 2)
+  tenderedAmount Decimal          @db.Decimal(18, 2)
+  changeAmount   Decimal          @default(0) @db.Decimal(18, 2)
+
+  note           String?
+
+  operationKey   String           @db.VarChar(120)
+
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  session CashSession @relation(fields: [arenaId, sessionId], references: [arenaId, id], onDelete: Restrict)
+
+  actor User @relation("PaymentReceiver", fields: [arenaId, actorId], references: [arenaId, id], onDelete: Restrict)
+
+  payer Client? @relation("PaymentPayer", fields: [arenaId, payerClientId], references: [arenaId, id], onDelete: Restrict)
+
+  cashMovement CashMovement @relation(fields: [arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], references: [arenaId, id, sessionId, actorId, method, amount, type], onDelete: Restrict)
+
+  allocations PaymentAllocation[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+
+  @@unique([arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], map: "Payment_cash_movement_identity_key")
+
+  @@index([arenaId, payerClientId, createdAt])
+  @@index([arenaId, sessionId, createdAt])
+  @@index([arenaId, method, createdAt])
+  @@index([arenaId, createdAt])
+}
+
+// Distribuição de um pagamento entre cobranças
+
+model PaymentAllocation {
+  id        String   @id @default(uuid()) @db.Uuid
+
+  arenaId   String   @db.Uuid
+  paymentId String   @db.Uuid
+  chargeId  String   @db.Uuid
+
+  amount    Decimal  @db.Decimal(18, 2)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  payment Payment @relation(fields: [arenaId, paymentId], references: [arenaId, id], onDelete: Restrict)
+
+  charge Charge @relation(fields: [arenaId, chargeId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, paymentId, chargeId])
+
+  @@index([arenaId, chargeId, createdAt])
 }

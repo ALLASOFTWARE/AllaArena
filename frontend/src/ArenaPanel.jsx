@@ -1,9 +1,9 @@
-
 import React, { useEffect } from 'react';
 
 import {
   useLocation,
   useNavigate,
+  matchPath,
 } from 'react-router-dom';
 
 // Layout
@@ -18,10 +18,13 @@ import PermissaoRoute from './components/PermissaoRoute.jsx';
 
 import Dashboard from './pages/Dashboard.jsx';
 import Clientes from './pages/Clientes.jsx';
+import FichaCliente from './pages/FichaCliente.jsx';
 import Usuarios from './pages/Usuarios.jsx';
 import Permissoes from './pages/Permissoes.jsx';
 import Auditoria from './pages/Auditoria.jsx';
 import Arena from './pages/Arena.jsx';
+import Caixa from './pages/Caixa.jsx';
+import ContasReceber from './pages/ContasReceber.jsx';
 
 // Rotas e utilitários
 
@@ -65,6 +68,15 @@ export function ArenaPanel({
     'users.manage'
   );
 
+  const canReadCharges = hasPermission(
+    user,
+    'charges.read'
+  );
+
+  const canReadCash =
+  hasPermission(user, 'cash.read') ||
+  hasPermission(user, 'cash.read.all');
+
   // Menu de navegação
 
   const menuItems = [
@@ -79,6 +91,26 @@ export function ArenaPanel({
           {
             id: 'clients',
             label: 'Clientes',
+          },
+        ]
+      : []),
+
+    ...(canReadCash
+      ? [
+          {
+            id: 'cash',
+            label: 'Caixas',
+            description: 'Controle de abertura, movimentações e fechamento.',
+          },
+        ]
+      : []),
+
+    ...(canReadCharges
+      ? [
+          {
+            id: 'receivables',
+            label: 'Contas a receber',
+            description: 'Gerencie cobranças e valores pendentes.',
           },
         ]
       : []),
@@ -118,11 +150,17 @@ export function ArenaPanel({
 
   // Identificação da página atual
 
-  const currentPage =
-    Object.keys(arenaPaths).find(
-      (key) =>
-        arenaPaths[key] === location.pathname
-    ) || 'overview';
+  const clientMatch = matchPath(
+    { path: arenaPaths.clientDetail, end: true },
+    location.pathname
+  );
+
+  const currentPage = clientMatch
+    ? 'clients'
+    : Object.keys(arenaPaths).find(
+        key => key !== 'clientDetail' &&
+          arenaPaths[key] === location.pathname
+      ) || 'overview';
 
   // Navegação pelo menu
 
@@ -141,9 +179,11 @@ export function ArenaPanel({
   // Normalizar rotas desconhecidas
 
   useEffect(() => {
-    const knownPath = Object.values(
-      arenaPaths
-    ).includes(location.pathname);
+    const knownPath = Boolean(
+      matchPath({ path: arenaPaths.clientDetail, end: true }, location.pathname)
+    ) || Object.entries(arenaPaths).some(
+      ([key, path]) => key !== 'clientDetail' && path === location.pathname
+    );
 
     if (!knownPath) {
       navigate(arenaPaths.overview, {
@@ -182,7 +222,18 @@ export function ArenaPanel({
 
       {/* Clientes */}
 
-      {currentPage === 'clients' && (
+      {currentPage === 'clients' && clientMatch && (
+        <PermissaoRoute user={user} permission="clients.read">
+          <FichaCliente
+            key={`${sessionKey}:${clientMatch.params.clientId}`}
+            clientId={clientMatch.params.clientId}
+            user={user}
+            csrf={csrf}
+          />
+        </PermissaoRoute>
+      )}
+
+      {currentPage === 'clients' && !clientMatch && (
         <PermissaoRoute
           user={user}
           permissions={[
@@ -192,6 +243,40 @@ export function ArenaPanel({
           mode="any"
         >
           <Clientes
+            key={sessionKey}
+            user={user}
+            csrf={csrf}
+          />
+        </PermissaoRoute>
+      )}
+
+      {/* Controle de caixas */}
+
+      {currentPage === 'cash' && (
+        <PermissaoRoute
+          user={user}
+          permissions={[
+            'cash.read',
+            'cash.read.all',
+          ]}
+          mode="any"
+        >
+          <Caixa
+            key={sessionKey}
+            user={user}
+            csrf={csrf}
+          />
+        </PermissaoRoute>
+      )}
+
+      {/* Contas a receber */}
+
+      {currentPage === 'receivables' && (
+        <PermissaoRoute
+          user={user}
+          permission="charges.read"
+        >
+          <ContasReceber
             key={sessionKey}
             user={user}
             csrf={csrf}

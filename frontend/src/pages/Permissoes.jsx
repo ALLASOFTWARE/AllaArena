@@ -1,3 +1,4 @@
+import Modal from '../components/Modal.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 
 import usuarioService from '../services/usuarioService.js';
@@ -19,6 +20,7 @@ export default function Permissoes({ user, csrf }) {
 
   // Dados da página
 
+  const [dialog, setDialog] = useState(null);
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
 
@@ -334,6 +336,9 @@ export default function Permissoes({ user, csrf }) {
     <>
       {/* Permissões individuais */}
 
+      <button type="button" className="secondary" disabled={saving} onClick={() => { setMessage(''); setDialog('permission'); }}>Permissão individual</button>
+      {dialog === 'permission' && <Modal title="Permissão individual" busy={saving} onClose={() => setDialog(null)}>
+      {message && <p role="status">{message}</p>}
       <form onSubmit={changePermission}>
         <h2>Permissão individual</h2>
 
@@ -419,9 +424,13 @@ export default function Permissoes({ user, csrf }) {
           Salvar permissão
         </button>
       </form>
+      </Modal>}
 
       {/* Alteração de perfil */}
 
+      <button type="button" className="secondary" disabled={saving} onClick={() => { setMessage(''); setDialog('role'); }}>Alterar perfil do usuário</button>
+      {dialog === 'role' && <Modal title="Alterar perfil do usuário" busy={saving} onClose={() => setDialog(null)}>
+      {message && <p role="status">{message}</p>}
       <form onSubmit={changeRole}>
         <h2>Alterar perfil do usuário</h2>
 
@@ -454,9 +463,13 @@ export default function Permissoes({ user, csrf }) {
           Alterar perfil
         </button>
       </form>
+      </Modal>}
 
       {/* Permissões dos perfis */}
 
+      <button type="button" className="secondary" disabled={saving} onClick={() => { setMessage(''); setDialog('rolePermissions'); }}>Permissões do perfil</button>
+      {dialog === 'rolePermissions' && <Modal title="Permissões do perfil" busy={saving} onClose={() => setDialog(null)}>
+      {message && <p role="status">{message}</p>}
       <form onSubmit={saveRole}>
         <h2>Permissões do perfil</h2>
 
@@ -504,6 +517,7 @@ export default function Permissoes({ user, csrf }) {
           Salvar perfil
         </button>
       </form>
+      </Modal>}
 
       {/* Perfil de estoque */}
 

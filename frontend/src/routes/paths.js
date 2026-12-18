@@ -1,4 +1,3 @@
-
 export const arenaPaths = {
   overview: '/dashboard',
   clients: '/clientes',
@@ -6,7 +5,14 @@ export const arenaPaths = {
   permissions: '/permissoes',
   audit: '/auditoria',
   settings: '/configuracoes',
+  cash: '/caixas',
+  receivables: '/contas-receber',
+  clientDetail: '/clientes/:clientId',
 };
+
+export function clientPath(id) {
+  return arenaPaths.clientDetail.replace(':clientId', encodeURIComponent(id));
+}
 
 export const platformPaths = {
   overview: '/plataforma/dashboard',

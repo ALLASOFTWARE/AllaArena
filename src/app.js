@@ -8,6 +8,10 @@ import { createAuthRouter } from './routes/authRoutes.js';
 import { createPlatformRouter } from './routes/plataformaRoutes.js';
 import { createClientsRouter } from './routes/clienteRoutes.js';
 import { createArenaAdminRouter } from './routes/arenaAdminRoutes.js';
+import { createCashRouter, } from './routes/caixaRoutes.js';
+import { createChargesRouter, } from './routes/cobrancaRoutes.js';
+import { createPaymentsRouter } from './routes/pagamentoRoutes.js';
+
 // Rotas reorganizadas
 
 import {
@@ -102,6 +106,28 @@ export function createApp({
       database,
     })
   );
+
+  // Financeiro — Controle de caixas
+
+    app.use(
+    '/cash',
+    createCashRouter({
+        config,
+        database,
+    })
+    );
+
+    // Financeiro — Contas a receber
+
+    app.use(
+    '/charges',
+    createChargesRouter({
+        config,
+        database,
+    })
+    );
+
+  app.use('/payments', createPaymentsRouter({ config, database }));
 
   // Tratamento de rotas inexistentes
 

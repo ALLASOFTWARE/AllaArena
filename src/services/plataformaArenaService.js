@@ -6,7 +6,28 @@ import {
 
 const roles = ['OWNER', 'ADMIN', 'FINANCE', 'ATTENDANT', 'WAITER'];
 // Permissões iniciais mínimas; cada perfil é personalizável por ação autorizada.
-const ownerPermissions = ['arena.read', 'arena.edit', 'users.read', 'users.manage', 'clients.read', 'clients.write', 'audit.read'];
+const ownerPermissions = [
+  'arena.read',
+  'arena.edit',
+  'users.read',
+  'users.manage',
+  'clients.read',
+  'clients.write',
+  'audit.read',
+  'cash.read',
+  'cash.read.all',
+  'cash.manage',
+  'cash.open',
+  'cash.close',
+  'cash.close.other',
+  'cash.supply',
+  'cash.withdraw',
+  'charges.read',
+  'charges.create',
+  'charges.cancel',
+  'payments.read',
+  'payments.receive',
+];
 
 export async function createArena(db, platformUserId, input) {
   if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.length > 200 ||

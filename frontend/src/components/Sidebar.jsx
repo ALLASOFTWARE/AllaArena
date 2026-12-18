@@ -14,6 +14,8 @@ import {
   LogOut,
   X,
   ChevronRight,
+  Wallet,
+  HandCoins,
 } from 'lucide-react';
 
 import BrandLogo from './BrandLogo.jsx';
@@ -27,7 +29,7 @@ function getMenuIcon(item) {
   if (label.includes('arena')) return Building2;
   if (label.includes('cliente')) return Users;
   if (label.includes('usuário')) return UserRoundCog;
-
+  if (label.includes('receber')) return HandCoins;
   if (
     label.includes('permiss') ||
     label.includes('perfi')
@@ -37,6 +39,7 @@ function getMenuIcon(item) {
 
   if (label.includes('auditoria')) return ClipboardList;
   if (label.includes('configura')) return Settings;
+  if (label.includes('caixa')) return Wallet;
 
   return LayoutDashboard;
 }

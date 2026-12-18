@@ -1,4 +1,3 @@
-
 import { api } from './api.js';
 
 function request(method, body, csrf) {
@@ -13,39 +12,27 @@ function request(method, body, csrf) {
 }
 
 const clienteService = {
-  // Listar e buscar clientes
-
   list(page = 1, search = '') {
     return api(
       `/clients?page=${page}&search=${encodeURIComponent(search)}`
     );
   },
 
-  // Cadastrar cliente
+  // A API valida a permissão e a arena do cliente consultado.
+  get(id) {
+    return api(`/clients/${encodeURIComponent(id)}`);
+  },
 
   create(data, csrf) {
-    return api(
-      '/clients',
-      request('POST', data, csrf)
-    );
+    return api('/clients', request('POST', data, csrf));
   },
-
-  // Atualizar cliente
 
   update(id, data, csrf) {
-    return api(
-      `/clients/${id}`,
-      request('PATCH', data, csrf)
-    );
+    return api(`/clients/${id}`, request('PATCH', data, csrf));
   },
 
-  // Ativar ou inativar cliente
-
   changeStatus(id, active, csrf) {
-    return api(
-      `/clients/${id}`,
-      request('PATCH', { active }, csrf)
-    );
+    return api(`/clients/${id}`, request('PATCH', { active }, csrf));
   },
 };
 

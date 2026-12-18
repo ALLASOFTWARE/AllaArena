@@ -15,6 +15,19 @@ export const permissionLabel = {
   'clients.read': 'Consultar clientes',
   'clients.write': 'Gerenciar clientes',
   'audit.read': 'Consultar auditoria',
+  'cash.read': 'Consultar próprio caixa',
+  'cash.read.all': 'Consultar todos os caixas',
+  'cash.manage': 'Gerenciar caixas',
+  'cash.open': 'Abrir caixa',
+  'cash.close': 'Fechar próprio caixa',
+  'cash.close.other': 'Fechar caixa de outro funcionário',
+  'cash.supply': 'Realizar suprimento',
+  'cash.withdraw': 'Realizar sangria',
+  'charges.read': 'Consultar contas a receber',
+  'charges.create': 'Cadastrar cobranças',
+  'charges.cancel': 'Cancelar cobranças',
+  'payments.read': 'Consultar recebimentos',
+  'payments.receive': 'Registrar recebimentos',
 };
 
 export function hasPermission(user, permission) {
