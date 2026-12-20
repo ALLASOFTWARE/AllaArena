@@ -28,6 +28,7 @@ export const permissionLabel = {
   'charges.cancel': 'Cancelar cobranças',
   'payments.read': 'Consultar recebimentos',
   'payments.receive': 'Registrar recebimentos',
+  'payments.reverse': 'Estornar recebimentos',
 };
 
 export function hasPermission(user, permission) {

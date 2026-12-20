@@ -495,3 +495,10 @@ Executados `npm run build --prefix frontend` (aprovado; avisos de `use client` i
 Refinadas apenas as apresentações mobile em `frontend/src/pages/Clientes.jsx`, `Caixa.jsx`, `ContasReceber.jsx`, `components/financeiro/TabelaCobrancas.jsx` e respectivos estilos `index.css`, `pages/Caixa.css` e `components/financeiro/financeiro.css`: busca integrada e listagem compacta de clientes; ação de novo caixa no cabeçalho, abas e cartões compactos, atualização na busca e menu de ações secundárias; abas de recebíveis alinhadas ao estilo de caixas, filtros expansíveis, busca compacta e cobranças com saldo, situação e ação de receber priorizada. Valores original e recebido continuam acessíveis nos detalhes. O recebimento individual preserva as cobranças previamente selecionadas em outras páginas.
 
 Executados `npm run build --prefix frontend` (aprovado; avisos do Vite sobre diretivas `use client` ignoradas) e `git diff --check` ao final. Os estilos dos modais em 320, 360 e 390 px foram revisados no código, mas não houve conferência visual em navegador ou com teclado virtual; essa validação e a homologação por Laura permanecem pendentes. Sem acesso a banco, alteração de backend, schema, migrations ou contratos, e sem commit, push ou deploy.
+
+### 20/12/2026 — Interface de estornos (02.4.3)
+
+- Estado: EM TESTE. Backend de estornos: 48 testes unitários e cinco integrações informados como aprovados pela Laura antes da etapa de interface.
+- Preparados histórico líquido, modal integral/parcial, justificativa opcional e retomada idempotente; integração e testes de centavos/escopo verificados em cópia dos arquivos fornecidos.
+- Pendente na máquina do projeto: npm test, npm run build --prefix frontend, git diff --check, integração PostgreSQL e homologação visual; testes HTTP e concorrência real continuam pendentes.
+- Detalhes em docs/etapa-02-4-interface.md. Nenhuma migration executada pelo script.

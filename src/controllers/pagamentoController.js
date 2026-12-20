@@ -1,3 +1,5 @@
+import { reversePayment } from '../services/estornoService.js';
+import { parsePaymentReversal } from '../validators/estornoValidator.js';
 import {
   receivePayment,
   getPayment,
@@ -23,6 +25,9 @@ import {
 
 
 const statuses = new Map([
+  ['Cobrança não pertence ao pagamento', 400],
+  ['Valor excede saldo disponível para estorno', 409],
+  ['Saldo em dinheiro insuficiente para estorno', 409],
   ['Acesso negado', 403],
 
   ['Pagamento não encontrado', 404],
@@ -68,11 +73,12 @@ export function createPagamentoController({
   async function handle(
     res,
     action,
-    status = 200
+    status = 200,
+    key = 'payment'
   ) {
     try {
       return res.status(status).json({
-        payment: await action(),
+        [key]: await action(),
       });
     } catch (error) {
       if (statuses.has(error.message)) {
@@ -178,6 +184,18 @@ export function createPagamentoController({
           ),
         201
       );
+    },
+
+    reverse(req, res) {
+      if (!isValidId(req.params.id)) {
+        return res.status(404).json({ error: 'Pagamento não encontrado' });
+      }
+      try {
+        parsePaymentReversal(req.body);
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+      return handle(res, () => reversePayment(database, req.actor, req.params.id, req.body), 201, 'reversal');
     },
 
     get(req, res) {

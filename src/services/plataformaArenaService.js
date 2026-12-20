@@ -27,6 +27,7 @@ const ownerPermissions = [
   'charges.cancel',
   'payments.read',
   'payments.receive',
+  'payments.reverse',
 ];
 
 export async function createArena(db, platformUserId, input) {

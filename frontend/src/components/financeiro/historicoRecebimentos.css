@@ -286,3 +286,81 @@
     gap: 12px;
   }
 }
+
+
+/* Recebimentos - responsividade mobile */
+
+@media (max-width: 768px) {
+  .payment-history {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .payment-history .receipt-table {
+    display: none !important;
+  }
+
+  .payment-history .receipt-mobile-list {
+    display: grid !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .payment-history .receipt-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .payment-history .receipt-search {
+    grid-column: 1 / -1;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .payment-history .receipt-list {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .payment-history .receipt-mobile-card {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 12px;
+  }
+
+  .payment-history .receipt-mobile-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+  }
+
+  .payment-history .receipt-money-stack {
+    min-width: 0;
+    text-align: right;
+  }
+
+  .payment-history .receipt-mobile-body {
+    font-size: 12px;
+    gap: 6px 10px;
+  }
+
+  .payment-history .receipt-mobile-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .payment-history .receipt-mobile-footer button {
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 769px) {
+  .payment-history .receipt-mobile-list {
+    display: none !important;
+  }
+}

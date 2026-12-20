@@ -13,6 +13,8 @@ import {
 
 import PaginacaoLista from '../PaginacaoLista.jsx';
 import ModalFinanceiro from './ModalFinanceiro.jsx';
+import EstornarRecebimento from './EstornarRecebimento.jsx';
+import { receiptCents, mergeReceipt, readPendingReversal } from './receiptReversalUtils.js';
 
 import pagamentoService from '../../services/pagamentoService.js';
 
@@ -24,6 +26,7 @@ import {
 } from '../../utils/financeiro.js';
 
 import './historicoRecebimentos.css';
+import './estornoRecebimento.css';
 
 const initialFilters = {
   search: '',
@@ -66,13 +69,52 @@ function getClientNames(payment, charges = []) {
   );
 }
 
+function ReceiptAmount({ payment }) {
+  const status = payment.reversalStatus;
+  const reversed = status === 'PARTIAL' || status === 'FULL';
+  return <span className="receipt-money-stack">
+    <strong>{formatCurrency(payment.netAmount ?? payment.amount)}</strong>
+    {reversed && <>
+      <small>Original: {formatCurrency(payment.amount)}</small>
+      <small className="receipt-reversed">Estornado: {formatCurrency(payment.reversedAmount)}</small>
+      <span className={`receipt-reversal-status ${status === 'FULL' ? 'full' : ''}`}>
+        {status === 'FULL' ? 'Estornado' : 'Estorno parcial'}
+      </span>
+    </>}
+  </span>;
+}
+
 // Detalhes reutilizáveis do recebimento.
 
 function DetalhesRecebimento({
-  payment,
+  row,
   charges,
+  canRead,
+  canReverse,
+  scoped,
+  onReverse,
   onClose,
 }) {
+  const [payment, setPayment] = useState(row);
+  const [ready, setReady] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  useEffect(() => {
+    if (!canRead) return;
+    let active = true;
+    pagamentoService.get(row.id).then(result => {
+      if (!active) return;
+      setPayment(mergeReceipt(row, result.payment, scoped));
+      setReady(true);
+    }).catch(err => {
+      if (active) setDetailError(financialError(err, 'Não foi possível atualizar os detalhes.'));
+    });
+    return () => { active = false; };
+  }, [row, canRead, scoped]);
+
+  const eligible = ready && payment.netAmount != null &&
+    receiptCents(payment.netAmount) > 0n &&
+    payment.allocations?.some(a => a.netAmount != null && receiptCents(a.netAmount) > 0n);
+
   return (
     <ModalFinanceiro
       label="Detalhes do recebimento"
@@ -80,12 +122,11 @@ function DetalhesRecebimento({
     >
       <div className="receipt-details">
 
+        {detailError && <p className="campo-erro" role="alert">{detailError}</p>}
+        {canRead && !ready && !detailError && <p role="status">Atualizando recebimento...</p>}
         <div className="receipt-total">
-          <span>Valor recebido</span>
-
-          <strong>
-            {formatCurrency(payment.amount)}
-          </strong>
+          <span>Valor líquido recebido</span>
+          <ReceiptAmount payment={payment} />
         </div>
 
         <div className="receipt-info">
@@ -171,13 +212,29 @@ function DetalhesRecebimento({
                     'Cobrança vinculada'}
                 </span>
 
-                <strong>
-                  {formatCurrency(item.amount)}
-                </strong>
+                <span>
+                  <ReceiptAmount payment={{ ...item, reversalStatus:
+                    receiptCents(item.reversedAmount ?? '0') === 0n ? 'NONE' :
+                    receiptCents(item.netAmount) === 0n ? 'FULL' : 'PARTIAL'
+                  }} />
+                </span>
               </div>
             );
           })}
         </div>
+
+        {payment.reversals?.length > 0 && <>
+          <h3>Estornos registrados</h3>
+          <div>
+            {payment.reversals.map(reversal => (
+              <div key={reversal.id} className="receipt-reversal-event">
+                <strong>{formatCurrency(reversal.amount)}</strong>
+                <small>{formatDateTime(reversal.createdAt)}{reversal.actor?.name ? ` · ${reversal.actor.name}` : ''}</small>
+                {reversal.reason && reversal.reason !== 'Estorno de recebimento' && <span>{reversal.reason}</span>}
+              </div>
+            ))}
+          </div>
+        </>}
 
         {payment.note && (
           <div className="receipt-observation">
@@ -192,6 +249,11 @@ function DetalhesRecebimento({
         </small>
 
         <div className="receipt-footer">
+          {canReverse && eligible && (
+            <button type="button" className="secondary" onClick={() => onReverse(payment)}>
+              Estornar recebimento
+            </button>
+          )}
           <button
             type="button"
             className="secondary"
@@ -214,6 +276,11 @@ export default function HistoricoRecebimentos({
   clientId,
   chargeId,
   refreshKey,
+  user,
+  csrf,
+  canReverse = false,
+  canReadCash = false,
+  onReversed,
 }) {
   const [draft, setDraft] =
     useState(initialFilters);
@@ -238,6 +305,33 @@ export default function HistoricoRecebimentos({
     useState(null);
 
   const [reload, setReload] = useState(0);
+  const [reversing, setReversing] = useState(null);
+  const [pending, setPending] = useState(() => readPendingReversal(user));
+  const [resume, setResume] = useState(false);
+  const [reversalError, setReversalError] = useState('');
+  const scoped = Boolean(clientId || chargeId);
+  const canResume = pending && (!scoped ||
+    (pending.clientId === (clientId || null) && pending.chargeId === (chargeId || null)));
+
+  useEffect(() => {
+    setPending(readPendingReversal(user));
+    setResume(false);
+    setReversing(null);
+    setReversalError('');
+  }, [user?.id, user?.arena?.id, clientId, chargeId]);
+
+  function closeReversal() {
+    setResume(false);
+    setReversing(null);
+  }
+
+  function reversalConfirmed() {
+    setReversalError('');
+    closeReversal();
+    setSelected(null);
+    setReload(value => value + 1);
+    onReversed?.();
+  }
 
   useEffect(() => {
     setPage(1);
@@ -335,7 +429,16 @@ export default function HistoricoRecebimentos({
       className="payment-history"
       aria-label="Histórico de recebimentos"
     >
-      {payment && (
+      {reversalError && <p role="alert" className="financial-feedback error">{reversalError}</p>}
+      {pending && canRead && (
+        <div className="reversal-warning" role="status">
+          Estorno com resultado não confirmado.
+          {canReverse && canResume ? (
+            <button type="button" className="secondary" onClick={() => setResume(true)}>Retomar estorno</button>
+          ) : <p>Consulte Contas a receber para retomar a operação com a permissão necessária.</p>}
+        </div>
+      )}
+      {payment && (!scoped || (!chargeId && payment.payerClientId === clientId)) && (
         <div className="latest-receipt">
           <ReceiptText size={20} />
 
@@ -352,7 +455,13 @@ export default function HistoricoRecebimentos({
           <button
             type="button"
             className="secondary"
-            onClick={() => setSelected(payment)}
+            onClick={() => {
+              const items = (payment.allocations || []).filter(a =>
+                (!chargeId || a.chargeId === chargeId) &&
+                (!clientId || payment.payerClientId === clientId ||
+                  charges.some(c => c.id === a.chargeId && (c.clientId || c.client?.id) === clientId)));
+              setSelected(scoped ? mergeReceipt({ ...payment, allocations: items }, payment, true) : payment);
+            }}
           >
             <Eye size={17} />
             Detalhes
@@ -515,7 +624,7 @@ export default function HistoricoRecebimentos({
                       <th>Data</th>
                       <th>Pagamento</th>
                       <th>Operador</th>
-                      <th>Valor</th>
+                      <th>Valor líquido</th>
                       <th>Ações</th>
                     </tr>
                   </thead>
@@ -547,7 +656,7 @@ export default function HistoricoRecebimentos({
                         </td>
 
                         <td className="receipt-value">
-                          {formatCurrency(item.amount)}
+                          <ReceiptAmount payment={item} />
                         </td>
 
                         <td>
@@ -579,9 +688,9 @@ export default function HistoricoRecebimentos({
                           {getClientNames(item)}
                         </strong>
 
-                        <strong className="receipt-value">
-                          {formatCurrency(item.amount)}
-                        </strong>
+                        <span className="receipt-value">
+                          <ReceiptAmount payment={item} />
+                        </span>
                       </div>
 
                       <div className="receipt-mobile-body">
@@ -634,9 +743,33 @@ export default function HistoricoRecebimentos({
 
       {selected && (
         <DetalhesRecebimento
-          payment={selected}
+          key={selected.id}
+          row={selected}
           charges={charges}
+          canRead={canRead}
+          scoped={scoped}
+          canReverse={canRead && canReverse && canReadCash && !pending}
+          onReverse={target => { setReversalError(''); setSelected(null); setReversing(target); }}
           onClose={() => setSelected(null)}
+        />
+      )}
+      {canReverse && user && (reversing || (resume && canResume)) && (
+        <EstornarRecebimento
+          payment={reversing}
+          charges={charges}
+          user={user}
+          csrf={csrf}
+          clientId={clientId}
+          chargeId={chargeId}
+          pending={pending}
+          onPendingChange={setPending}
+          onClose={closeReversal}
+          onResult={reversalConfirmed}
+          onRejected={message => {
+            closeReversal();
+            setReversalError(message);
+            setReload(value => value + 1);
+          }}
         />
       )}
     </section>

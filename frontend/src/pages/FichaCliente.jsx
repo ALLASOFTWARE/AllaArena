@@ -510,7 +510,18 @@ export default function FichaCliente({ clientId, user, csrf }) {
                   canRead={canReadPayments}
                   clientId={clientId}
                   refreshKey={revision}
-                />
+          user={user}
+          csrf={csrf}
+          canReverse={hasPermission(user, 'payments.reverse')}
+          canReadCash={canReadCash}
+          onReversed={() => {
+            setLastPayment(null);
+            setPaymentCharges([]);
+            setSelected([]);
+            setRevision(value => value + 1);
+            setMessage({ type: 'success', text: 'Estorno confirmado.' });
+          }}
+        />
               )}
             </>
           )}

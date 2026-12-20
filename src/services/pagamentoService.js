@@ -1,3 +1,4 @@
+import { sumNetAllocations, serializeAllocationBalance, paymentBalanceFields } from './paymentBalanceService.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -24,8 +25,14 @@ import {
 
 const include = {
   allocations: {
-    orderBy: {
-      chargeId: 'asc',
+    orderBy: { chargeId: 'asc' },
+    include: { reversals: { select: { amount: true } } },
+  },
+  reversals: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    include: {
+      actor: { select: { id: true, name: true } },
+      allocations: { orderBy: { chargeId: 'asc' } },
     },
   },
 };
@@ -33,23 +40,21 @@ const include = {
 // Serialização dos valores financeiros
 
 function serialize(payment) {
+  const { allocations, reversals, ...fields } = payment;
   return {
-    ...payment,
-
+    ...fields,
     amount: payment.amount.toFixed(2),
-
-    tenderedAmount:
-      payment.tenderedAmount.toFixed(2),
-
-    changeAmount:
-      payment.changeAmount.toFixed(2),
-
-    allocations: payment.allocations.map(
-      allocation => ({
-        ...allocation,
-        amount: allocation.amount.toFixed(2),
-      })
-    ),
+    tenderedAmount: payment.tenderedAmount.toFixed(2),
+    changeAmount: payment.changeAmount.toFixed(2),
+    ...paymentBalanceFields(allocations),
+    allocations: allocations.map(serializeAllocationBalance),
+    reversals: reversals.map(reversal => ({
+      ...reversal,
+      amount: reversal.amount.toFixed(2),
+      allocations: reversal.allocations.map(item => ({
+        ...item, amount: item.amount.toFixed(2),
+      })),
+    })),
   };
 }
 
@@ -211,6 +216,7 @@ export async function receivePayment(
               allocations: {
                 select: {
                   amount: true,
+                  reversals: { select: { amount: true } },
                 },
               },
             },
@@ -245,14 +251,7 @@ export async function receivePayment(
 
         clientId = charge.clientId;
 
-        const paid = charge.allocations.reduce(
-          (sum, item) =>
-            sum +
-            moneyToCents(
-              item.amount.toString()
-            ),
-          0n
-        );
+        const paid = sumNetAllocations(charge.allocations);
 
         const outstanding =
           moneyToCents(

@@ -64,5 +64,11 @@ export function createPaymentsRouter({
     controller.create
   );
 
+  router.post(
+    '/:id/reversals',
+    permitirPermissao('payments.reverse'),
+    controller.reverse
+  );
+
   return router;
 }

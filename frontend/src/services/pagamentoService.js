@@ -70,6 +70,14 @@ const pagamentoService = {
     );
   },
 
+  // Registrar estorno no caixa atual
+  reverse(id, data, csrf) {
+    return api(
+      `/payments/${id}/reversals`,
+      request('POST', data, csrf)
+    );
+  },
+
   // Consultar recebimento individual
 
   get(id) {

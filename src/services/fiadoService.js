@@ -33,8 +33,8 @@ export async function requireFiadoCapacity(tx, { arenaId, clientId, amount }) {
     ) AS "exceeded"
     FROM "Charge" c
     LEFT JOIN LATERAL (
-      SELECT SUM(pa."amount") AS paid
-      FROM "PaymentAllocation" pa
+      SELECT SUM(pa."netAmount") AS paid
+      FROM "PaymentAllocationBalance" pa
       WHERE pa."arenaId" = c."arenaId"
         AND pa."chargeId" = c."id"
     ) a ON true

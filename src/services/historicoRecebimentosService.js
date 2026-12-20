@@ -1,3 +1,4 @@
+import { serializeAllocationBalance, paymentBalanceFields } from './paymentBalanceService.js';
 import {
   parsePaymentQuery,
 } from '../validators/pagamentoValidator.js';
@@ -303,6 +304,8 @@ export async function listPayments(
 
           amount: true,
 
+          reversals: { select: { amount: true } },
+
           charge: {
             select: {
               id: true,
@@ -325,16 +328,7 @@ export async function listPayments(
   });
 
   const records = payments.map(payment => {
-    const allocations =
-      payment.allocations.map(
-        allocation => ({
-          ...allocation,
-
-          amount: formatMoney(
-            allocation.amount
-          ),
-        })
-      );
+    const allocations = payment.allocations.map(serializeAllocationBalance);
 
     // Em uma consulta individual, apresenta apenas
     // o valor destinado às cobranças selecionadas.
@@ -374,6 +368,8 @@ export async function listPayments(
       amount: scoped
         ? centsToMoney(allocatedTotal)
         : formatMoney(payment.amount),
+
+      ...paymentBalanceFields(payment.allocations),
 
       allocations,
     };

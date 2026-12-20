@@ -1,3 +1,4 @@
+import { sumNetAllocations } from './paymentBalanceService.js';
 import { Prisma } from '@prisma/client';
 import {
   parseChargeId,
@@ -32,7 +33,7 @@ import { requireFiadoCapacity } from './fiadoService.js';
 // Campos retornados nas consultas
 
 const chargeSelect = {
-  allocations: { select: { amount: true } },
+  allocations: { select: { amount: true, reversals: { select: { amount: true } } } },
   id: true,
   originId: true,
   originKind: true,
@@ -114,7 +115,7 @@ function todayInBrazil() {
 }
 
 function serializeCharge(charge, today = todayInBrazil()) {
-  const paid = charge.allocations.reduce((sum, item) => sum + moneyToCents(item.amount.toString()), 0n);
+  const paid = sumNetAllocations(charge.allocations);
   const total = moneyToCents(charge.amount.toString());
   const canceled = charge.status === 'CANCELED';
   const outstanding = canceled ? 0n : total - paid;
@@ -296,7 +297,7 @@ export async function listCharges(
   const ids = await db.$queryRaw(Prisma.sql`
     SELECT c."id" FROM "Charge" c
     LEFT JOIN "Client" cl ON cl."arenaId" = c."arenaId" AND cl."id" = c."clientId"
-    LEFT JOIN LATERAL (SELECT SUM(pa."amount") AS paid FROM "PaymentAllocation" pa
+    LEFT JOIN LATERAL (SELECT SUM(pa."netAmount") AS paid FROM "PaymentAllocationBalance" pa
       WHERE pa."arenaId" = c."arenaId" AND pa."chargeId" = c."id") a ON true
     WHERE ${Prisma.join(conditions, ' AND ')}
     ORDER BY c."createdAt" DESC, c."id" DESC
@@ -604,9 +605,9 @@ export async function getChargeSummary(
 
         LEFT JOIN LATERAL (
           SELECT
-            SUM(pa."amount") AS paid
+            SUM(pa."netAmount") AS paid
 
-          FROM "PaymentAllocation" pa
+          FROM "PaymentAllocationBalance" pa
 
           WHERE
             pa."arenaId" = c."arenaId"

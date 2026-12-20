@@ -102,8 +102,8 @@ export async function previewClientPayment(
 
           LEFT JOIN LATERAL (
             SELECT
-              SUM(pa."amount") AS paid
-            FROM "PaymentAllocation" pa
+              SUM(pa."netAmount") AS paid
+            FROM "PaymentAllocationBalance" pa
             WHERE
               pa."arenaId" = c."arenaId"
               AND pa."chargeId" = c."id"

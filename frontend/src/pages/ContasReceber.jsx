@@ -592,7 +592,20 @@ export default function ContasReceber({
       />
       {selected.length > 0 && <div className="receivables-selection" role="status"><div><strong>{selected.length} {selected.length === 1 ? 'cobrança selecionada' : 'cobranças selecionadas'}</strong><span>Saldo total: {formatCurrency(selectedTotal())}</span></div><div className="receivables-selection-actions"><button type="button" className="secondary" disabled={syncing || showReceive} onClick={() => setSelected([])}>Limpar seleção</button><button type="button" disabled={syncing || saving || showReceive} onClick={() => syncSelection(selected, true)}><Wallet size={17}/>{syncing ? 'Atualizando...' : 'Receber selecionadas'}</button></div></div>}
       <TabelaCobrancas charges={charges} selected={selected} canReceive={canReceive} canCancel={canCancel} disabled={saving || showReceive || syncing} loading={loading} page={page} hasMore={hasMore} onPage={setPage} onSelect={selectCharge} onDetails={setDetails} onCancel={setCancelTarget} onReceive={charge => syncSelection([charge], true, true)}/>
-    </> : (hasPermission(user, 'payments.read') || lastPayment) ? <HistoricoRecebimentos payment={lastPayment} charges={paymentCharges} canRead={hasPermission(user, 'payments.read')}/> : <section><p>Você não possui permissão para consultar recebimentos.</p></section>}
+    </> : (hasPermission(user, 'payments.read') || lastPayment) ? <HistoricoRecebimentos payment={lastPayment} charges={paymentCharges} canRead={hasPermission(user, 'payments.read')}
+          user={user}
+          csrf={csrf}
+          canReverse={hasPermission(user, 'payments.reverse')}
+          canReadCash={canReadCash}
+          onReversed={() => {
+            setLastPayment(null);
+            setPaymentCharges([]);
+            setSelected([]);
+            setRevision(value => value + 1);
+            setMessage({ type: 'success', text: 'Estorno confirmado.' });
+          }}
+          refreshKey={revision}
+        /> : <section><p>Você não possui permissão para consultar recebimentos.</p></section>}
     {showCreate && canCreate && canReadClients && <ModalFinanceiro label="Nova cobrança" locked={saving} onClose={() => setShowCreate(false)}>{message?.type === 'error' && <div className="financial-feedback error" role="alert">{message.text}</div>}<CadastroCobranca busy={saving} onSave={createCharge} onCancel={() => setShowCreate(false)}/></ModalFinanceiro>}
     {cancelTarget && canCancel && <ModalFinanceiro label="Cancelar cobrança" locked={saving} onClose={() => setCancelTarget(null)}>{message?.type === 'error' && <div className="financial-feedback error" role="alert">{message.text}</div>}<CancelarCobranca key={cancelTarget.id} charge={cancelTarget} busy={saving} onConfirm={cancelCharge} onCancel={() => setCancelTarget(null)}/></ModalFinanceiro>}
     {details && <ModalFinanceiro label="Detalhes da cobrança" onClose={() => setDetails(null)}><DetalhesCobranca charge={details} onClose={() => setDetails(null)}/></ModalFinanceiro>}

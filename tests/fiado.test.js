@@ -27,8 +27,9 @@ test('fiado: bloqueia a linha do cliente e mantém escopo, categorias e alocaç�
   assert.match(tx.calls[1].sql, /c\."clientId" = \?/);
   assert.match(tx.calls[1].sql, /c\."status" = 'ACTIVE'/);
   assert.match(tx.calls[1].sql, /NOT IN \('MEMBERSHIP', 'TUITION'\)/);
-  assert.match(tx.calls[1].sql, /SUM\(pa\."amount"\)/);
+  assert.match(tx.calls[1].sql, /SUM\(pa\."netAmount"\)/);
   assert.match(tx.calls[1].sql, /pa\."arenaId" = c\."arenaId"/);
+  assert.match(tx.calls[1].sql, /PaymentAllocationBalance/);
   assert.deepEqual(tx.calls[1].values, ['50.01', '200.00', 'arena', 'client']);
 });
 

@@ -1,0 +1,91 @@
+.receipt-money-stack { display: grid; gap: 3px; text-align: inherit; }
+.receipt-money-stack small { font-size: 11px; font-weight: 500; color: #64748b; }
+.receipt-money-stack .receipt-reversed { color: #a23b35; }
+.receipt-reversal-status { display: inline-block; border-radius: 20px; padding: 3px 9px; font-size: 11px; font-weight: 600; color: #9a3412; background: #fff0df; }
+.receipt-reversal-status.full { color: #991b1b; background: #fee2e2; }
+.receipt-details .receipt-footer { flex-wrap: wrap; gap: 8px; }
+.receipt-reversal-form { display: grid; gap: 12px; min-width: 0; }
+.reversal-balance { padding: 12px 14px; }
+.reversal-balance strong { font-size: 23px; }
+.reversal-session { background: #e6f3f3; color: #006c65; border-radius: 7px; padding: 9px 12px; font-size: 13px; margin: 0; }
+.reversal-warning { background: #fff7e7; color: #854d0e; padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4; margin: 0; }
+.reversal-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.reversal-allocation { display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #e2e8f0; min-width: 0; }
+.reversal-allocation > div { flex: 1; min-width: 100px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.reversal-allocation small { color: #64748b; }
+.reversal-allocation label { display: grid; gap: 4px; min-width: 0; max-width: 170px; font-size: 12px; }
+.reversal-allocation input, .reversal-reason textarea { width: 100%; min-width: 0; }
+.reversal-reason { display: grid; gap: 5px; font-size: 13px; }
+.reversal-total { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 12px; border-radius: 8px; background: #f0f5fa; }
+.reversal-total strong { white-space: nowrap; }
+.reversal-actions { gap: 8px; flex-wrap: wrap; }
+.receipt-reversal-event { display: grid; gap: 5px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+.receipt-reversal-event small { color: #64748b; }
+@media (max-width: 768px) {
+  .receipt-reversal-form { gap: 10px; }
+  .reversal-allocation label { max-width: 100%; width: 100%; }
+  .reversal-allocation input, .reversal-reason textarea { font-size: 16px; }
+  .reversal-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.6fr); }
+  .reversal-actions button, .reversal-modes button { min-height: 44px; }
+  .receipt-mobile-header .receipt-money-stack { text-align: right; }
+  .reversal-actions button { white-space: normal; }
+}
+
+.receipt-reversal-status {
+  justify-self: start;
+  width: fit-content;
+}
+
+@media (max-width: 768px) {
+  .receipt-reversal-form {
+    gap: 8px;
+  }
+
+  .receipt-reversal-modal .reversal-reason textarea {
+    min-height: 64px;
+    height: 64px;
+  }
+
+  .reversal-balance {
+    padding: 10px 14px;
+  }
+
+  .reversal-warning {
+    padding: 8px 10px;
+  }
+}
+
+
+/* Refinamento visual dos estornos */
+
+.receipt-reversal-status {
+  justify-self: start;
+  width: fit-content;
+}
+
+@media (max-width: 768px) {
+  .receipt-mobile-header .receipt-reversal-status {
+    justify-self: end;
+  }
+
+  .receipt-reversal-form {
+    gap: 8px;
+  }
+
+  .receipt-reversal-modal .reversal-reason textarea {
+    min-height: 64px;
+    height: 64px;
+  }
+
+  .reversal-balance {
+    padding: 10px 14px;
+  }
+
+  .reversal-warning {
+    padding: 8px 10px;
+  }
+
+  .reversal-actions button {
+    min-height: 44px;
+  }
+}
