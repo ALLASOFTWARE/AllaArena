@@ -173,9 +173,11 @@ export default function Auditoria({ user }) {
 
                 {' — '}
 
-                {event.user?.name ||
-                  event.platformUser?.name ||
-                  'Ator indisponível'}
+                {event.systemActor === 'EXPENSE_RECURRENCE'
+                  ? 'Sistema'
+                  : event.user?.name ||
+                    event.platformUser?.name ||
+                    'Ator indisponível'}
 
                 {' — '}
 

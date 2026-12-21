@@ -169,3 +169,11 @@ Cada relação empresarial deve assegurar igualdade de empresa entre extremos: a
 ### Etapa 02.3 — recebimentos e alocações (implementação pendente de validação PostgreSQL)
 
 `Payment` registra uma modalidade, pagador identificado, operador, sessão de caixa, valor líquido, valor entregue, troco e chave por arena. `PaymentAllocation` distribui integralmente esse valor por cobranças da mesma arena. O movimento `RECEIPT` espelha o valor líquido e referencia o mesmo caixa, operador e modalidade. O serviço usa centavos inteiros, transação com bloqueio da arena e auditoria; a migration não aplicada complementa essas verificações com FKs, checks e gatilhos diferidos. O valor original da cobrança é preservado; saldo e situação são derivados das alocações. Créditos, devoluções e estornos não estão implementados. A validação real da migration e do fluxo permanece pendente no banco local de testes.
+
+### Etapa 02.5.1 — Modelo físico de contas a pagar
+
+ExpenseCategory, ExpenseRule e ExpenseOccurrence organizam categorias, séries e identidade única por competência. Payable é a obrigação; PayablePayment e PayablePaymentAllocation registram a saída efetiva e seus destinos. Pagamento externo não tem CashMovement. Pagamento pelo caixa guarda identidade composta do movimento PAYMENT. Valores Decimal, alocações exatas e vínculos por arena. Ver docs/etapa-02-5-schema.md; estornos de despesas, geração e API ainda pendentes.
+
+### Etapa 02.5.3a — Estornos de despesas
+
+PayablePaymentReversal e PayablePaymentReversalAllocation são compensações imutáveis vinculadas ao pagamento e à alocação original por arena. Reutiliza PayablePaymentSource. O estorno de caixa usa REVERSAL_IN e identidade composta do movimento; o externo não tem movimento. PayablePaymentAllocationBalance fornece valor original, estornado e líquido e é usada nas consultas e constraints. Nova migration aditiva, sem editar migrations anteriores.

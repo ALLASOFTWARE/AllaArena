@@ -7,6 +7,7 @@ export const arenaPaths = {
   settings: '/configuracoes',
   cash: '/caixas',
   receivables: '/contas-receber',
+  payables: '/contas-pagar',
   clientDetail: '/clientes/:clientId',
 };
 

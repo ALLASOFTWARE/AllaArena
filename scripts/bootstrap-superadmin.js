@@ -1,8 +1,7 @@
 import 'dotenv/config';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { createDatabase } from '../src/config/database.js';
 import { loadConfig } from '../src/config/env.js';
 import { bootstrapPlatformUser } from '../src/services/plataformaBootstrapService.js';
 
@@ -48,7 +47,7 @@ try {
   const password = await secret('Senha (mínimo de 12 caracteres): ');
   const confirmation = await secret('Confirme a senha: ');
   if (password !== confirmation) throw new Error('Senhas não coincidem');
-  db = new PrismaClient({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) });
+  db = createDatabase(config.databaseUrl);
   await bootstrapPlatformUser(db, { name, email, password });
   console.log('Primeiro superadmin criado.');
 } catch (error) {

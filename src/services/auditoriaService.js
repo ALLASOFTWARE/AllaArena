@@ -30,11 +30,13 @@ export async function listAuditEvents(
       id: true,
       userId: true,
       platformUserId: true,
+      systemActor: true,
       action: true,
       entity: true,
       entityId: true,
       reason: true,
       createdAt: true,
+
 
       user: {
         select: { name: true },

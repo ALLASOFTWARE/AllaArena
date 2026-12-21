@@ -359,3 +359,11 @@ Manter relatórios financeiros detalhados em área própria.
   os fluxos afetados.
 - Estas decisões não representam funcionalidades já
   implementadas ou homologadas.
+
+### 20/12/2026 — Contas a pagar: pagamentos e recorrência (aprovado)
+
+Laura aprovou pagamento de despesas via caixa aberto do operador ou externo, sem alteração de saldo do caixa no segundo caso. Sem entidade fornecedor; favorecido em texto opcional. Despesas fixas recorrentes geram obrigações reais, variáveis geram lembretes até o valor ser informado. Periodicidades semanal, mensal e anual; fim opcional e vencimento ajustado ao último dia do mês curto mantendo a âncora original. Complementa RF14/RN22, sem modificar regras de recebimentos. Política de estorno de despesas e janela de geração ainda serão validadas.
+
+### 20/12/2026 — Pagamentos e estornos de despesas (aprovado)
+
+Laura aprovou estorno integral ou parcial de despesas com justificativa opcional. Origem preservada: pagamento por caixa estornado em caixa aberto atual do operador (entrada REVERSAL_IN), sem alterar fechamento anterior; pagamento externo estornado sem caixa. Pagamento por caixa tem data/hora automáticas; externo permite data anterior, sem data futura. O estorno preserva o pagamento e reabre o saldo correspondente. Não há integração bancária real. A política anterior de bloqueio de alteração/cancelamento de contas com histórico de pagamento permanece; eventual cancelamento após estorno integral deverá ser aprovado separadamente.

@@ -1,3 +1,4 @@
+import { createDatabase } from '../src/config/database.js';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtemp, readFile } from 'node:fs/promises';
@@ -6,8 +7,6 @@ import path from 'node:path';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { loadConfig } from '../src/config/env.js';
 import { createApp } from '../src/app.js';
 import { createArena } from '../src/services/plataformaArenaService.js';
@@ -24,7 +23,7 @@ import { requestUserPasswordReset, consumeUserPasswordReset } from '../src/servi
 if (process.env.ARENA_DISPOSABLE_TEST !== '1') throw new Error('Exige cluster descartável explícito');
 const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
 if (new URL(config.databaseUrl).port !== '55439' || config.corsOrigin !== 'http://127.0.0.1:55441') throw new Error('Destino de teste inesperado');
-const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) });
+const db = createDatabase(config.databaseUrl);
 const profile = await mkdtemp(path.join(tmpdir(), 'arena-chrome-'));
 let api, vite, browser, smtp, socket;
 let mail = '';
@@ -45,7 +44,7 @@ try {
   const plan = await createPlan(db, admin.id, { name: 'Plano inicial', amount: '10.00', userLimit: 2, courtLimit: 1, trialDays: 0, toleranceDays: 0 });
   await assignSubscription(db, admin.id, arena.arena.id, { versionId: plan.versions[0].id, status: 'ACTIVE' });
   const waiter = await db.role.findUnique({ where: { arenaId_kind: { arenaId: arena.arena.id, kind: 'WAITER' } } });
-  const independent = Array.from({ length: 2 }, () => new PrismaClient({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) }));
+  const independent = Array.from({ length: 2 }, () => createDatabase(config.databaseUrl));
   let workerId;
   try {
     const creation = await Promise.allSettled(independent.map((connection, index) => createUser(connection, owner, { name: 'Teste', email: `concorrente${index}@example.invalid`, password: 'senha sintética longa', roleId: waiter.id })));

@@ -1,0 +1,575 @@
+.payables-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.payables-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.payables-filters label {
+  flex: 1 1 145px;
+  min-width: 0;
+  margin: 0;
+}
+
+.payables-filters .payables-search {
+  flex: 2 1 250px;
+}
+
+.payables-filter-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.payables-filter-actions button {
+  margin: 0;
+  min-height: 44px;
+}
+
+.payables-page .payables-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.payables-table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.payables-table th,
+.payables-table td {
+  padding: 14px 12px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.payables-table th {
+  background: var(--background);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.payables-table td small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.payable-status-container {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.payable-status {
+  display: inline-flex;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.payable-status--pending {
+  color: #4338ca;
+  background: #e0e7ff;
+}
+
+.payable-status--partial,
+.payable-status--overdue {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.payable-status--paid {
+  color: #047857;
+  background: #d1fae5;
+}
+
+.payable-status--canceled {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+.payables-table .payable-overdue {
+  color: var(--danger);
+}
+
+.payables-list .paginacao-lista {
+  padding: 14px;
+}
+
+/* Mobile: tabela convertida em cartões */
+
+@media (max-width: 900px) {
+  .payables-table thead {
+    display: none;
+  }
+
+  .payables-table,
+  .payables-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .payables-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .payables-table td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .payables-table td::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .payables-table td[data-label="Despesa"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .payables-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .payables-filters .payables-search,
+  .payables-filters label:nth-child(2),
+  .payables-filter-actions {
+    grid-column: 1 / -1;
+  }
+
+  .payables-filters input,
+  .payables-filters select {
+    min-width: 0;
+    width: 100%;
+    font-size: 16px;
+  }
+
+  .payables-filter-actions button:first-child {
+    flex: 1;
+  }
+
+  .payables-page .payables-list {
+    padding: 0;
+  }
+}
+
+.payables-header-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.payables-header-actions button {
+  margin: 0;
+}
+
+.expense-modal-form {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  box-shadow: none;
+}
+
+.expense-modal-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.expense-date-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.expense-modal-form .financial-actions {
+  justify-content: flex-end;
+}
+
+.expense-category-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.expense-category-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.expense-category-row small {
+  display: block;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.expense-category-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.expense-category-actions button {
+  margin: 0;
+  min-height: 44px;
+}
+
+@media (max-width: 640px) {
+  .payables-header-actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .expense-date-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .expense-modal-form input,
+  .expense-modal-form select {
+    font-size: 16px;
+  }
+
+  .expense-category-actions {
+    width: 100%;
+  }
+}
+
+.expense-history-notice {
+  padding: 12px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.expense-danger-button {
+  background: var(--danger);
+  color: white;
+}
+
+.expense-danger-button:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.payables-table td[data-label="Ações"] button {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .payables-table td[data-label="Ações"] {
+    grid-column: 1 / -1;
+    align-items: flex-end;
+  }
+
+  .payables-table td[data-label="Ações"]::before {
+    display: none;
+  }
+}
+.payables-table .expense-checkbox {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0 8px 0 0;
+  vertical-align: middle;
+  accent-color: var(--primary);
+}
+
+.payables-table td[data-label="Ações"] button {
+  margin: 3px;
+}
+
+.expense-payment-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 150px);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.expense-payment-row small {
+  display: block;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.expense-payment-row label {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .expense-payment-row {
+    grid-template-columns: 1fr;
+  }
+
+  .expense-modal-form textarea {
+    font-size: 16px;
+  }
+}
+
+.expense-payment-history {
+  min-width: 0;
+}
+
+.expense-payment-balance {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.expense-payment-balance > strong {
+  color: var(--primary-hover);
+  font-variant-numeric: tabular-nums;
+}
+
+.expense-payment-balance small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.expense-payment-balance .expense-reversed-value {
+  color: var(--danger);
+}
+
+.expense-payment-name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.expense-payment-history .payables-table td {
+  white-space: normal;
+}
+
+/* Despesas recorrentes */
+
+.recurring-page {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.recurring-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.recurring-toolbar button {
+  margin: 0;
+  min-height: 44px;
+}
+
+.recurring-section {
+  padding: 20px;
+  background: var(--surface, white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.recurring-section h2 {
+  font-size: 18px;
+  margin: 0 0 16px;
+}
+
+.recurring-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.recurring-section-header h2 {
+  margin: 0;
+}
+
+.recurring-section-header select {
+  width: auto;
+  min-width: 140px;
+  margin: 0;
+}
+
+.recurring-note,
+.recurring-empty {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.recurring-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 300px), 1fr)
+  );
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.recurring-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.recurring-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.recurring-card h3 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.recurring-card small {
+  color: var(--text-muted);
+}
+
+.recurring-status {
+  border-radius: 20px;
+  font-size: 12px;
+  padding: 5px 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.recurring-status.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.recurring-status.inactive {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.recurring-value {
+  margin: 18px 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.recurring-card dl {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 16px 0;
+}
+
+.recurring-card dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.recurring-card dd {
+  margin: 5px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.recurring-pending {
+  border-left: 4px solid #d97706;
+  background: #fffbeb;
+}
+
+.recurring-pending > button {
+  margin: 0;
+  width: 100%;
+  min-height: 44px;
+}
+
+.recurring-card .financial-actions button {
+  flex: 1;
+  min-height: 44px;
+}
+
+.recurring-section .paginacao-lista {
+  margin-top: 18px;
+}
+
+@media (max-width: 640px) {
+  .payables-page .receivables-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .payables-page .receivables-tabs button {
+    font-size: 12px;
+    min-height: 44px;
+  }
+
+  .recurring-toolbar button {
+    flex: 1;
+  }
+
+  .recurring-section {
+    padding: 14px;
+  }
+
+  .recurring-section-header select {
+    width: 100%;
+    font-size: 16px;
+  }
+
+  .recurring-card {
+    padding: 14px;
+  }
+
+  .recurring-grid {
+    grid-template-columns: 1fr;
+  }
+}

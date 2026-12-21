@@ -1,0 +1,51 @@
+// ============================================================
+// MÓDULO 02.5.3 — ESTORNOS DE PAGAMENTOS DE DESPESAS
+// ============================================================
+
+model PayablePaymentReversal {
+  id             String               @id @default(uuid()) @db.Uuid
+  arenaId        String               @db.Uuid
+  paymentId      String               @db.Uuid
+  actorId        String               @db.Uuid
+  source         PayablePaymentSource
+  sessionId      String?              @db.Uuid
+  cashMovementId String?              @db.Uuid
+  movementType   CashMovementType?
+  method         PaymentMethod
+  amount         Decimal              @db.Decimal(18, 2)
+  reason         String?              @db.VarChar(1000)
+  operationKey   String               @db.VarChar(120)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict, map: "PayableReversal_arena_fkey")
+  payment PayablePayment @relation(fields: [arenaId, paymentId], references: [arenaId, id], onDelete: Restrict, map: "PayableReversal_payment_fkey")
+  actor User @relation("PayablePaymentReversalActor", fields: [arenaId, actorId], references: [arenaId, id], onDelete: Restrict, map: "PayableReversal_actor_fkey")
+  session CashSession? @relation(fields: [arenaId, sessionId], references: [arenaId, id], onDelete: Restrict, map: "PayableReversal_session_fkey")
+  cashMovement CashMovement? @relation(fields: [arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], references: [arenaId, id, sessionId, actorId, method, amount, type], onDelete: Restrict, map: "PayableReversal_cash_fkey")
+  allocations PayablePaymentReversalAllocation[]
+
+  @@unique([arenaId, id], map: "PayableReversal_arena_id_key")
+  @@unique([arenaId, id, paymentId], map: "PayableReversal_payment_identity_key")
+  @@unique([arenaId, operationKey], map: "PayableReversal_operation_key")
+  @@unique([arenaId, cashMovementId], map: "PayableReversal_cash_key")
+  @@unique([arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], map: "PayableReversal_cash_identity_key")
+  @@index([arenaId, paymentId, createdAt], map: "PayableReversal_payment_date_idx")
+  @@index([arenaId, sessionId, createdAt], map: "PayableReversal_session_date_idx")
+}
+
+model PayablePaymentReversalAllocation {
+  id         String   @id @default(uuid()) @db.Uuid
+  arenaId    String   @db.Uuid
+  reversalId String   @db.Uuid
+  paymentId  String   @db.Uuid
+  payableId  String   @db.Uuid
+  amount     Decimal  @db.Decimal(18, 2)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  reversal PayablePaymentReversal @relation(fields: [arenaId, reversalId, paymentId], references: [arenaId, id, paymentId], onDelete: Restrict, map: "PayableReversalAllocation_reversal_fkey")
+  originalAllocation PayablePaymentAllocation @relation(fields: [arenaId, paymentId, payableId], references: [arenaId, paymentId, payableId], onDelete: Restrict, map: "PayableReversalAllocation_original_fkey")
+
+  @@unique([arenaId, id], map: "PayableReversalAllocation_arena_id_key")
+  @@unique([arenaId, reversalId, payableId], map: "PayableReversalAllocation_payable_key")
+  @@index([arenaId, paymentId, payableId], map: "PayableReversalAllocation_original_idx")
+}

@@ -1,3 +1,4 @@
+import { createDatabase } from '../src/config/database.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -6,9 +7,7 @@ import { consumeLoginAttempt } from '../src/services/authThrottleService.js';
 
 test('onze conexões independentes compartilham o limite de dez tentativas', async () => {
   const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
-  const { PrismaClient } = await import('@prisma/client');
-  const { PrismaPg } = await import('@prisma/adapter-pg');
-  const clients = Array.from({ length: 11 }, () => new PrismaClient({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) }));
+  const clients = Array.from({ length: 11 }, () => createDatabase(config.databaseUrl));
   const input = { ip: `teste-${randomUUID()}`, slug: `teste-${randomUUID()}`, email: 'teste@example.invalid' };
   try {
     const pids = await Promise.all(clients.map(client => client.$queryRaw`SELECT pg_backend_pid() AS pid`));

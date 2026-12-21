@@ -20,3 +20,19 @@ Permissões críticas separadas: caixa.abrir, caixa.fechar, comanda.desconto, co
 
 
 Garçom: mesas, comandas, busca de clientes e produtos, rateio e recebimentos autorizados; consulta limitada de saldo individual. Sem relatórios gerais, alteração de mensalidade, ajuste manual de estoque ou administração. Fiado, descontos e reabertura dependem de autorização. Perfil personalizável pela arena.
+
+### Contas a pagar — módulo 02.5
+
+- `payables.read`: Consultar contas a pagar.
+- `payables.create`: Cadastrar despesas.
+- `payables.update`: Editar despesas.
+- `payables.cancel`: Cancelar despesas.
+- `payables.pay`: Pagar despesas.
+- `expenses.categories.manage`: Gerenciar categorias de despesa.
+- `expenses.recurring.manage`: Gerenciar despesas recorrentes.
+
+Permissões iniciais do proprietário; permissões de pagamento e recorrência reservadas para as próximas etapas. Consultar categorias exige payables.read; alterações exigem expenses.categories.manage.
+
+### Estorno de despesas — módulo 02.5.3a
+
+- `payables.reverse`: estornar pagamentos de despesas. Permissão inicial apenas para OWNER, personalizável conforme a autorização existente; a rota será criada na próxima etapa.

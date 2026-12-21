@@ -28,6 +28,14 @@ const ownerPermissions = [
   'payments.read',
   'payments.receive',
   'payments.reverse',
+  'payables.read',
+  'payables.create',
+  'payables.update',
+  'payables.cancel',
+  'payables.pay',
+  'payables.reverse',
+  'expenses.categories.manage',
+  'expenses.recurring.manage',
 ];
 
 export async function createArena(db, platformUserId, input) {

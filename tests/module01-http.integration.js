@@ -1,3 +1,4 @@
+import { createDatabase } from '../src/config/database.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -10,9 +11,7 @@ import { hashPassword } from '../src/utils/security.js';
 const ROLLBACK = new Error('rollback sintético');
 test('HTTP e PostgreSQL negam acesso cruzado e exigem CSRF', async () => {
   const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
-  const { PrismaClient } = await import('@prisma/client');
-  const { PrismaPg } = await import('@prisma/adapter-pg');
-  const realDb = new PrismaClient({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) });
+  const realDb = createDatabase(config.databaseUrl);
   try {
     await assert.rejects(realDb.$transaction(async tx => {
       const db = { $transaction: fn => fn(tx), arena: tx.arena, user: tx.user, userSession: tx.userSession, client: tx.client, auditEvent: tx.auditEvent };

@@ -1,11 +1,10 @@
+import { createDatabase } from '../src/config/database.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
 
 import { loadConfig } from '../src/config/env.js';
 import { createApp } from '../src/app.js';
@@ -41,11 +40,7 @@ test('Cobranças: integridade, isolamento e cancelamento', async () => {
 
   const config = loadConfig();
 
-  const database = new PrismaClient({
-    adapter: new PrismaPg({
-      connectionString: config.databaseUrl,
-    }),
-  });
+  const database = createDatabase(config.databaseUrl);
 
   const suffix = randomUUID();
 

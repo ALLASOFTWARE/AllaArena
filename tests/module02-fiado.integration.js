@@ -1,8 +1,7 @@
+import { createDatabase } from '../src/config/database.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { loadConfig } from '../src/config/env.js';
 import { createArena } from '../src/services/plataformaArenaService.js';
 import { createPlan } from '../src/services/planoService.js';
@@ -18,9 +17,7 @@ const rollback = new Error('rollback dos dados sintéticos de fiado');
 test('Fiado: limite, centavos, recebimentos, cancelamento, idempotência e isolamento', async () => {
   assert.equal(process.env.NODE_ENV, 'test');
   const config = loadConfig();
-  const database = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: config.databaseUrl }),
-  });
+  const database = createDatabase(config.databaseUrl);
 
   try {
     const [destination] = await database.$queryRaw`

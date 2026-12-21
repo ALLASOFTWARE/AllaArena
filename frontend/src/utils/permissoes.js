@@ -29,6 +29,14 @@ export const permissionLabel = {
   'payments.read': 'Consultar recebimentos',
   'payments.receive': 'Registrar recebimentos',
   'payments.reverse': 'Estornar recebimentos',
+  'payables.read': 'Consultar contas a pagar',
+  'payables.create': 'Cadastrar despesas',
+  'payables.update': 'Editar despesas',
+  'payables.cancel': 'Cancelar despesas',
+  'payables.pay': 'Pagar despesas',
+  'payables.reverse': 'Estornar pagamentos de despesas',
+  'expenses.categories.manage': 'Gerenciar categorias de despesa',
+  'expenses.recurring.manage': 'Gerenciar despesas recorrentes',
 };
 
 export function hasPermission(user, permission) {

@@ -1,3 +1,4 @@
+import { createDatabase } from '../src/config/database.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -14,9 +15,7 @@ import { updateRolePermissions, updateUserPermissions, createStockRole } from '.
 const ROLLBACK = new Error('rollback de dados sintéticos');
 async function withIsolatedTestTransaction(run) {
   const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
-  const { PrismaClient } = await import('@prisma/client');
-  const { PrismaPg } = await import('@prisma/adapter-pg');
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) });
+  const db = createDatabase(config.databaseUrl);
   try {
     await assert.rejects(db.$transaction(async tx => { await run(tx); throw ROLLBACK; }), error => error === ROLLBACK);
   } finally { await db.$disconnect(); }

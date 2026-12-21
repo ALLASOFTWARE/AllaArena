@@ -502,3 +502,25 @@ Executados `npm run build --prefix frontend` (aprovado; avisos do Vite sobre dir
 - Preparados histórico líquido, modal integral/parcial, justificativa opcional e retomada idempotente; integração e testes de centavos/escopo verificados em cópia dos arquivos fornecidos.
 - Pendente na máquina do projeto: npm test, npm run build --prefix frontend, git diff --check, integração PostgreSQL e homologação visual; testes HTTP e concorrência real continuam pendentes.
 - Detalhes em docs/etapa-02-4-interface.md. Nenhuma migration executada pelo script.
+
+### 20/12/2026 — Etapas 02.4 e 02.5.1
+
+- Estornos de recebimentos: commit d56ed0f informado; 51 testes automatizados, cinco suítes PostgreSQL e build aprovados pela Laura. Migration aplicada no banco local de desenvolvimento; estorno parcial/integral e refinamento mobile demonstrados/confirmados pela Laura. Pendentes: verificação visual do caixa, autorização HTTP específica e concorrência real.
+- Contas a pagar: EM DESENVOLVIMENTO. Aprovadas origem de pagamento caixa/externa e recorrências fixa/variável, semanal/mensal/anual, vencimento ancorado.
+- Preparados fragmento, script, migration aditiva e teste PostgreSQL de integridade. Nenhuma migration foi executada na preparação. Prisma validate e teste de integração na máquina do projeto pendentes; serviços/interface ainda não implementados. Detalhes em docs/etapa-02-5-schema.md.
+
+### 20/12/2026 — Etapa 02.5.2: cadastro de despesas
+
+- Resultado informado pela Laura: migration 202612200002_module02_payables aplicada exclusivamente em alla_arena_test; Prisma gerado, schema válido, teste PostgreSQL estrutural e 51 testes anteriores aprovados.
+- Backend preparado: categorias, cadastro, edição com versão, cancelamento, consultas e resumo. Reutiliza lock financeiro por arena, autorização, Decimal, auditoria e paginação. Permissões iniciais para novas arenas e rótulos frontend integrados.
+- Nesta etapa ainda não existem rotas de pagamento nem geração de recorrência. O módulo 02 permanece EM DESENVOLVIMENTO.
+- Validar npm test, build do frontend, git diff --check e tests/module02-payables-backend.integration.js no PostgreSQL isolado. Resultados da nova integração ainda pendentes.
+- Próximo passo: pagamentos de despesas e respectivos estornos, com aprovação da política de correção, seguidos da interface e recorrência. Não executar migration de desenvolvimento nesta etapa.
+
+### 20/12/2026 — Etapa 02.5.3a: estrutura de pagamentos e estornos
+
+- Resultado informado pela Laura: seis suítes PostgreSQL passaram, incluindo cadastro de contas a pagar, schema, reversões de recebimentos, pagamentos, cobranças e caixas. Aviso de depreciação de pg continua pendente, sem falha nos testes.
+- Estorno de despesas integral/parcial, motivo opcional, origem preservada, caixa atual quando aplicável e pagamento externo retroativo aprovados.
+- Preparados migration 202612200003_module02_payable_reversals, fragmento Prisma, script de integração, leitura líquida de saldos e teste PostgreSQL de estrutura. Nenhuma migration executada na preparação.
+- Próximo: validar schema, aplicar exclusivamente em alla_arena_test, gerar Prisma Client, executar teste estrutural e regressão. Teste real de integração ainda pendente.
+- Serviços de pagamentos/estornos, concorrência entre conexões, HTTP/CSRF, histórico, interface e recorrência permanecem pendentes. Módulo 02 EM DESENVOLVIMENTO.

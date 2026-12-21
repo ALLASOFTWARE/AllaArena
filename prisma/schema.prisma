@@ -41,6 +41,13 @@ model Arena {
   payments      Payment[]
 
   paymentReversals PaymentReversal[]
+
+  expenseCategories ExpenseCategory[]
+  expenseRules ExpenseRule[]
+  payables Payable[]
+  payablePayments PayablePayment[]
+
+  payablePaymentReversals PayablePaymentReversal[]
 }
 
 model PlatformUser {
@@ -97,6 +104,14 @@ model User {
   receivedPayments Payment[] @relation("PaymentReceiver")
 
   paymentReversals PaymentReversal[] @relation("PaymentReversalActor")
+
+  createdExpenseRules ExpenseRule[] @relation("ExpenseRuleCreator")
+  skippedExpenseOccurrences ExpenseOccurrence[] @relation("ExpenseOccurrenceSkippedBy")
+  createdPayables Payable[] @relation("PayableCreator")
+  canceledPayables Payable[] @relation("PayableCanceledBy")
+  payablePayments PayablePayment[] @relation("PayablePaymentActor")
+
+  payablePaymentReversals PayablePaymentReversal[] @relation("PayablePaymentReversalActor")
 
   @@unique([arenaId, id])
   @@unique([arenaId, email])
@@ -216,6 +231,7 @@ model AuditEvent {
   arenaId        String?       @db.Uuid
   userId         String?       @db.Uuid
   platformUserId String?       @db.Uuid
+  systemActor String? @db.VarChar(60)
   action         String
   entity         String
   entityId       String
@@ -306,6 +322,10 @@ model CashSession {
 
   paymentReversals PaymentReversal[]
 
+  payablePayments PayablePayment[]
+
+  payablePaymentReversals PayablePaymentReversal[]
+
   @@unique([arenaId, id])
   @@unique([arenaId, openingKey])
   @@unique([arenaId, closingKey])
@@ -346,6 +366,10 @@ model CashMovement {
   reversals CashMovement[] @relation("CashMovementReversal")
 
   paymentReversal PaymentReversal?
+
+  payablePayment PayablePayment?
+
+  payablePaymentReversal PayablePaymentReversal?
 
   @@unique([arenaId, id])
   @@unique([arenaId, operationKey])
@@ -597,4 +621,253 @@ model PaymentReversalAllocation {
 
   @@unique([arenaId, reversalId, chargeId], map: "PaymentReversalAllocation_charge_key")
   @@index([arenaId, paymentId, chargeId], map: "PaymentReversalAllocation_original_idx")
+}
+
+// ============================================================
+// MÓDULO 02.5 — CONTAS A PAGAR E DESPESAS
+// ============================================================
+
+enum ExpenseRecurrenceMode {
+  FIXED
+  VARIABLE
+}
+
+enum ExpenseFrequency {
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum PayableStatus {
+  ACTIVE
+  CANCELED
+}
+
+enum PayablePaymentSource {
+  CASH_SESSION
+  EXTERNAL
+}
+
+model ExpenseCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  arenaId   String   @db.Uuid
+  name      String   @db.VarChar(120)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict, map: "ExpenseCategory_arena_fkey")
+  rules ExpenseRule[]
+  occurrences ExpenseOccurrence[]
+  payables Payable[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+  @@index([arenaId, active])
+}
+
+model ExpenseRule {
+  id              String                @id @default(uuid()) @db.Uuid
+  arenaId         String                @db.Uuid
+  categoryId      String                @db.Uuid
+  createdById     String                @db.Uuid
+  description     String                @db.VarChar(300)
+  beneficiary     String?               @db.VarChar(200)
+  mode            ExpenseRecurrenceMode
+  frequency       ExpenseFrequency
+  fixedAmount     Decimal?              @db.Decimal(18, 2)
+  firstDueDate    DateTime              @db.Date
+  anchorDay       Int?
+  endDate         DateTime?             @db.Date
+  active          Boolean               @default(true)
+  operationKey    String                @db.VarChar(120)
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict, map: "ExpenseRule_arena_fkey")
+  category ExpenseCategory @relation(fields: [arenaId, categoryId], references: [arenaId, id], onDelete: Restrict, map: "ExpenseRule_category_fkey")
+  creator User @relation("ExpenseRuleCreator", fields: [arenaId, createdById], references: [arenaId, id], onDelete: Restrict, map: "ExpenseRule_creator_fkey")
+  occurrences ExpenseOccurrence[]
+  pauses ExpenseRulePause[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+  @@index([arenaId, active, firstDueDate])
+}
+
+// A ocorrência é a identidade do período, não uma obrigação financeira.
+// Uma variável sem Payable associado é apenas um lembrete.
+model ExpenseOccurrence {
+  id             String                @id @default(uuid()) @db.Uuid
+  arenaId        String                @db.Uuid
+  ruleId         String                @db.Uuid
+  categoryId     String                @db.Uuid
+  description    String                @db.VarChar(300)
+  beneficiary    String?               @db.VarChar(200)
+  mode           ExpenseRecurrenceMode
+  expectedAmount Decimal?              @db.Decimal(18, 2)
+  competenceDate DateTime              @db.Date
+  scheduledDue   DateTime              @db.Date
+  skippedAt      DateTime?             @db.Timestamptz(3)
+  skippedById    String?               @db.Uuid
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+
+  rule ExpenseRule @relation(fields: [arenaId, ruleId], references: [arenaId, id], onDelete: Restrict, map: "ExpenseOccurrence_rule_fkey")
+  category ExpenseCategory @relation(fields: [arenaId, categoryId], references: [arenaId, id], onDelete: Restrict, map: "ExpenseOccurrence_category_fkey")
+  skippedBy User? @relation("ExpenseOccurrenceSkippedBy", fields: [arenaId, skippedById], references: [arenaId, id], onDelete: Restrict, map: "ExpenseOccurrence_skip_actor_fkey")
+  payable Payable?
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, ruleId, competenceDate], map: "ExpenseOccurrence_rule_period_key")
+  @@index([arenaId, scheduledDue])
+}
+
+model Payable {
+  id             String        @id @default(uuid()) @db.Uuid
+  arenaId        String        @db.Uuid
+  categoryId     String        @db.Uuid
+  occurrenceId   String?       @db.Uuid
+  createdById    String?       @db.Uuid
+  description    String        @db.VarChar(300)
+  beneficiary    String?       @db.VarChar(200)
+  amount         Decimal       @db.Decimal(18, 2)
+  competenceDate DateTime      @db.Date
+  dueDate        DateTime?     @db.Date
+  status         PayableStatus @default(ACTIVE)
+  operationKey   String        @db.VarChar(120)
+  canceledAt     DateTime?     @db.Timestamptz(3)
+  canceledById   String?       @db.Uuid
+  cancelReason   String?
+  cancelKey      String?       @db.VarChar(120)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict, map: "Payable_arena_fkey")
+  category ExpenseCategory @relation(fields: [arenaId, categoryId], references: [arenaId, id], onDelete: Restrict, map: "Payable_category_fkey")
+  occurrence ExpenseOccurrence? @relation(fields: [arenaId, occurrenceId], references: [arenaId, id], onDelete: Restrict, map: "Payable_occurrence_fkey")
+  creator User? @relation("PayableCreator", fields: [arenaId, createdById], references: [arenaId, id], onDelete: Restrict, map: "Payable_creator_fkey")
+  canceledBy User? @relation("PayableCanceledBy", fields: [arenaId, canceledById], references: [arenaId, id], onDelete: Restrict, map: "Payable_canceled_by_fkey")
+  allocations PayablePaymentAllocation[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+  @@unique([arenaId, cancelKey])
+  @@unique([arenaId, occurrenceId])
+  @@index([arenaId, status, dueDate])
+  @@index([arenaId, categoryId, competenceDate], map: "Payable_category_date_idx")
+}
+
+model PayablePayment {
+  id             String               @id @default(uuid()) @db.Uuid
+  arenaId        String               @db.Uuid
+  actorId        String               @db.Uuid
+  source         PayablePaymentSource
+  sessionId      String?              @db.Uuid
+  cashMovementId String?              @db.Uuid
+  movementType   CashMovementType?
+  method         PaymentMethod
+  amount         Decimal              @db.Decimal(18, 2)
+  note           String?
+  operationKey   String               @db.VarChar(120)
+  paidAt         DateTime             @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict, map: "PayablePayment_arena_fkey")
+  actor User @relation("PayablePaymentActor", fields: [arenaId, actorId], references: [arenaId, id], onDelete: Restrict, map: "PayablePayment_actor_fkey")
+  session CashSession? @relation(fields: [arenaId, sessionId], references: [arenaId, id], onDelete: Restrict, map: "PayablePayment_session_fkey")
+  cashMovement CashMovement? @relation(fields: [arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], references: [arenaId, id, sessionId, actorId, method, amount, type], onDelete: Restrict, map: "PayablePayment_cash_fkey")
+  allocations PayablePaymentAllocation[]
+
+  reversals PayablePaymentReversal[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+  @@unique([arenaId, cashMovementId], map: "PayablePayment_cash_key")
+  @@unique([arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], map: "PayablePayment_cash_identity_key")
+  @@index([arenaId, paidAt])
+  @@index([arenaId, sessionId, paidAt], map: "PayablePayment_session_date_idx")
+}
+
+model PayablePaymentAllocation {
+  id        String   @id @default(uuid()) @db.Uuid
+  arenaId   String   @db.Uuid
+  paymentId String   @db.Uuid
+  payableId String   @db.Uuid
+  amount    Decimal  @db.Decimal(18, 2)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  payment PayablePayment @relation(fields: [arenaId, paymentId], references: [arenaId, id], onDelete: Restrict, map: "PayableAllocation_payment_fkey")
+  payable Payable @relation(fields: [arenaId, payableId], references: [arenaId, id], onDelete: Restrict, map: "PayableAllocation_payable_fkey")
+
+  reversals PayablePaymentReversalAllocation[]
+
+  @@unique([arenaId, id], map: "PayableAllocation_arena_id_key")
+  @@unique([arenaId, paymentId, payableId], map: "PayableAllocation_payment_payable_key")
+  @@index([arenaId, payableId, createdAt], map: "PayableAllocation_payable_date_idx")
+}
+
+// ============================================================
+// MÓDULO 02.5.3 — ESTORNOS DE PAGAMENTOS DE DESPESAS
+// ============================================================
+
+model PayablePaymentReversal {
+  id             String               @id @default(uuid()) @db.Uuid
+  arenaId        String               @db.Uuid
+  paymentId      String               @db.Uuid
+  actorId        String               @db.Uuid
+  source         PayablePaymentSource
+  sessionId      String?              @db.Uuid
+  cashMovementId String?              @db.Uuid
+  movementType   CashMovementType?
+  method         PaymentMethod
+  amount         Decimal              @db.Decimal(18, 2)
+  reason         String?              @db.VarChar(1000)
+  operationKey   String               @db.VarChar(120)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict, map: "PayableReversal_arena_fkey")
+  payment PayablePayment @relation(fields: [arenaId, paymentId], references: [arenaId, id], onDelete: Restrict, map: "PayableReversal_payment_fkey")
+  actor User @relation("PayablePaymentReversalActor", fields: [arenaId, actorId], references: [arenaId, id], onDelete: Restrict, map: "PayableReversal_actor_fkey")
+  session CashSession? @relation(fields: [arenaId, sessionId], references: [arenaId, id], onDelete: Restrict, map: "PayableReversal_session_fkey")
+  cashMovement CashMovement? @relation(fields: [arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], references: [arenaId, id, sessionId, actorId, method, amount, type], onDelete: Restrict, map: "PayableReversal_cash_fkey")
+  allocations PayablePaymentReversalAllocation[]
+
+  @@unique([arenaId, id], map: "PayableReversal_arena_id_key")
+  @@unique([arenaId, id, paymentId], map: "PayableReversal_payment_identity_key")
+  @@unique([arenaId, operationKey], map: "PayableReversal_operation_key")
+  @@unique([arenaId, cashMovementId], map: "PayableReversal_cash_key")
+  @@unique([arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], map: "PayableReversal_cash_identity_key")
+  @@index([arenaId, paymentId, createdAt], map: "PayableReversal_payment_date_idx")
+  @@index([arenaId, sessionId, createdAt], map: "PayableReversal_session_date_idx")
+}
+
+model PayablePaymentReversalAllocation {
+  id         String   @id @default(uuid()) @db.Uuid
+  arenaId    String   @db.Uuid
+  reversalId String   @db.Uuid
+  paymentId  String   @db.Uuid
+  payableId  String   @db.Uuid
+  amount     Decimal  @db.Decimal(18, 2)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  reversal PayablePaymentReversal @relation(fields: [arenaId, reversalId, paymentId], references: [arenaId, id, paymentId], onDelete: Restrict, map: "PayableReversalAllocation_reversal_fkey")
+  originalAllocation PayablePaymentAllocation @relation(fields: [arenaId, paymentId, payableId], references: [arenaId, paymentId, payableId], onDelete: Restrict, map: "PayableReversalAllocation_original_fkey")
+
+  @@unique([arenaId, id], map: "PayableReversalAllocation_arena_id_key")
+  @@unique([arenaId, reversalId, payableId], map: "PayableReversalAllocation_payable_key")
+  @@index([arenaId, paymentId, payableId], map: "PayableReversalAllocation_original_idx")
+}
+
+model ExpenseRulePause {
+  id        String    @id @default(uuid()) @db.Uuid
+  arenaId   String    @db.Uuid
+  ruleId    String    @db.Uuid
+  pausedOn  DateTime  @db.Date
+  resumedOn DateTime? @db.Date
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  rule ExpenseRule @relation(fields: [arenaId, ruleId], references: [arenaId, id], onDelete: Restrict, map: "ExpenseRulePause_rule_fkey")
+
+  @@unique([arenaId, id])
+  @@index([arenaId, ruleId, pausedOn])
 }

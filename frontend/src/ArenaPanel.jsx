@@ -25,6 +25,7 @@ import Auditoria from './pages/Auditoria.jsx';
 import Arena from './pages/Arena.jsx';
 import Caixa from './pages/Caixa.jsx';
 import ContasReceber from './pages/ContasReceber.jsx';
+import ContasPagar from './pages/ContasPagar.jsx';
 
 // Rotas e utilitários
 
@@ -73,6 +74,11 @@ export function ArenaPanel({
     'charges.read'
   );
 
+  const canReadPayables = hasPermission(
+    user,
+    'payables.read'
+  );
+
   const canReadCash =
   hasPermission(user, 'cash.read') ||
   hasPermission(user, 'cash.read.all');
@@ -111,6 +117,16 @@ export function ArenaPanel({
             id: 'receivables',
             label: 'Contas a receber',
             description: 'Gerencie cobranças e valores pendentes.',
+          },
+        ]
+      : []),
+
+      ...(canReadPayables
+      ? [
+          {
+            id: 'payables',
+            label: 'Contas a pagar',
+            description: 'Gerencie despesas, pagamentos e vencimentos.',
           },
         ]
       : []),
@@ -277,6 +293,21 @@ export function ArenaPanel({
           permission="charges.read"
         >
           <ContasReceber
+            key={sessionKey}
+            user={user}
+            csrf={csrf}
+          />
+        </PermissaoRoute>
+      )}
+
+      {/* Contas a pagar */}
+
+      {currentPage === 'payables' && (
+        <PermissaoRoute
+          user={user}
+          permission="payables.read"
+        >
+          <ContasPagar
             key={sessionKey}
             user={user}
             csrf={csrf}
