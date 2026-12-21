@@ -36,3 +36,15 @@ Permissões iniciais do proprietário; permissões de pagamento e recorrência r
 ### Estorno de despesas — módulo 02.5.3a
 
 - `payables.reverse`: estornar pagamentos de despesas. Permissão inicial apenas para OWNER, personalizável conforme a autorização existente; a rota será criada na próxima etapa.
+
+### Produtos e estoque — módulo 05
+
+- `products.read`: Consultar produtos e disponibilidade.
+- `products.create`: Cadastrar produtos.
+- `products.update`: Editar e inativar produtos.
+- `products.categories.manage`: Gerenciar categorias de produtos.
+- `stock.read`: Consultar histórico de estoque.
+- `stock.adjust`: Movimentar e ajustar estoque.
+- `stock.policy.manage`: Configurar política de estoque.
+
+Somente OWNER recebe automaticamente as novas permissões. Garçom/atendente/estoque recebem acessos conforme configuração do perfil. Nenhum garçom recebe ajuste de estoque automaticamente.

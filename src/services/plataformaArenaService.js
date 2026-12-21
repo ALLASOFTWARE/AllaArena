@@ -36,6 +36,13 @@ const ownerPermissions = [
   'payables.reverse',
   'expenses.categories.manage',
   'expenses.recurring.manage',
+  'products.read',
+  'products.create',
+  'products.update',
+  'products.categories.manage',
+  'stock.read',
+  'stock.adjust',
+  'stock.policy.manage',
 ];
 
 export async function createArena(db, platformUserId, input) {

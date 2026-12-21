@@ -367,3 +367,7 @@ Laura aprovou pagamento de despesas via caixa aberto do operador ou externo, sem
 ### 20/12/2026 — Pagamentos e estornos de despesas (aprovado)
 
 Laura aprovou estorno integral ou parcial de despesas com justificativa opcional. Origem preservada: pagamento por caixa estornado em caixa aberto atual do operador (entrada REVERSAL_IN), sem alterar fechamento anterior; pagamento externo estornado sem caixa. Pagamento por caixa tem data/hora automáticas; externo permite data anterior, sem data futura. O estorno preserva o pagamento e reabre o saldo correspondente. Não há integração bancária real. A política anterior de bloqueio de alteração/cancelamento de contas com histórico de pagamento permanece; eventual cancelamento após estorno integral deverá ser aprovado separadamente.
+
+### 21/12/2026 — Entrega incremental do MVP e política de estoque
+
+Laura confirmou foco em comandas, produtos/vendas/fiado e mensalidades de associados; agenda avançada fica para etapa posterior, sem excluir os requisitos originais. Estoque negativo permitido com aviso, política por arena com padrão permitido. O saldo é a soma dos movimentos assinados Decimal(18,3); produtos usam preço Decimal(18,2). Ajuste informa quantidade física não negativa e o serviço calcula a diferença. A compra/entrada física é independente da despesa financeira. Histórico imutável e inativação preservam registros. Baixa de venda somente no fechamento; integração de venda e estorno será implementada com as comandas. Não foram criados vínculos fictícios de venda nesta etapa.

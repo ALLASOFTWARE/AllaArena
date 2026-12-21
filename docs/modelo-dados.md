@@ -177,3 +177,7 @@ ExpenseCategory, ExpenseRule e ExpenseOccurrence organizam categorias, séries e
 ### Etapa 02.5.3a — Estornos de despesas
 
 PayablePaymentReversal e PayablePaymentReversalAllocation são compensações imutáveis vinculadas ao pagamento e à alocação original por arena. Reutiliza PayablePaymentSource. O estorno de caixa usa REVERSAL_IN e identidade composta do movimento; o externo não tem movimento. PayablePaymentAllocationBalance fornece valor original, estornado e líquido e é usada nas consultas e constraints. Nova migration aditiva, sem editar migrations anteriores.
+
+### Módulo 05 — Base de produtos e estoque
+
+ProductCategory e Product pertencem à arena. StockMovement referencia produto e ator por FKs compostas. Saldo = SUM(quantity) por arena/produto, nulo representa ausência de movimentos e resulta em zero. Tipos iniciais: INITIAL/ENTRY/EXIT/ADJUSTMENT. Chaves idempotentes e hash normalizado preservam reenvios. Categoria e produto são inativados, movimentos nunca são atualizados/excluídos. A unidade não pode mudar depois de movimentações. Arena.allowNegativeStock controla bloqueio opcional. Os tipos e FKs de venda serão adicionados na etapa de comandas.

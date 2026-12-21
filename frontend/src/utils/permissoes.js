@@ -37,6 +37,13 @@ export const permissionLabel = {
   'payables.reverse': 'Estornar pagamentos de despesas',
   'expenses.categories.manage': 'Gerenciar categorias de despesa',
   'expenses.recurring.manage': 'Gerenciar despesas recorrentes',
+  'products.read': 'Consultar produtos e disponibilidade',
+  'products.create': 'Cadastrar produtos',
+  'products.update': 'Editar e inativar produtos',
+  'products.categories.manage': 'Gerenciar categorias de produtos',
+  'stock.read': 'Consultar histórico de estoque',
+  'stock.adjust': 'Movimentar e ajustar estoque',
+  'stock.policy.manage': 'Configurar política de estoque',
 };
 
 export function hasPermission(user, permission) {

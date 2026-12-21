@@ -12,6 +12,7 @@ import { createCashRouter, } from './routes/caixaRoutes.js';
 import { createChargesRouter, } from './routes/cobrancaRoutes.js';
 import { createPaymentsRouter } from './routes/pagamentoRoutes.js';
 import { createPayablesRouter } from './routes/contaPagarRoutes.js';
+import { createProductsRouter } from './routes/produtoRoutes.js';
 
 // Rotas reorganizadas
 
@@ -130,6 +131,7 @@ export function createApp({
 
   app.use('/payments', createPaymentsRouter({ config, database }));
   app.use('/payables', createPayablesRouter({ config, database }));
+  app.use('/products', createProductsRouter({ config, database }));
 
   // Tratamento de rotas inexistentes
 

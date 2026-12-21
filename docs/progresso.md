@@ -524,3 +524,16 @@ Executados `npm run build --prefix frontend` (aprovado; avisos do Vite sobre dir
 - Preparados migration 202612200003_module02_payable_reversals, fragmento Prisma, script de integração, leitura líquida de saldos e teste PostgreSQL de estrutura. Nenhuma migration executada na preparação.
 - Próximo: validar schema, aplicar exclusivamente em alla_arena_test, gerar Prisma Client, executar teste estrutural e regressão. Teste real de integração ainda pendente.
 - Serviços de pagamentos/estornos, concorrência entre conexões, HTTP/CSRF, histórico, interface e recorrência permanecem pendentes. Módulo 02 EM DESENVOLVIMENTO.
+
+### 21/12/2026 — Módulo 05.1: produtos e estoque (base/API)
+
+Evidências informadas anteriormente por Laura: 74 testes unitários aprovados; integração de recorrências e HTTP aprovadas; banco local com 11 migrations; build frontend aprovado; cadastro de recorrência fixa gerou R$ 500,00 em contas a pagar e variável aguardou valor. A confirmação variável/reexecução sem duplicidade e regressão final do módulo financeiro ainda devem ser registradas.
+Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma migration, commit, push ou deploy é executado pelo instalador. Validar schema, migration no banco isolado, suíte unitária, teste real PostgreSQL e build. Interface de produtos e integração vendas/comandas serão próximas etapas. O novo teste de integração usa fixture sintética e rollback; concorrência com conexões independentes e HTTP/browser ainda pendentes.
+
+### Etapa 05.2 — Interface de produtos e estoque
+
+- Base 05.1: migração de estoque aplicada nos ambientes de teste e desenvolvimento; 79 testes unitários e integração de estoque aprovados conforme resultados registrados por Laura.
+- Interface incremental: produtos, categorias, filtros, disponibilidade, entradas, saídas, ajustes, histórico, política de estoque e menu protegido.
+- Novos testes de quantidades, preço e previsão de saldo (4) executados no pacote; build e homologação integrada ainda pendentes no projeto local.
+- Não há geração de despesa na entrada manual nem baixa automática de venda nesta etapa.
+- Próximo passo: validar interface e HTTP; implementar comandas e fechamento transacional com estoque, recebimento e fiado.

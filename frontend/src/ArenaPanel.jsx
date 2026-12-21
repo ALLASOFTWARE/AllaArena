@@ -26,6 +26,7 @@ import Arena from './pages/Arena.jsx';
 import Caixa from './pages/Caixa.jsx';
 import ContasReceber from './pages/ContasReceber.jsx';
 import ContasPagar from './pages/ContasPagar.jsx';
+import Produtos from './pages/Produtos.jsx';
 
 // Rotas e utilitários
 
@@ -127,6 +128,16 @@ export function ArenaPanel({
             id: 'payables',
             label: 'Contas a pagar',
             description: 'Gerencie despesas, pagamentos e vencimentos.',
+          },
+        ]
+      : []),
+
+    ...(hasPermission(user, 'products.read')
+      ? [
+          {
+            id: 'products',
+            label: 'Produtos e estoque',
+            description: 'Gerencie produtos, categorias e movimentações.',
           },
         ]
       : []),
@@ -312,6 +323,14 @@ export function ArenaPanel({
             user={user}
             csrf={csrf}
           />
+        </PermissaoRoute>
+      )}
+
+      {/* Produtos e estoque */}
+
+      {currentPage === 'products' && (
+        <PermissaoRoute user={user} permission="products.read">
+          <Produtos key={sessionKey} user={user} csrf={csrf} />
         </PermissaoRoute>
       )}
 

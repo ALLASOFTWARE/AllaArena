@@ -1,0 +1,69 @@
+enum StockMovementKind {
+  INITIAL
+  ENTRY
+  EXIT
+  ADJUSTMENT
+}
+
+model ProductCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  arenaId   String   @db.Uuid
+  name      String   @db.VarChar(120)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  arena    Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  products Product[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+  @@index([arenaId, active])
+}
+
+model Product {
+  id           String   @id @default(uuid()) @db.Uuid
+  arenaId      String   @db.Uuid
+  categoryId   String   @db.Uuid
+  createdById  String   @db.Uuid
+  name         String   @db.VarChar(150)
+  description  String?  @db.VarChar(500)
+  unit         String   @db.VarChar(20)
+  salePrice    Decimal  @db.Decimal(18, 2)
+  minimumStock Decimal  @default(0) @db.Decimal(18, 3)
+  active       Boolean  @default(true)
+  operationKey String   @db.VarChar(120)
+  requestHash  String   @db.VarChar(64)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  arena     Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  category  ProductCategory @relation(fields: [arenaId, categoryId], references: [arenaId, id], onDelete: Restrict, map: "Product_category_fkey")
+  creator   User @relation("ProductCreator", fields: [arenaId, createdById], references: [arenaId, id], onDelete: Restrict, map: "Product_creator_fkey")
+  movements StockMovement[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+  @@index([arenaId, active, name])
+  @@index([arenaId, categoryId])
+}
+
+model StockMovement {
+  id           String            @id @default(uuid()) @db.Uuid
+  arenaId      String            @db.Uuid
+  productId    String            @db.Uuid
+  actorId      String            @db.Uuid
+  kind         StockMovementKind
+  quantity     Decimal           @db.Decimal(18, 3)
+  reason       String?           @db.VarChar(500)
+  operationKey String            @db.VarChar(120)
+  requestHash  String            @db.VarChar(64)
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+
+  product Product @relation(fields: [arenaId, productId], references: [arenaId, id], onDelete: Restrict, map: "StockMovement_product_fkey")
+  actor   User @relation("StockMovementActor", fields: [arenaId, actorId], references: [arenaId, id], onDelete: Restrict, map: "StockMovement_actor_fkey")
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+  @@index([arenaId, productId, createdAt])
+}

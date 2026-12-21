@@ -1,6 +1,6 @@
 # PLANO DE IMPLEMENTAÇÃO — ALLA ARENA
 
-**Documento relacionado:** `docs/spec.md`  
+**Documento relacionado:** `docs/spec.md`
 **Versão:** 0.3
 
 ## 1. OBJETIVO
@@ -198,3 +198,7 @@ A IA deverá preservar a consistência arquitetural e funcional durante todo o d
 `docs/spec.md` permanece como fonte oficial dos requisitos.
 
 Em caso de conflito entre este plano e a SPEC, prevalece a SPEC. Qualquer alteração necessária deverá ser documentada e aprovada antes de modificar o comportamento do sistema.
+
+### Ordem de entrega do MVP — 21/12/2026
+
+Prioridade aprovada: financeiro, produtos/estoque, comandas e venda direta, associação/mensalidades, painel básico e homologação. Agenda avançada adiada. O núcleo de comandas não exigirá reserva; vínculos opcionais com agenda serão integrados posteriormente. A modificação da ordem não elimina os critérios de segurança, isolamento, concorrência e rastreabilidade da SPEC. Créditos e outros requisitos não homologados permanecem pendentes de definição antes da entrega.
