@@ -1,3 +1,8 @@
+import {
+  AgendaError,
+  assertGroupCourtAvailable,
+} from './agendaAvailability.js';
+
 import { chargeSelect, serializeCharge } from './cobrancaService.js';
 import { generateMembershipInvoices, pendingMembershipInvoices } from './geracaoMensalidadeService.js';
 import * as v from '../validators/associacaoValidator.js';
@@ -352,6 +357,19 @@ export async function updateGroup(db, actor, id, input) {
     await uniqueName(
       tx.associationGroup, actor, data.name, id
     );
+
+    if (previous.courtId && data.active) {
+      try {
+        await assertGroupCourtAvailable(
+          tx, actor.arenaId, id, previous.courtId, schedules
+        );
+      } catch (error) {
+        if (error instanceof AgendaError) {
+          fail(error.status, error.message);
+        }
+        throw error;
+      }
+    }
 
     await tx.associationGroup.update({
       where: scoped(actor, id),

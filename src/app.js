@@ -1,3 +1,5 @@
+import { createAgendaRouter } from './routes/agendaRoutes.js';
+import { createCourtsRouter } from './routes/quadraRoutes.js';
 import { createDashboardRouter } from './routes/dashboardRoutes.js';
 
 import express from 'express';
@@ -141,6 +143,10 @@ export function createApp({
   // Tratamento de rotas inexistentes
 
   app.use('/dashboard', createDashboardRouter({ config, database }));
+
+  app.use('/courts', createCourtsRouter({ config, database }));
+
+  app.use('/agenda', createAgendaRouter({ config, database }));
 
   app.use(notFound);
 

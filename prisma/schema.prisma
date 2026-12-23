@@ -24,6 +24,8 @@ enum RoleKind {
 }
 
 model Arena {
+  courtReservations CourtReservation[]
+  courts Court[]
   associationPlans AssociationPlan[]
   associationGroups AssociationGroup[]
   associationMembers AssociationMember[]
@@ -92,6 +94,9 @@ model RolePermission {
 }
 
 model User {
+  createdCourtReservations CourtReservation[] @relation("CourtReservationCreator")
+  canceledCourtReservations CourtReservation[] @relation("CourtReservationCanceler")
+  updatedCourtGroupReleases CourtGroupRelease[]
   salesItemTransfers SalesItemTransfer[] @relation("SalesTransferActor")
   saleCorrections SalesCorrection[] @relation("SaleCorrectionActor")
   openedSalesOrders SalesOrder[] @relation("SalesOrderCreator")
@@ -222,6 +227,7 @@ model Subscription {
 }
 
 model Client {
+  courtReservations CourtReservation[]
   associationMembers AssociationMember[]
   openedSalesOrders SalesOrder[] @relation("SalesOrderOpeningClient")
   salesShares SalesOrderShare[]
@@ -423,6 +429,7 @@ model CashClosingCount {
 // ============================================================
 
 enum ChargeOriginKind {
+  RESERVATION
   MANUAL
   SALE
   MEMBERSHIP
@@ -445,6 +452,10 @@ enum ChargeStatus {
 // Origem financeira verificável
 
 model ChargeOrigin {
+  reservationId String? @db.Uuid
+  reservationBillingHash String? @db.VarChar(64)
+  reservation CourtReservation? @relation(fields: [arenaId, reservationId], references: [arenaId, id], onDelete: Restrict)
+
   membershipId String? @db.Uuid
   membershipCompetenceDate DateTime? @db.Date
 
@@ -468,6 +479,7 @@ model ChargeOrigin {
   @@unique([arenaId, operationKey])
   @@unique([arenaId, membershipId, membershipCompetenceDate], map: "ChargeOrigin_membership_month_key")
   @@index([arenaId, kind, createdAt])
+  @@unique([arenaId, reservationId])
 }
 
 // Cobrança financeira individual
@@ -1183,6 +1195,10 @@ model AssociationPlan {
 }
 
 model AssociationGroup {
+  courtReleases CourtGroupRelease[]
+  courtId String? @db.Uuid
+  court Court? @relation(fields: [arenaId, courtId], references: [arenaId, id], onDelete: Restrict)
+
   id          String   @id @default(uuid()) @db.Uuid
   arenaId     String   @db.Uuid
   planId      String   @db.Uuid
@@ -1241,4 +1257,91 @@ model AssociationMember {
   @@unique([arenaId, id])
   @@index([arenaId, clientId])
   @@index([arenaId, groupId, endsOn])
+}
+
+
+// ============================================================
+// MÓDULO 03.1 — QUADRAS
+// ============================================================
+
+model Court {
+  reservations CourtReservation[]
+  groupReleases CourtGroupRelease[]
+  id         String   @id @default(uuid()) @db.Uuid
+  arenaId    String   @db.Uuid
+  name       String   @db.VarChar(120)
+  modalities String[]
+  hourlyRate Decimal  @db.Decimal(18, 2)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  associationGroups AssociationGroup[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+  @@index([arenaId, active])
+}
+
+// MÓDULO 03.2 — RESERVAS
+
+model CourtReservation {
+  chargeOrigin ChargeOrigin?
+  id String @id @default(uuid()) @db.Uuid
+  arenaId String @db.Uuid
+  courtId String @db.Uuid
+  clientId String? @db.Uuid
+  name String @db.VarChar(200)
+  note String? @db.VarChar(500)
+
+  date DateTime @db.Date
+  startMinute Int
+  endMinute Int
+  hourlyRate Decimal @db.Decimal(18, 2)
+  amount Decimal @db.Decimal(18, 2)
+
+  operationKey String @db.VarChar(120)
+  batchIndex Int @default(0)
+  requestHash String @db.VarChar(64)
+
+  version Int @default(1)
+  createdById String @db.Uuid
+  canceledById String? @db.Uuid
+  canceledAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  court Court @relation(fields: [arenaId, courtId], references: [arenaId, id], onDelete: Restrict)
+  client Client? @relation(fields: [arenaId, clientId], references: [arenaId, id], onDelete: Restrict)
+  creator User @relation("CourtReservationCreator", fields: [arenaId, createdById], references: [arenaId, id], onDelete: Restrict)
+  canceler User? @relation("CourtReservationCanceler", fields: [arenaId, canceledById], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey, batchIndex], map: "CourtReservation_batch_key")
+  @@index([arenaId, courtId, date])
+  @@index([arenaId, clientId])
+}
+
+model CourtGroupRelease {
+  id String @id @default(uuid()) @db.Uuid
+  arenaId String @db.Uuid
+  groupId String @db.Uuid
+  courtId String @db.Uuid
+  date DateTime @db.Date
+  startMinute Int
+  endMinute Int
+  released Boolean @default(true)
+  updatedById String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  group AssociationGroup @relation(fields: [arenaId, groupId], references: [arenaId, id], onDelete: Restrict)
+  court Court @relation(fields: [arenaId, courtId], references: [arenaId, id], onDelete: Restrict)
+  updatedBy User @relation(fields: [arenaId, updatedById], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, groupId, courtId, date, startMinute, endMinute], map: "CourtGroupRelease_occurrence_key")
+  @@index([arenaId, courtId, date])
 }

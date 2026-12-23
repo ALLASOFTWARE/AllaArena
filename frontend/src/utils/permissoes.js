@@ -57,6 +57,10 @@ export const permissionLabel = {
   'tables.manage': 'Gerenciar mesas',
   'associations.read': 'Consultar associações',
   'associations.manage': 'Gerenciar grupos, planos e associados',
+  'courts.read': 'Consultar quadras',
+  'courts.manage': 'Cadastrar e gerenciar quadras',
+  'reservations.read': 'Consultar agenda de quadras',
+  'reservations.manage': 'Gerenciar reservas e horários',
 };
 
 export function hasPermission(user, permission) {

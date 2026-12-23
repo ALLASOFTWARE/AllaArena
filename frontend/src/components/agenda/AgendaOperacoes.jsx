@@ -1,0 +1,60 @@
+import React from 'react';
+import AgendaModal from './AgendaModal.jsx';
+import service from '../../services/agendaService.js';
+
+export function VincularGrupo({group,courts,csrf,...props}) {
+  return <AgendaModal {...props} title="Vincular quadra"
+    action={form=>service.linkGroup(group.id,{
+      courtId:form.get('courtId')||null,
+      expectedUpdatedAt:group.updatedAt,
+    },csrf)}>
+
+    <p><strong>{group.name}</strong></p>
+
+    <label>Quadra
+      <select name="courtId" defaultValue={group.courtId||''}>
+        <option value="">Sem quadra</option>
+        {courts.map(c=><option key={c.id} value={c.id}>
+          {c.name}
+        </option>)}
+      </select>
+    </label>
+    <small>Os horários fixos aparecerão automaticamente na agenda.</small>
+  </AgendaModal>;
+}
+
+export function ConfirmarOperacao({kind,event:e,csrf,...props}) {
+  const cancel=kind==='cancel';
+  const title=cancel?'Cancelar reserva':
+    e.released?'Restaurar horário':'Liberar horário';
+
+  async function save() {
+    if(cancel){
+      return service.cancel(e.id,{
+        expectedVersion:e.version,
+      },csrf);
+    }
+
+    return service.release(e.groupId,{
+      date:e.date.slice(0,10),
+      startMinute:e.startMinute,
+      endMinute:e.endMinute,
+      released:!e.released,
+    },csrf);
+  }
+
+  return <AgendaModal {...props}
+    title={title} action={save} label="Confirmar">
+    <strong>{e.name}</strong>
+    <p>{cancel?
+      'Confirma o cancelamento desta reserva?':
+      e.released?
+      'Confirma a restauração do horário do grupo?':
+      'O horário ficará disponível para outras reservas somente nesta data.'}
+    </p>
+    {cancel&&e.billing&&<p>
+      Se houver pagamentos, será necessário realizar o estorno
+      antes do cancelamento.
+    </p>}
+  </AgendaModal>;
+}

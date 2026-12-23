@@ -1,0 +1,116 @@
+.agenda-page,.agenda-form,.agenda-days {
+  display:grid;gap:16px;min-width:0;
+}
+.agenda-tabs,.agenda-toolbar,.agenda-actions,
+.agenda-card-head,.agenda-period,.agenda-view-options,
+.agenda-event-actions {
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+}
+.agenda-tabs {
+  border-bottom:1px solid var(--border);
+  padding-bottom:10px;
+}
+.agenda-tabs button.active {background:#007f75;color:white}
+.agenda-toolbar {justify-content:flex-end}
+.agenda-card-head {justify-content:space-between}
+.agenda-card-head h3 {font-size:16px;margin:0}
+.agenda-card,.agenda-filter,.agenda-day,.agenda-empty {
+  background:var(--surface,#fff);
+  border:1px solid var(--border,#dce4e8);
+  border-radius:12px;padding:16px;min-width:0;
+}
+.agenda-filter,.agenda-card,.agenda-day {
+  display:grid;gap:12px;
+}
+.agenda-cards {
+  display:grid;gap:12px;
+  grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));
+}
+.agenda-date-control {
+  display:grid;align-items:center;gap:6px;
+  grid-template-columns:auto minmax(0,1fr) auto;
+}
+.agenda-period {justify-content:space-between}
+.agenda-grid {
+  display:grid;gap:12px;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:center;
+}
+.agenda-page label,.agenda-form label {
+  display:grid;gap:6px;font-size:13px;min-width:0;
+}
+.agenda-page input,.agenda-form input,
+.agenda-page select,.agenda-form select {
+  min-width:0;width:100%;margin:0;
+}
+.agenda-form fieldset {
+  border:0;padding:0;margin:0;min-width:0;
+  display:grid;gap:14px;
+}
+.agenda-form .agenda-check,.agenda-page .agenda-check {
+  display:flex;align-items:center;gap:8px;
+}
+.agenda-check input[type="checkbox"] {width:18px;height:18px}
+.agenda-form small,.agenda-card small,.agenda-event small {
+  color:var(--muted,#657687);
+}
+.agenda-price {font-size:21px;color:#007f75}
+.agenda-price small {font-size:12px;font-weight:400}
+.agenda-actions {justify-content:flex-end}
+.agenda-schedules {display:flex;gap:6px;flex-wrap:wrap}
+.agenda-schedules span {
+  padding:6px 9px;background:#eff5f6;border-radius:6px;
+  font-size:12px;
+}
+.agenda-event {
+  display:grid;gap:12px;align-items:center;
+  grid-template-columns:150px minmax(0,1fr) minmax(0,auto);
+  padding:14px;background:#f5faf9;border-radius:8px;
+  border-left:4px solid #008779;
+}
+.agenda-event.association {
+  background:#f7f5fd;border-left-color:#7c3aed;
+}
+.agenda-event.inactive {background:#f3f4f6;border-left-color:#9ca3af}
+.agenda-event-time {display:flex;align-items:center;gap:6px;font-weight:600}
+.agenda-event-info {display:grid;gap:5px;min-width:0}
+.agenda-event-info strong {overflow-wrap:anywhere}
+.agenda-event-info p {margin:0;font-size:12px}
+.agenda-event-actions {justify-content:flex-end;max-width:360px}
+.agenda-badge {
+  padding:4px 9px;border-radius:20px;font-size:11px;
+  font-weight:600;white-space:nowrap;
+}
+.agenda-badge.green {background:#dcfce7;color:#166534}
+.agenda-badge.purple {background:#ede9fe;color:#5b21b6}
+.agenda-badge.gray {background:#e5e7eb;color:#4b5563}
+.agenda-badge.red,.agenda-danger {background:#fee2e2;color:#991b1b}
+.agenda-total {
+  display:grid;gap:5px;background:#e5f5f1;padding:14px;
+  border-radius:8px;
+}
+.agenda-total strong {font-size:24px;color:#007f75}
+.agenda-error,.agenda-success {
+  padding:12px;border-radius:8px;margin:0;
+}
+.agenda-error {background:#fee2e2;color:#991b1b}
+.agenda-success {background:#dcfce7;color:#166534}
+
+@media(max-width:700px){
+  .agenda-page {gap:12px}
+  .agenda-tabs,.agenda-toolbar,.agenda-actions,
+  .agenda-view-options,.agenda-event-actions {
+    display:grid;width:100%;
+    grid-template-columns:repeat(auto-fit,minmax(min(95px,100%),1fr));
+  }
+  .agenda-event-actions {max-width:none}
+  .agenda-period {display:grid;grid-template-columns:minmax(0,1fr)}
+  .agenda-grid {grid-template-columns:minmax(0,1fr)}
+  .agenda-event {grid-template-columns:minmax(0,1fr);padding:12px}
+  .agenda-card,.agenda-day,.agenda-filter {padding:12px}
+  .agenda-page button,.agenda-form button {
+    min-height:44px;white-space:normal;min-width:0;
+  }
+  .agenda-page input,.agenda-page select,
+  .agenda-form input,.agenda-form select {font-size:16px}
+}

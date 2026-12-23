@@ -33,6 +33,8 @@ import Associacoes from './pages/Associacoes.jsx';
 // Rotas e utilitários
 
 import { arenaPaths } from './routes/paths.js';
+
+const Agenda = React.lazy(() => import('./pages/Agenda.jsx'));
 import { hasPermission } from './utils/permissoes.js';
 
 export function ArenaPanel({
@@ -102,6 +104,14 @@ export function ArenaPanel({
             label: 'Clientes',
           },
         ]
+      : []),
+
+    ...(hasPermission(user, 'courts.read')
+      ? [{
+          id: 'agenda',
+          label: 'Agenda e quadras',
+          description: 'Organize reservas e horários das quadras.',
+        }]
       : []),
 
     ...(hasPermission(user, 'sales.read')
@@ -306,6 +316,14 @@ export function ArenaPanel({
       )}
 
       {/* Comandas e vendas */}
+
+      {currentPage === 'agenda' && (
+        <PermissaoRoute user={user} permission="courts.read">
+          <React.Suspense fallback={<p>Carregando agenda...</p>}>
+            <Agenda key={sessionKey} user={user} csrf={csrf} />
+          </React.Suspense>
+        </PermissaoRoute>
+      )}
 
       {currentPage === 'sales' && (
         <PermissaoRoute user={user} permission="sales.read">

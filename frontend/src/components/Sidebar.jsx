@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { CalendarDays as AgendaIcon } from 'lucide-react';
 
 import {
   LayoutDashboard,
@@ -24,6 +25,7 @@ import {
 import BrandLogo from './BrandLogo.jsx';
 
 function getMenuIcon(item) {
+  if (item.id === 'agenda') return AgendaIcon;
   const label = item.label.toLowerCase();
 
   if (label.includes('visão')) return LayoutDashboard;

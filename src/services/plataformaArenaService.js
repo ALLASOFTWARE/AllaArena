@@ -56,6 +56,10 @@ const ownerPermissions = [
   'tables.manage',
   'associations.read',
   'associations.manage',
+  'courts.read',
+  'courts.manage',
+  'reservations.read',
+  'reservations.manage',
 ];
 
 export async function createArena(db, platformUserId, input) {

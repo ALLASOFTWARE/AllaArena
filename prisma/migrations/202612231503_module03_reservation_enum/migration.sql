@@ -1,0 +1,1 @@
+ALTER TYPE "ChargeOriginKind" ADD VALUE 'RESERVATION';

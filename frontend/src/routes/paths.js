@@ -1,4 +1,5 @@
 export const arenaPaths = {
+  agenda: '/agenda',
   overview: '/dashboard',
   clients: '/clientes',
   users: '/usuarios',
