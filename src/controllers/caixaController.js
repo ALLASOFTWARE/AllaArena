@@ -62,7 +62,6 @@ const errorStatuses = new Map([
   ['Tipo de movimentação inválido', 400],
 
   [
-    'Informe uma justificativa para a diferença de caixa',
     400,
   ],
 ]);

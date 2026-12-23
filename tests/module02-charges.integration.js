@@ -434,7 +434,6 @@ test('Cobranças: integridade, isolamento e cancelamento', async () => {
 
           const cancellation = {
             cancelKey: randomUUID(),
-            cancelReason: 'Cobrança incorreta',
           };
 
           await request(
@@ -443,14 +442,14 @@ test('Cobranças: integridade, isolamento e cancelamento', async () => {
             cancellation, 404
           );
 
-          // Cancelamento exige justificativa.
+          // Motivo opcional; valores não textuais continuam inválidos.
 
           await request(
             owner, 'POST',
             `/${charge.id}/cancel`,
             {
               ...cancellation,
-              cancelReason: '',
+              cancelReason: true,
             },
             400
           );
@@ -475,6 +474,8 @@ test('Cobranças: integridade, isolamento e cancelamento', async () => {
             canceled.charge.outstandingAmount,
             '0.00'
           );
+
+          assert.match(canceled.charge.cancelReason, /motivo não informado/);
 
           // Reenvio do cancelamento.
 

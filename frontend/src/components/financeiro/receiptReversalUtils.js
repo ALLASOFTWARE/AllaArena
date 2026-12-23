@@ -35,6 +35,7 @@ export function mergeReceipt(row, fresh, scoped = false) {
   const reversed = allocations.reduce((sum, a) => sum + receiptCents(a.reversedAmount ?? '0'), 0n);
   return {
     ...row,
+    saleOrderId: fresh.saleOrderId ?? row.saleOrderId ?? null,
     amount: receiptDecimal(total),
     reversedAmount: receiptDecimal(reversed),
     netAmount: receiptDecimal(total - reversed),

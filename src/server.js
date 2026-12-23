@@ -1,3 +1,4 @@
+import { startMembershipGenerationJob } from './services/mensalidadeJob.js';
 import 'dotenv/config';
 
 import { createDatabase } from './config/database.js';
@@ -39,6 +40,7 @@ const app = createApp({
 
 let closing = false;
 let recurrenceJob = null;
+let membershipJob = null;
 
 const server = app.listen(
   config.port,
@@ -48,6 +50,7 @@ const server = app.listen(
 
     if (!closing) {
       recurrenceJob = startExpenseGenerationJob(database);
+      membershipJob = startMembershipGenerationJob(database);
     }
   }
 );
@@ -78,6 +81,7 @@ async function shutdown(exitCode = 0) {
   try {
     await Promise.all([
       recurrenceJob?.stop(),
+      membershipJob?.stop(),
 
       new Promise(resolve => {
         server.close(() => resolve());

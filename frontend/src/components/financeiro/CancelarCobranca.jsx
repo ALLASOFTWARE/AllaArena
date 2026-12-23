@@ -22,8 +22,6 @@ export default function CancelarCobranca({
 }) {
   const [reason, setReason] = useState('');
 
-  const [error, setError] = useState('');
-
   const cancelKey = useRef(null);
 
   if (!charge) return null;
@@ -32,13 +30,6 @@ export default function CancelarCobranca({
     event.preventDefault();
 
     if (busy) return;
-
-    if (!reason.trim()) {
-      setError('Informe o motivo do cancelamento.');
-      return;
-    }
-
-    setError('');
 
     if (!cancelKey.current) {
       cancelKey.current = crypto.randomUUID();
@@ -49,7 +40,7 @@ export default function CancelarCobranca({
       {
         cancelKey: cancelKey.current,
 
-        cancelReason: reason.trim(),
+        cancelReason: reason.trim() || null,
       }
     );
 
@@ -97,16 +88,14 @@ export default function CancelarCobranca({
 
       <form onSubmit={handleSubmit}>
         <CampoTextarea
-          label="Motivo do cancelamento"
+          label="Motivo do cancelamento (opcional)"
           value={reason}
           onChange={event =>
             setReason(event.target.value)
           }
           maxLength={1000}
-          required
           rows={4}
           disabled={busy}
-          error={error}
         />
 
         <div className="financial-actions">

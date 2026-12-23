@@ -9,6 +9,8 @@ export const arenaPaths = {
   receivables: '/contas-receber',
   payables: '/contas-pagar',
   products: '/produtos',
+  sales: '/comandas',
+  associations: '/associacoes',
   clientDetail: '/clientes/:clientId',
 };
 

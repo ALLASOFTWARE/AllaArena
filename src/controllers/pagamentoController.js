@@ -25,6 +25,7 @@ import {
 
 
 const statuses = new Map([
+  ['Estorno de venda exige fluxo da comanda', 409],
   ['Cobrança não pertence ao pagamento', 400],
   ['Valor excede saldo disponível para estorno', 409],
   ['Saldo em dinheiro insuficiente para estorno', 409],

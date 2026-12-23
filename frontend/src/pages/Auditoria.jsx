@@ -10,16 +10,33 @@ import { hasPermission } from '../utils/permissoes.js';
 
 const entityLabel = {
   Client: 'Cliente',
+  AssociationPlan: 'Plano de associação',
+  AssociationGroup: 'Grupo de associação',
+  AssociationMember: 'Associado',
   User: 'Usuário',
   Role: 'Perfil',
   Arena: 'Arena',
   Subscription: 'Assinatura',
   UserSession: 'Sessão',
+  DiningTable: 'Mesa',
+  SalesItemTransfer: 'Transferência de item',
+  SalesCorrection: 'Correção de venda',
+  SalesOrder: 'Comanda ou venda',
+  SalesOrderItem: 'Item de comanda',
+  StockMovement: 'Movimentação de estoque',
+  Charge: 'Cobrança',
+  Payment: 'Recebimento',
 };
 
 const actionLabel = {
   CREATE: 'Cadastro',
   UPDATE: 'Atualização',
+  CLOSE: 'Fechamento',
+  CANCEL: 'Cancelamento',
+  REVERSE: 'Estorno',
+  DISCOUNT: 'Desconto',
+  TRANSFER: 'Transferência',
+  REOPEN: 'Reabertura',
   UPDATE_PROFILE: 'Atualização de dados',
   UPDATE_ACCESS: 'Alteração de acesso',
   UPDATE_PERMISSIONS: 'Alteração de permissão',
@@ -35,10 +52,18 @@ const actionLabel = {
 const entityOptions = [
   { value: '', label: 'Todos' },
   { value: 'Client', label: 'Clientes' },
+  { value: 'AssociationPlan', label: 'Planos de associação' },
+  { value: 'AssociationGroup', label: 'Grupos de associação' },
+  { value: 'AssociationMember', label: 'Associados' },
   { value: 'User', label: 'Usuários' },
   { value: 'Role', label: 'Perfis' },
   { value: 'Arena', label: 'Arena' },
   { value: 'Subscription', label: 'Assinaturas' },
+  { value: 'SalesOrder', label: 'Comandas e vendas' },
+  { value: 'SalesItemTransfer', label: 'Transferências de itens' },
+  { value: 'SalesCorrection', label: 'Correções de vendas' },
+  { value: 'DiningTable', label: 'Mesas' },
+  { value: 'SalesOrderItem', label: 'Itens de comandas' },
 ];
 
 function formatAction(action) {
@@ -173,7 +198,7 @@ export default function Auditoria({ user }) {
 
                 {' — '}
 
-                {event.systemActor === 'EXPENSE_RECURRENCE'
+                {['EXPENSE_RECURRENCE', 'MEMBERSHIP_RECURRENCE'].includes(event.systemActor)
                   ? 'Sistema'
                   : event.user?.name ||
                     event.platformUser?.name ||

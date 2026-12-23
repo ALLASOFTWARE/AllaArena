@@ -55,6 +55,7 @@ export default function FechamentoCaixa({
   const [counts, setCounts] = useState({});
 
   const [note, setNote] = useState('');
+  const [confirmedDifference,setConfirmedDifference] = useState(false);
 
   const [error, setError] = useState('');
 
@@ -70,6 +71,7 @@ export default function FechamentoCaixa({
   } = summary;
 
   function changeCount(method, value) {
+    setConfirmedDifference(false);
     setCounts(previous => ({
       ...previous,
       [method]: value,
@@ -141,9 +143,9 @@ export default function FechamentoCaixa({
       return;
     }
 
-    if (hasDifference && !note.trim()) {
+    if (hasDifference && !confirmedDifference) {
       setError(
-        'Justifique as diferenças identificadas no caixa.'
+        'Confirme que conferiu as diferenças do caixa.'
       );
 
       return;
@@ -173,6 +175,7 @@ export default function FechamentoCaixa({
 
       setCounts({});
       setNote('');
+      setConfirmedDifference(false);
     }
   }
 
@@ -306,7 +309,7 @@ export default function FechamentoCaixa({
         <CampoTextarea
           label={
             hasDifference
-              ? 'Justificativa da diferença'
+              ? 'Justificativa da diferença (opcional)'
               : 'Observações (opcional)'
           }
           value={note}
@@ -315,9 +318,10 @@ export default function FechamentoCaixa({
           }
           rows={4}
           maxLength={1000}
-          required={hasDifference}
           disabled={busy}
         />
+
+        {hasDifference && <label style={{display:'flex',gap:8,alignItems:'flex-start',margin:'12px 0',lineHeight:1.4}}><input type="checkbox" checked={confirmedDifference} onChange={e=>setConfirmedDifference(e.target.checked)} disabled={busy} style={{flexShrink:0,marginTop:3,width:'auto'}}/> Confirmei os valores e quero fechar o caixa com a divergência registrada.</label>}
 
         {error && (
           <p
@@ -336,7 +340,7 @@ export default function FechamentoCaixa({
         <div className="cash-form-actions">
           <button
             type="submit"
-            disabled={busy || !complete}
+            disabled={busy || !complete || (hasDifference && !confirmedDifference)}
           >
             <Lock size={17} />
 

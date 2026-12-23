@@ -1,0 +1,1 @@
+ALTER TYPE "StockMovementKind" ADD VALUE 'SALE_REVERSAL';

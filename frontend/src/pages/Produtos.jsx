@@ -10,7 +10,7 @@ import '../components/financeiro/financeiro.css';
 import './Produtos.css';
 
 const filtersInitial = { search: '', categoryId: '', status: 'ACTIVE', stock: 'ALL' };
-const movementLabels = { INITIAL: 'Estoque inicial', ENTRY: 'Entrada', EXIT: 'Saída', ADJUSTMENT: 'Ajuste' };
+const movementLabels = { INITIAL: 'Estoque inicial', ENTRY: 'Entrada', EXIT: 'Saída', ADJUSTMENT: 'Ajuste', SALE: 'Venda', SALE_REVERSAL: 'Devolução de venda' };
 const inputDecimal = value => String(value ?? '').replace('.', ',');
 const dateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 function formatDateTime(value) {

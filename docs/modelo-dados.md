@@ -181,3 +181,17 @@ PayablePaymentReversal e PayablePaymentReversalAllocation são compensações im
 ### Módulo 05 — Base de produtos e estoque
 
 ProductCategory e Product pertencem à arena. StockMovement referencia produto e ator por FKs compostas. Saldo = SUM(quantity) por arena/produto, nulo representa ausência de movimentos e resulta em zero. Tipos iniciais: INITIAL/ENTRY/EXIT/ADJUSTMENT. Chaves idempotentes e hash normalizado preservam reenvios. Categoria e produto são inativados, movimentos nunca são atualizados/excluídos. A unidade não pode mudar depois de movimentações. Arena.allowNegativeStock controla bloqueio opcional. Os tipos e FKs de venda serão adicionados na etapa de comandas.
+
+### Etapa 06.1 — Consumo e vendas
+`DiningTable`, `SalesOrder` (TAB/DIRECT, OPEN/CLOSED/CANCELED), `SalesOrderItem` (snapshot e remoção lógica), `SalesOrderShare` (participante, cliente opcional, origem individual, valor e recebido no fechamento). `ChargeOrigin.kind = SALE`, `Charge.category = CONSUMPTION`; `Payment.saleOrderId` identifica o recebimento inicial, `StockMovement.kind = SALE` vincula baixa ao pedido. Rateio e estoque conciliados por constraints diferidas; histórico de venda fechada protegido. Todas as relações operacionais usam arenaId para impedir vínculo entre arenas.
+
+### Correção de venda (06.2)
+`SalesCorrection`: vínculo único ao fechamento original, ator, motivo, ação REVERSE ou REOPEN, valor devolvido, chave idempotente e, na reabertura, vínculo único à nova comanda. `PaymentReversal.saleCorrectionId` identifica compensações financeiras e `StockMovement.saleCorrectionId` identifica retorno de estoque (SALE_REVERSAL). Constraints diferidas reconciliam os valores e quantidades, preservando históricos.
+
+### 06.3 — Desconto e transferências de itens
+- SalesOrder: `discountAmount`, `discountRate` opcional, `discountReason` obrigatório quando há desconto. O total persistido no fechamento é líquido; subtotal = total + desconto. Comandas abertas têm desconto zero. Rateio, recebimentos e fiado reconciliam com o líquido.
+- SalesItemTransfer: histórico imutável com vínculos compostos por arena para origem, destino, itens e operador, quantidade e valores antes/depois. Uma transferência cria linha no destino e reduz/inativa a linha original. Ambos os totais e versões são atualizados na mesma transação. Chave única e fingerprint evitam repetição.
+
+### 06.4 — Identificação opcional da abertura
+
+SalesOrder.openingClientId (opcional, FK composta por arena e cliente) e openingName (opcional, snapshot do nome) ficam imutáveis após a criação e são preservados na reabertura. O vínculo não cria cobrança, recebimento ou movimento de estoque. Registros anteriores à migração não são reinterpretados a partir do título da comanda. Textos exigidos pelo histórico de operações sensíveis podem receber indicação explícita de motivo não informado gerada pelo servidor.

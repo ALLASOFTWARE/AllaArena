@@ -32,7 +32,7 @@ import { requireFiadoCapacity } from './fiadoService.js';
 
 // Campos retornados nas consultas
 
-const chargeSelect = {
+export const chargeSelect = {
   allocations: { select: { amount: true, reversals: { select: { amount: true } } } },
   id: true,
   originId: true,
@@ -76,6 +76,7 @@ const chargeSelect = {
     select: {
       id: true,
       kind: true,
+      membershipId: true,
       createdAt: true,
 
       createdBy: {
@@ -114,14 +115,14 @@ function todayInBrazil() {
   );
 }
 
-function serializeCharge(charge, today = todayInBrazil()) {
+export function serializeCharge(charge, today = todayInBrazil()) {
   const paid = sumNetAllocations(charge.allocations);
   const total = moneyToCents(charge.amount.toString());
   const canceled = charge.status === 'CANCELED';
   const outstanding = canceled ? 0n : total - paid;
   const isOverdue = Boolean(!canceled && outstanding > 0n && charge.dueDate && charge.dueDate < today);
   const { allocations, ...fields } = charge;
-  return { ...fields, amount: centsToMoney(total), paidAmount: centsToMoney(paid),
+  return { ...fields, hasPaymentHistory: allocations.length > 0, amount: centsToMoney(total), paidAmount: centsToMoney(paid),
     outstandingAmount: centsToMoney(outstanding), isOverdue,
     financialStatus: canceled ? 'CANCELED' : outstanding === 0n ? 'PAID' : paid > 0n ? 'PARTIAL' : isOverdue ? 'OVERDUE' : 'PENDING' };
 }

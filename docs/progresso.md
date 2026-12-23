@@ -537,3 +537,49 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Novos testes de quantidades, preço e previsão de saldo (4) executados no pacote; build e homologação integrada ainda pendentes no projeto local.
 - Não há geração de despesa na entrada manual nem baixa automática de venda nesta etapa.
 - Próximo passo: validar interface e HTTP; implementar comandas e fechamento transacional com estoque, recebimento e fiado.
+
+### 21/12/2026 — Etapa 06.1: comandas e vendas (MVP inicial)
+
+- Produtos e estoque 05.2: Laura informou 83 testes aprovados, build aprovado e homologação de cadastro/movimentação, estoque negativo e layout responsivo.
+- Preparados modelo, duas migrations aditivas, serviço/API e interface de mesas, comandas, venda direta, fechamento, rateio, fiado, caixa e estoque; auditoria e permissões integradas.
+- Sete novos testes unitários de vendas e rateio passaram no ambiente de preparação, além de 18 regressões de estoque e recorrência.
+- Validar Prisma, migration e integração no banco isolado, suíte completa, build e interface. Não houve execução de migration no ambiente de preparação.
+- A etapa 06 permanece EM DESENVOLVIMENTO. Correção/estorno de venda fechada, reabertura autorizada, descontos, transferência de itens e testes HTTP/concorrência permanecem pendentes; priorizar correção de venda antes de operar com o cliente. Detalhes: docs/etapa-06-1-comandas-vendas.md.
+
+### 21/12/2026 — Etapa 06.2: correção integral de vendas
+- Laura relatou aprovação de 90 testes unitários, integrações de vendas, estoque, pagamentos e estornos, schema atualizado em teste e desenvolvimento, e build. Homologou seleção de mesas após ajuste 06.1.1.
+- Preparada correção integral com histórico imutável, devolução de estoque, reversão de recebimentos líquidos, cancelamento de cobranças e reabertura em novo registro com itens originais. Prévia protegida por fingerprint, motivo auditável e permissões separadas.
+- Interface com filtros recolhíveis, resumo de devoluções, vínculo entre registros e política de mesa livre/sem mesa.
+- Validar no banco isolado, suíte completa e build antes de aplicar migrations em desenvolvimento. Testes unitários de validação/planejamento passaram no ambiente de preparação; integração e teste visual real ainda pendentes.
+- Descontos, transferências de itens, testes HTTP/concorrência e melhorias adicionais seguem pendentes.
+
+### 21/12/2026 — Etapa 06.3: descontos e transferências
+- Laura confirmou homologação de 06.2 e autorização por permissão específica para descontos.
+- Preparados migration aditiva, serviços/API, permissões, auditoria, interface responsiva e histórico de transferências. Corrigida navegação entre venda original e reabertura: ações de vínculo ficam no detalhe, não no modal de fechamento.
+- `node --test tests/module06-sale-discount-transfer.test.js tests/module06-sales-validation.test.js tests/module06-sales-frontend.test.js tests/module06-sale-correction-validation.test.js`: 14/14 aprovados. Sintaxe JS e JSX conferida. A suíte completa no ambiente de preparação não pôde concluir: 67 testes passaram e 11 arquivos falharam por ausência de dependências externas (Express/Argon2). Não executados Prisma, PostgreSQL ou Vite neste ambiente.
+- Rodar `validar-teste.sh` no banco isolado e depois homologar desconto, transferência, permissões e layout mobile. O módulo não está concluído até essa conferência. Próxima prioridade do MVP: associação e mensalidades; testes HTTP/concorrência e painel também pendentes.
+
+### 21/12/2026 — 06.4: simplificação e identificação da comanda
+
+- Motivos e justificativas opcionais, preservando auditoria e permissões; fechamento de caixa divergente exige confirmação explícita na interface.
+- Novo vínculo opcional de cliente/nome na abertura e pré-seleção editável no fechamento; reabertura preserva identificação.
+- 17 testes específicos passaram no ambiente de preparação. Migração, testes PostgreSQL, suíte completa e homologação do frontend devem ser executados pela Laura. A migração 202612210009_module06_opening_client é aditiva; nenhum banco foi alterado na preparação.
+- Próximos passos: validar o pacote, homologar mobile e seguir para associação/mensalidades.
+- Regressão local de `npm test`: 70 passaram; 11 arquivos não carregaram por ausência de Express/Argon2. Não foi possível executar Prisma, PostgreSQL ou Vite no ambiente de preparação.
+
+### 21/12/2026 — Módulo 04.1: estrutura de associações
+
+- Modelos de planos, grupos, horários e associados preparados.
+- Origem financeira MEMBERSHIP vinculada à cobrança existente.
+- Unicidade da geração por associado e competência.
+- Validação das migrations e regressão ainda pendentes.
+- Próximo passo: serviços, permissões, geração automática e interface.
+
+### 21/12/2026 — 04.3: Backend de associações
+
+- Etapa anterior validada: 103 testes unitários aprovados.
+- Cadastro de planos, grupos, horários e vínculos de associados.
+- Permissões, auditoria, paginação, validação e isolamento por arena.
+- Alterações no preço do plano não modificam valores já contratados.
+- Integração PostgreSQL pendente de execução local.
+- Próxima etapa: geração mensal, edição e encerramento de vínculos, pagamentos e cancelamento de mensalidades.

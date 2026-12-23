@@ -16,7 +16,7 @@ UC06 — Administrador configura professor proprietário sem remuneração. Acei
 
 UC07 — Job gera mensalidades e envia cobrança: localizar competências e vencimentos, verificar saldo e preferências. Aceite: reexecução não duplica cobrança ou mensagem; mensalidade paga não recebe cobrança.
 
-UC08 — Financeiro cancela reserva paga: escolher destino do valor e registrar motivo. Aceite: devolução, crédito ou retenção conciliáveis com pagamento original.
+UC08 — Financeiro cancela reserva paga: escolher destino do valor e confirmar a operação; motivo opcional. Aceite: devolução, crédito ou retenção conciliáveis com pagamento original.
 
 UC09 — Atendente reabre comanda autorizada. Aceite: pagamentos preservados, estoque revertido e reaplicado uma vez no novo fechamento.
 

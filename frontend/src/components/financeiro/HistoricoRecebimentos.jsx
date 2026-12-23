@@ -111,7 +111,7 @@ function DetalhesRecebimento({
     return () => { active = false; };
   }, [row, canRead, scoped]);
 
-  const eligible = ready && payment.netAmount != null &&
+  const eligible = ready && !payment.saleOrderId && payment.netAmount != null &&
     receiptCents(payment.netAmount) > 0n &&
     payment.allocations?.some(a => a.netAmount != null && receiptCents(a.netAmount) > 0n);
 
@@ -248,6 +248,7 @@ function DetalhesRecebimento({
           Identificador: {payment.id}
         </small>
 
+        {payment.saleOrderId && <p className="receipt-id">Recebimento registrado no fechamento de uma venda. O estorno isolado está indisponível nesta etapa.</p>}
         <div className="receipt-footer">
           {canReverse && eligible && (
             <button type="button" className="secondary" onClick={() => onReverse(payment)}>

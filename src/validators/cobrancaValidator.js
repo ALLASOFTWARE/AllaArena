@@ -184,10 +184,10 @@ export function parseChargeCancellation(input) {
       input.cancelKey
     ),
 
-    cancelReason: requiredText(
-      input.cancelReason,
-      1000
-    ),
+    cancelReason: (input.cancelReason == null || input.cancelReason === '' ||
+      (typeof input.cancelReason === 'string' && !input.cancelReason.trim()))
+      ? 'Cancelamento de cobrança — motivo não informado (automático)'
+      : requiredText(input.cancelReason, 1000),
   };
 }
 

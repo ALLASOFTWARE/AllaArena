@@ -18,6 +18,7 @@ import {
   HandCoins,
   Receipt,
   Package,
+  ShoppingBag,
 } from 'lucide-react';
 
 import BrandLogo from './BrandLogo.jsx';
@@ -43,7 +44,9 @@ function getMenuIcon(item) {
   if (label.includes('configura')) return Settings;
   if (label.includes('caixa')) return Wallet;
   if (label.includes('pagar')) return Receipt;
+  if (item.id === 'sales') return ShoppingBag;
   if (item.id === 'products') return Package;
+  if (item.id === 'associations') return Users;
 
   return LayoutDashboard;
 }

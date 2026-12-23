@@ -13,6 +13,8 @@ import { createChargesRouter, } from './routes/cobrancaRoutes.js';
 import { createPaymentsRouter } from './routes/pagamentoRoutes.js';
 import { createPayablesRouter } from './routes/contaPagarRoutes.js';
 import { createProductsRouter } from './routes/produtoRoutes.js';
+import { createSalesRouter } from './routes/comandaRoutes.js';
+import { createAssociationsRouter } from './routes/associacaoRoutes.js';
 
 // Rotas reorganizadas
 
@@ -132,8 +134,11 @@ export function createApp({
   app.use('/payments', createPaymentsRouter({ config, database }));
   app.use('/payables', createPayablesRouter({ config, database }));
   app.use('/products', createProductsRouter({ config, database }));
+  app.use('/sales', createSalesRouter({ config, database }));
+  app.use('/associations', createAssociationsRouter({ config, database }));
 
   // Tratamento de rotas inexistentes
+
 
   app.use(notFound);
 

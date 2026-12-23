@@ -391,7 +391,6 @@ test('Fluxo integrado de controle de caixas', async () => {
           const supply = {
             type: 'SUPPLY',
             amount: '50.00',
-            reason: 'Reforço de troco',
             operationKey: randomUUID(),
           };
 
@@ -417,7 +416,7 @@ test('Fluxo integrado de controle de caixas', async () => {
           const withdrawal = {
             type: 'WITHDRAWAL',
             amount: '30.00',
-            reason: 'Retirada de numerário',
+            reason: null,
             operationKey: randomUUID(),
           };
 
@@ -477,15 +476,7 @@ test('Fluxo integrado de controle de caixas', async () => {
             closing, 403
           );
 
-          await request(
-            owner, 'POST',
-            `/sessions/${session.id}/close`,
-            closing, 400
-          );
-
-          closing.closingNote =
-            'Diferença identificada na conferência';
-
+          // Divergência registrada conforme contagem, sem justificativa obrigatória.
           const closed = await request(
             owner, 'POST',
             `/sessions/${session.id}/close`,
@@ -493,6 +484,7 @@ test('Fluxo integrado de controle de caixas', async () => {
           );
 
           assert.ok(closed.session.closedAt);
+          assert.equal(closed.session.closingNote, null);
 
           assert.equal(
             moneyToCents(

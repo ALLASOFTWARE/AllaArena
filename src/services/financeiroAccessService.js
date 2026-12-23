@@ -79,7 +79,8 @@ export async function withFinancialTransaction(
   db,
   actor,
   requiredPermissions,
-  callback
+  callback,
+  options = {}
 ) {
   validateActor(actor);
 
@@ -99,7 +100,7 @@ export async function withFinancialTransaction(
     );
 
     return callback(tx, context);
-  }, { isolationLevel: 'ReadCommitted' });
+  }, { isolationLevel: 'ReadCommitted', ...options });
 }
 
 // Auditoria financeira compartilhada

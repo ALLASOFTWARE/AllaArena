@@ -273,10 +273,10 @@ export function parseCashManualMovement(input) {
       500
     ),
 
-    reason: requiredText(
+    reason: optionalText(
       input.reason,
       1000
-    ),
+    ) ?? (input.type === 'SUPPLY' ? 'Suprimento de caixa — motivo não informado (automático)' : 'Sangria de caixa — motivo não informado (automático)'),
 
     operationKey: parseOperationKey(
       input.operationKey

@@ -43,6 +43,19 @@ const ownerPermissions = [
   'stock.read',
   'stock.adjust',
   'stock.policy.manage',
+  'sales.read',
+  'sales.open',
+  'sales.edit',
+  'sales.close',
+  'sales.fiado',
+  'sales.cancel',
+  'sales.reverse',
+  'sales.reopen',
+  'sales.discount',
+  'sales.transfer',
+  'tables.manage',
+  'associations.read',
+  'associations.manage',
 ];
 
 export async function createArena(db, platformUserId, input) {

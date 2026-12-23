@@ -44,6 +44,19 @@ export const permissionLabel = {
   'stock.read': 'Consultar histórico de estoque',
   'stock.adjust': 'Movimentar e ajustar estoque',
   'stock.policy.manage': 'Configurar política de estoque',
+  'sales.read': 'Consultar comandas e vendas',
+  'sales.open': 'Abrir comandas e vendas',
+  'sales.edit': 'Lançar e editar itens de comandas',
+  'sales.close': 'Fechar comandas e receber vendas',
+  'sales.fiado': 'Registrar fiado em vendas',
+  'sales.cancel': 'Cancelar comandas abertas',
+  'sales.reverse': 'Estornar vendas fechadas',
+  'sales.reopen': 'Reabrir vendas estornadas',
+  'sales.discount': 'Conceder desconto no fechamento',
+  'sales.transfer': 'Transferir itens entre comandas abertas',
+  'tables.manage': 'Gerenciar mesas',
+  'associations.read': 'Consultar associações',
+  'associations.manage': 'Gerenciar grupos, planos e associados',
 };
 
 export function hasPermission(user, permission) {

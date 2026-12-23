@@ -635,7 +635,7 @@ RNF03 — Integridade monetária: Decimal ou centavos inteiros; operações atô
 
 RNF04 — Concorrência: impedir sobreposição de reservas e pagamentos acima do saldo; proteger estoque e fechamento simultâneo.
 
-RNF05 — Auditoria: identificar ator, empresa, data, operação e motivo em alterações sensíveis; preservar histórico.
+RNF05 — Auditoria: identificar ator, empresa, data e operação em alterações sensíveis; motivo opcional, com registro técnico automático quando necessário; preservar histórico.
 
 RNF06 — Privacidade: minimizar dados pessoais, restringir acesso e definir retenção e atendimento a direitos LGPD.
 
@@ -665,7 +665,7 @@ UC06 — Administrador configura professor proprietário sem remuneração. Acei
 
 UC07 — Job gera mensalidades e envia cobrança: localizar competências e vencimentos, verificar saldo e preferências. Aceite: reexecução não duplica cobrança ou mensagem; mensalidade paga não recebe cobrança.
 
-UC08 — Financeiro cancela reserva paga: escolher destino do valor e registrar motivo. Aceite: devolução, crédito ou retenção conciliáveis com pagamento original.
+UC08 — Financeiro cancela reserva paga: escolher destino do valor e confirmar a operação; motivo opcional. Aceite: devolução, crédito ou retenção conciliáveis com pagamento original.
 
 UC09 — Atendente reabre comanda autorizada. Aceite: pagamentos preservados, estoque revertido e reaplicado uma vez no novo fechamento.
 

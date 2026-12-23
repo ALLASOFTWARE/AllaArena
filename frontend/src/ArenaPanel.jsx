@@ -27,6 +27,8 @@ import Caixa from './pages/Caixa.jsx';
 import ContasReceber from './pages/ContasReceber.jsx';
 import ContasPagar from './pages/ContasPagar.jsx';
 import Produtos from './pages/Produtos.jsx';
+import Comandas from './pages/Comandas.jsx';
+import Associacoes from './pages/Associacoes.jsx';
 
 // Rotas e utilitários
 
@@ -100,6 +102,24 @@ export function ArenaPanel({
             label: 'Clientes',
           },
         ]
+      : []),
+
+    ...(hasPermission(user, 'sales.read')
+      ? [
+          {
+            id: 'sales',
+            label: 'Comandas e vendas',
+            description: 'Registre consumos, vendas diretas e pagamentos.',
+          },
+        ]
+      : []),
+
+    ...(hasPermission(user, 'associations.read')
+      ? [{
+          id: 'associations',
+          label: 'Associações',
+          description: 'Gerencie associados, grupos e mensalidades.',
+        }]
       : []),
 
     ...(canReadCash
@@ -274,6 +294,22 @@ export function ArenaPanel({
             user={user}
             csrf={csrf}
           />
+        </PermissaoRoute>
+      )}
+
+      {/* Associações */}
+
+      {currentPage === 'associations' && (
+        <PermissaoRoute user={user} permission="associations.read">
+          <Associacoes key={sessionKey} user={user} csrf={csrf} />
+        </PermissaoRoute>
+      )}
+
+      {/* Comandas e vendas */}
+
+      {currentPage === 'sales' && (
+        <PermissaoRoute user={user} permission="sales.read">
+          <Comandas key={sessionKey} user={user} csrf={csrf} />
         </PermissaoRoute>
       )}
 

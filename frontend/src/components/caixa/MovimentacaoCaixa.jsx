@@ -60,11 +60,6 @@ export default function MovimentacaoCaixa({
       return;
     }
 
-    if (!reason.trim()) {
-      setError('Informe o motivo da movimentação.');
-      return;
-    }
-
     if (!operationKey.current) {
       operationKey.current = crypto.randomUUID();
     }
@@ -76,7 +71,7 @@ export default function MovimentacaoCaixa({
 
         amount: decimalAmount,
 
-        reason: reason.trim(),
+        reason: reason.trim() || null,
 
         description: description.trim() || null,
 
@@ -140,7 +135,7 @@ export default function MovimentacaoCaixa({
         />
 
         <CampoInput
-          label="Motivo"
+          label="Motivo (opcional)"
           placeholder={
             supply
               ? 'Ex.: Reforço de troco'
@@ -151,7 +146,6 @@ export default function MovimentacaoCaixa({
             setReason(event.target.value)
           }
           maxLength={1000}
-          required
           disabled={busy}
         />
 
@@ -185,8 +179,8 @@ export default function MovimentacaoCaixa({
             {busy
               ? 'Registrando...'
               : supply
-                ? 'Registrar suprimento'
-                : 'Registrar sangria'}
+                ? 'Confirmar suprimento'
+                : 'Confirmar sangria'}
           </button>
 
           <button

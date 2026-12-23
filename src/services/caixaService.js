@@ -1332,21 +1332,8 @@ export async function closeCashSession(
         };
       });
 
-      // Divergências exigem justificativa.
-
-      const hasDifference = counts.some(
-        count =>
-          moneyToCents(count.difference) !== 0n
-      );
-
-      if (
-        hasDifference &&
-        !data.closingNote?.trim()
-      ) {
-        throw new Error(
-          'Informe uma justificativa para a diferença de caixa'
-        );
-      }
+      // Divergências ficam registradas na conferência, mesmo sem observação.
+      const hasDifference = counts.some(count => moneyToCents(count.difference) !== 0n);
 
       // Registra a conferência de todas as formas de pagamento.
 
@@ -1383,7 +1370,7 @@ export async function closeCashSession(
         'CASH_CLOSE',
         'CashSession',
         session.id,
-        data.closingNote ?? null
+        data.closingNote ?? (hasDifference ? 'Fechamento com divergência — motivo não informado (automático)' : null)
       );
 
       const savedCounts =

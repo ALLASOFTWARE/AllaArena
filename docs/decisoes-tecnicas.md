@@ -371,3 +371,27 @@ Laura aprovou estorno integral ou parcial de despesas com justificativa opcional
 ### 21/12/2026 — Entrega incremental do MVP e política de estoque
 
 Laura confirmou foco em comandas, produtos/vendas/fiado e mensalidades de associados; agenda avançada fica para etapa posterior, sem excluir os requisitos originais. Estoque negativo permitido com aviso, política por arena com padrão permitido. O saldo é a soma dos movimentos assinados Decimal(18,3); produtos usam preço Decimal(18,2). Ajuste informa quantidade física não negativa e o serviço calcula a diferença. A compra/entrada física é independente da despesa financeira. Histórico imutável e inativação preservam registros. Baixa de venda somente no fechamento; integração de venda e estorno será implementada com as comandas. Não foram criados vínculos fictícios de venda nesta etapa.
+
+### Etapa 06.1 — Fechamento de comandas
+Mantida a decisão aprovada de permitir estoque negativo por padrão, exibindo aviso e respeitando configuração da arena. A baixa ocorre no fechamento, não no lançamento. Implementação inicial usa arredondamento comercial por linha (centavos x milésimos), rateio integral em centavos e uma origem por participante. Fiado exige cliente e confirmação explícita, somente o saldo remanescente consome limite. O recebimento imediato ocorre apenas no fechamento, no caixa do operador. Não habilitar alteração/estorno isolado ou reabertura de venda fechada sem fluxo transacional específico de correção. Limitações e requisitos de homologação registrados em docs/etapa-06-1-comandas-vendas.md.
+
+### 21/12/2026 — 06.3
+Laura confirmou que concessão de desconto depende de autorização, não do cargo. Desconto e transferência são permissões distintas, concedidas inicialmente ao proprietário.
+Critérios propostos para homologação do MVP: desconto fixo ou percentual no fechamento, motivo obrigatório, até o subtotal inclusive (cortesia integral), arredondamento comercial em centavos e sem reaplicação automática ao reabrir. Transferência integral ou fracionada entre registros abertos, com preço histórico e cálculo por linha; eventual diferença de um centavo por divisão é exibida antes da confirmação. Esses detalhes devem ser conferidos na homologação, não são regras comerciais aprovadas separadamente.
+
+### 21/12/2026 — 06.4: simplificação da operação (aprovado)
+
+Laura solicitou que motivos e justificativas sejam opcionais em todo o sistema, inclusive desconto, correção, sangria, suprimento, cancelamento e divergência de caixa. Esta decisão prevalece sobre exigências anteriores. Operações sensíveis mantêm confirmação, auditoria, permissões e efeitos transacionais. Onde o schema exige texto não vazio, o backend registra indicação automática explícita de motivo não informado.
+
+Uma comanda pode ser aberta com cliente cadastrado, nome avulso ou sem identificação. O primeiro participante do fechamento recebe a identificação sugerida, editável, sem pressupor forma de pagamento ou fiado. Nenhuma cobrança nasce na abertura. Fiado continua exigindo cadastro ativo, autorização e confirmação. Reabertura preserva identificação original; cliente inativado é sugerido apenas como nome avulso.
+
+### 21/12/2026 — Associações e mensalidades no MVP
+
+- Associações utilizam grupos fixos e cadastro de clientes existente.
+- Cobrança mensal com valor e vencimento individual.
+- Primeira mensalidade integral ou personalizada pelo operador.
+- Inadimplência sinalizada, sem suspensão automática.
+- Cancelamento de mensalidade específica sem encerrar o vínculo.
+- Mensalidades integradas ao núcleo financeiro existente.
+- Horários semanais cadastrados por grupo, sem frequência individual.
+- Integração com as quadras e agenda na etapa correspondente.

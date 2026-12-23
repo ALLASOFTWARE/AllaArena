@@ -253,6 +253,7 @@ export async function listPayments(
       id: true,
 
       sessionId: true,
+      saleOrderId: true,
 
       method: true,
 
@@ -356,6 +357,7 @@ export async function listPayments(
       id: payment.id,
 
       sessionId: payment.sessionId,
+      ...(payment.saleOrderId ? { saleOrderId: payment.saleOrderId } : {}),
 
       method: payment.method,
 

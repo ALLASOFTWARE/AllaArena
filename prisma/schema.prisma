@@ -24,6 +24,11 @@ enum RoleKind {
 }
 
 model Arena {
+  associationPlans AssociationPlan[]
+  associationGroups AssociationGroup[]
+  associationMembers AssociationMember[]
+  diningTables DiningTable[]
+  salesOrders SalesOrder[]
   id            String         @id @default(uuid()) @db.Uuid
   slug          String         @unique
   name          String
@@ -87,6 +92,10 @@ model RolePermission {
 }
 
 model User {
+  salesItemTransfers SalesItemTransfer[] @relation("SalesTransferActor")
+  saleCorrections SalesCorrection[] @relation("SaleCorrectionActor")
+  openedSalesOrders SalesOrder[] @relation("SalesOrderCreator")
+  endedSalesOrders SalesOrder[] @relation("SalesOrderCloser")
   id           String           @id @default(uuid()) @db.Uuid
   arenaId      String           @db.Uuid
   roleId       String           @db.Uuid
@@ -213,6 +222,9 @@ model Subscription {
 }
 
 model Client {
+  associationMembers AssociationMember[]
+  openedSalesOrders SalesOrder[] @relation("SalesOrderOpeningClient")
+  salesShares SalesOrderShare[]
   id          String    @id @default(uuid()) @db.Uuid
   arenaId     String    @db.Uuid
   name        String
@@ -412,6 +424,8 @@ model CashClosingCount {
 
 enum ChargeOriginKind {
   MANUAL
+  SALE
+  MEMBERSHIP
 }
 
 enum ChargeCategory {
@@ -431,6 +445,11 @@ enum ChargeStatus {
 // Origem financeira verificável
 
 model ChargeOrigin {
+  membershipId String? @db.Uuid
+  membershipCompetenceDate DateTime? @db.Date
+
+  membership AssociationMember? @relation(fields: [arenaId, membershipId], references: [arenaId, id], onDelete: Restrict)
+  salesShare SalesOrderShare?
   id          String           @id @default(uuid()) @db.Uuid
   arenaId     String           @db.Uuid
   kind        ChargeOriginKind
@@ -447,6 +466,7 @@ model ChargeOrigin {
   @@unique([arenaId, id])
   @@unique([arenaId, id, kind])
   @@unique([arenaId, operationKey])
+  @@unique([arenaId, membershipId, membershipCompetenceDate], map: "ChargeOrigin_membership_month_key")
   @@index([arenaId, kind, createdAt])
 }
 
@@ -506,6 +526,8 @@ model Charge {
 // Recebimento financeiro efetivo
 
 model Payment {
+  saleOrderId String? @db.Uuid
+  saleOrder SalesOrder? @relation(fields: [arenaId, saleOrderId], references: [arenaId, id], onDelete: Restrict, map: "Payment_sale_order_fkey")
   id             String           @id @default(uuid()) @db.Uuid
 
   arenaId        String           @db.Uuid
@@ -550,6 +572,7 @@ model Payment {
   @@unique([arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], map: "Payment_cash_movement_identity_key")
 
   @@index([arenaId, payerClientId, createdAt])
+  @@index([arenaId, saleOrderId], map: "Payment_sale_order_idx")
   @@index([arenaId, sessionId, createdAt])
   @@index([arenaId, method, createdAt])
   @@index([arenaId, createdAt])
@@ -586,6 +609,8 @@ model PaymentAllocation {
 // ============================================================
 
 model PaymentReversal {
+  saleCorrectionId String? @db.Uuid
+  saleCorrection SalesCorrection? @relation(fields: [arenaId, saleCorrectionId], references: [arenaId, id], onDelete: Restrict, map: "PaymentReversal_sale_correction_fkey")
   id             String           @id @default(uuid()) @db.Uuid
   arenaId        String           @db.Uuid
   paymentId      String           @db.Uuid
@@ -612,6 +637,7 @@ model PaymentReversal {
   @@unique([arenaId, cashMovementId, sessionId, actorId, method, amount, movementType], map: "PaymentReversal_cash_identity_key")
   @@index([arenaId, paymentId, createdAt], map: "PaymentReversal_payment_date_idx")
   @@index([arenaId, sessionId, createdAt], map: "PaymentReversal_session_date_idx")
+  @@index([arenaId, saleCorrectionId], map: "PaymentReversal_sale_correction_idx")
 }
 
 model PaymentReversalAllocation {
@@ -880,10 +906,12 @@ model ExpenseRulePause {
 }
 
 enum StockMovementKind {
+  SALE_REVERSAL
   INITIAL
   ENTRY
   EXIT
   ADJUSTMENT
+  SALE
 }
 
 model ProductCategory {
@@ -903,6 +931,7 @@ model ProductCategory {
 }
 
 model Product {
+  salesItems SalesOrderItem[]
   id           String   @id @default(uuid()) @db.Uuid
   arenaId      String   @db.Uuid
   categoryId   String   @db.Uuid
@@ -930,6 +959,10 @@ model Product {
 }
 
 model StockMovement {
+  saleCorrectionId String? @db.Uuid
+  saleCorrection SalesCorrection? @relation(fields: [arenaId, saleCorrectionId], references: [arenaId, id], onDelete: Restrict, map: "StockMovement_sale_correction_fkey")
+  saleOrderId String? @db.Uuid
+  saleOrder SalesOrder? @relation(fields: [arenaId, saleOrderId], references: [arenaId, id], onDelete: Restrict, map: "StockMovement_sale_order_fkey")
   id           String            @id @default(uuid()) @db.Uuid
   arenaId      String            @db.Uuid
   productId    String            @db.Uuid
@@ -947,4 +980,265 @@ model StockMovement {
   @@unique([arenaId, id])
   @@unique([arenaId, operationKey])
   @@index([arenaId, productId, createdAt])
+}
+
+enum SalesOrderKind {
+  TAB
+  DIRECT
+}
+
+enum SalesOrderStatus {
+  OPEN
+  CLOSED
+  CANCELED
+}
+
+model DiningTable {
+  id        String   @id @default(uuid()) @db.Uuid
+  arenaId   String   @db.Uuid
+  name      String   @db.VarChar(80)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  arena     Arena    @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  orders    SalesOrder[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+}
+
+model SalesOrder {
+  openingClientId String? @db.Uuid
+  openingName String? @db.VarChar(200)
+  openingClient Client? @relation("SalesOrderOpeningClient", fields:[arenaId,openingClientId], references:[arenaId,id], onDelete:Restrict, map:"SalesOrder_opening_client_fkey")
+  discountAmount Decimal @default(0) @db.Decimal(18,2)
+  discountRate Decimal? @db.Decimal(5,2)
+  discountReason String? @db.VarChar(500)
+  outgoingTransfers SalesItemTransfer[] @relation("SalesTransferSourceOrder")
+  incomingTransfers SalesItemTransfer[] @relation("SalesTransferDestinationOrder")
+  correction SalesCorrection? @relation("SaleCorrectionOriginal")
+  reopenedFrom SalesCorrection? @relation("SaleCorrectionReplacement")
+  id          String           @id @default(uuid()) @db.Uuid
+  arenaId     String           @db.Uuid
+  number      Int
+  kind        SalesOrderKind
+  status      SalesOrderStatus @default(OPEN)
+  tableId     String?          @db.Uuid
+  name        String           @db.VarChar(120)
+  note        String?          @db.VarChar(500)
+  createdById String           @db.Uuid
+  endedById   String?          @db.Uuid
+  version     Int              @default(1)
+  total       Decimal          @default(0) @db.Decimal(18, 2)
+  operationKey String          @db.VarChar(120)
+  requestHash  String          @db.VarChar(64)
+  finishKey    String?         @db.VarChar(120)
+  finishHash   String?         @db.VarChar(64)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  endedAt     DateTime?        @db.Timestamptz(3)
+  arena       Arena            @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  table       DiningTable?     @relation(fields: [arenaId, tableId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrder_table_fkey")
+  creator     User             @relation("SalesOrderCreator", fields: [arenaId, createdById], references: [arenaId, id], onDelete: Restrict, map: "SalesOrder_creator_fkey")
+  closer      User?            @relation("SalesOrderCloser", fields: [arenaId, endedById], references: [arenaId, id], onDelete: Restrict, map: "SalesOrder_closer_fkey")
+  items       SalesOrderItem[]
+  shares      SalesOrderShare[]
+  movements   StockMovement[]
+  payments    Payment[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, number])
+  @@unique([arenaId, operationKey])
+  @@unique([arenaId, finishKey])
+  @@index([arenaId, status, createdAt])
+  @@index([arenaId, openingClientId], map:"SalesOrder_opening_client_idx")
+}
+
+model SalesOrderItem {
+  outgoingTransfers SalesItemTransfer[] @relation("SalesTransferSourceItem")
+  incomingTransfer SalesItemTransfer? @relation("SalesTransferDestinationItem")
+  id           String    @id @default(uuid()) @db.Uuid
+  arenaId      String    @db.Uuid
+  orderId      String    @db.Uuid
+  productId    String    @db.Uuid
+  productName  String    @db.VarChar(150)
+  unit         String    @db.VarChar(20)
+  unitPrice    Decimal   @db.Decimal(18, 2)
+  quantity     Decimal   @db.Decimal(18, 3)
+  amount       Decimal   @db.Decimal(18, 2)
+  active       Boolean   @default(true)
+  operationKey String    @db.VarChar(120)
+  requestHash  String    @db.VarChar(64)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  order        SalesOrder @relation(fields: [arenaId, orderId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderItem_order_fkey")
+  product      Product    @relation(fields: [arenaId, productId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderItem_product_fkey")
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, operationKey])
+  @@index([arenaId, orderId, active])
+}
+
+model SalesOrderShare {
+  id         String   @id @default(uuid()) @db.Uuid
+  arenaId    String   @db.Uuid
+  orderId    String   @db.Uuid
+  originId   String   @db.Uuid
+  clientId   String?  @db.Uuid
+  name       String   @db.VarChar(200)
+  amount     Decimal  @db.Decimal(18, 2)
+  paidAtClose Decimal @db.Decimal(18, 2)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  order      SalesOrder @relation(fields: [arenaId, orderId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderShare_order_fkey")
+  origin     ChargeOrigin @relation(fields: [arenaId, originId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderShare_origin_fkey")
+  client     Client? @relation(fields: [arenaId, clientId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderShare_client_fkey")
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, originId])
+  @@index([arenaId, orderId])
+}
+
+
+enum SalesCorrectionKind {
+  REVERSE
+  REOPEN
+}
+
+model SalesCorrection {
+  id String @id @default(uuid()) @db.Uuid
+  arenaId String @db.Uuid
+  orderId String @db.Uuid
+  replacementOrderId String? @db.Uuid
+  actorId String @db.Uuid
+  kind SalesCorrectionKind
+  reason String @db.VarChar(500)
+  refundedAmount Decimal @db.Decimal(18, 2)
+  operationKey String @db.VarChar(120)
+  requestHash String @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  order SalesOrder @relation("SaleCorrectionOriginal", fields: [arenaId, orderId], references: [arenaId, id], onDelete: Restrict, map: "SalesCorrection_order_fkey")
+  replacement SalesOrder? @relation("SaleCorrectionReplacement", fields: [arenaId, replacementOrderId], references: [arenaId, id], onDelete: Restrict, map: "SalesCorrection_replacement_fkey")
+  actor User @relation("SaleCorrectionActor", fields: [arenaId, actorId], references: [arenaId, id], onDelete: Restrict, map: "SalesCorrection_actor_fkey")
+  movements StockMovement[]
+  reversals PaymentReversal[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, orderId])
+  @@unique([arenaId, replacementOrderId])
+  @@unique([arenaId, operationKey])
+}
+
+
+model SalesItemTransfer {
+  id String @id @default(uuid()) @db.Uuid
+  arenaId String @db.Uuid
+  sourceOrderId String @db.Uuid
+  destinationOrderId String @db.Uuid
+  sourceItemId String @db.Uuid
+  destinationItemId String @db.Uuid
+  actorId String @db.Uuid
+  quantity Decimal @db.Decimal(18,3)
+  sourceQuantityBefore Decimal @db.Decimal(18,3)
+  sourceAmountBefore Decimal @db.Decimal(18,2)
+  sourceAmountAfter Decimal @db.Decimal(18,2)
+  destinationAmount Decimal @db.Decimal(18,2)
+  operationKey String @db.VarChar(120)
+  requestHash String @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  sourceOrder SalesOrder @relation("SalesTransferSourceOrder", fields:[arenaId,sourceOrderId], references:[arenaId,id], onDelete:Restrict, map:"SalesItemTransfer_source_order_fkey")
+  destinationOrder SalesOrder @relation("SalesTransferDestinationOrder", fields:[arenaId,destinationOrderId], references:[arenaId,id], onDelete:Restrict, map:"SalesItemTransfer_dest_order_fkey")
+  sourceItem SalesOrderItem @relation("SalesTransferSourceItem", fields:[arenaId,sourceItemId], references:[arenaId,id], onDelete:Restrict, map:"SalesItemTransfer_source_item_fkey")
+  destinationItem SalesOrderItem @relation("SalesTransferDestinationItem", fields:[arenaId,destinationItemId], references:[arenaId,id], onDelete:Restrict, map:"SalesItemTransfer_dest_item_fkey")
+  actor User @relation("SalesTransferActor", fields:[arenaId,actorId], references:[arenaId,id], onDelete:Restrict, map:"SalesItemTransfer_actor_fkey")
+  @@unique([arenaId,id])
+  @@unique([arenaId,operationKey])
+  @@unique([arenaId,destinationItemId])
+  @@index([arenaId,sourceOrderId,createdAt])
+  @@index([arenaId,destinationOrderId,createdAt], map:"SalesItemTransfer_dest_order_date_idx")
+}
+
+
+// ============================================================
+// MÓDULO 04.1 — ASSOCIAÇÕES E MENSALIDADES
+// ============================================================
+
+model AssociationPlan {
+  id          String   @id @default(uuid()) @db.Uuid
+  arenaId     String   @db.Uuid
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  amount      Decimal  @db.Decimal(18, 2)
+  dueDay      Int
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  groups AssociationGroup[]
+  members AssociationMember[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+  @@index([arenaId, active])
+}
+
+model AssociationGroup {
+  id          String   @id @default(uuid()) @db.Uuid
+  arenaId     String   @db.Uuid
+  planId      String   @db.Uuid
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  plan AssociationPlan @relation(fields: [arenaId, planId], references: [arenaId, id], onDelete: Restrict)
+  schedules AssociationSchedule[]
+  members AssociationMember[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+  @@index([arenaId, active])
+}
+
+model AssociationSchedule {
+  id          String @id @default(uuid()) @db.Uuid
+  arenaId     String @db.Uuid
+  groupId     String @db.Uuid
+  weekDay     Int
+  startMinute Int
+  endMinute   Int
+
+  group AssociationGroup @relation(fields: [arenaId, groupId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, groupId, weekDay, startMinute, endMinute])
+}
+
+model AssociationMember {
+  id               String    @id @default(uuid()) @db.Uuid
+  arenaId          String    @db.Uuid
+  groupId          String    @db.Uuid
+  planId           String    @db.Uuid
+  clientId         String    @db.Uuid
+  monthlyAmount    Decimal   @db.Decimal(18, 2)
+  firstMonthAmount Decimal?  @db.Decimal(18, 2)
+  dueDay           Int
+  startsOn         DateTime  @db.Date
+  endsOn           DateTime? @db.Date
+  canceledBeforeStart Boolean @default(false)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  group AssociationGroup @relation(fields: [arenaId, groupId], references: [arenaId, id], onDelete: Restrict)
+  plan AssociationPlan @relation(fields: [arenaId, planId], references: [arenaId, id], onDelete: Restrict)
+  client Client @relation(fields: [arenaId, clientId], references: [arenaId, id], onDelete: Restrict)
+
+  chargeOrigins ChargeOrigin[]
+
+  @@unique([arenaId, id])
+  @@index([arenaId, clientId])
+  @@index([arenaId, groupId, endsOn])
 }
