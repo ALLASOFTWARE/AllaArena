@@ -1,3 +1,4 @@
+import { createDashboardRouter } from './routes/dashboardRoutes.js';
 
 import express from 'express';
 import cors from 'cors';
@@ -139,6 +140,7 @@ export function createApp({
 
   // Tratamento de rotas inexistentes
 
+  app.use('/dashboard', createDashboardRouter({ config, database }));
 
   app.use(notFound);
 
