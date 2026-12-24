@@ -17,8 +17,8 @@ export default function AgendaModal({
     setError('');
 
     try {
-      await action(data);
-      onSuccess();
+      const result = await action(data);
+      onSuccess(result);
     } catch (e) {
       setError(e.detail || e.message || 'Não foi possível concluir.');
     } finally {

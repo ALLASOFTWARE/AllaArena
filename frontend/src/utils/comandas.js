@@ -72,3 +72,109 @@ export function openingParticipant(order) {
   }
   return {clientId:null,clientName:'',name:order.openingName??''};
 }
+
+export function rentalCheckoutData(snapshot,draft,{
+  canFiado,canReceive,
+}) {
+  if(!snapshot) return {
+    input:null,paid:'0.00',debt:'0.00',
+  };
+
+  const balance=saleCents(snapshot.outstandingAmount);
+
+  if(balance===0n) return {
+    input:{fingerprint:snapshot.fingerprint},
+    paid:'0.00',debt:'0.00',
+  };
+
+  if(snapshot.clientId&&draft.clientId&&
+     snapshot.clientId!==draft.clientId) {
+    throw new Error('O cliente do aluguel não pode ser alterado.');
+  }
+
+  const clientId=snapshot.clientId||draft.clientId;
+
+  if(!clientId) {
+    throw new Error('Selecione um cliente cadastrado para o aluguel.');
+  }
+
+  if(!['full','partial','later'].includes(draft.mode)) {
+    throw new Error('Selecione como deseja cobrar o aluguel.');
+  }
+
+  const paid=draft.mode==='full'?balance:
+    draft.mode==='partial'?saleCents(draft.amount,false):0n;
+
+  if(draft.mode==='partial'&&paid>=balance) {
+    throw new Error('O pagamento parcial deve ser menor que o saldo do aluguel.');
+  }
+
+  const debt=balance-paid;
+
+  if(debt>0n&&!canFiado) {
+    throw new Error('Fiado do aluguel não autorizado.');
+  }
+
+  let payment=null;
+
+  if(paid>0n) {
+    if(!canReceive) throw new Error('Recebimento do aluguel não autorizado.');
+
+    if(!['CASH','PIX','DEBIT_CARD','CREDIT_CARD'].includes(draft.method)) {
+      throw new Error('Selecione a forma de pagamento do aluguel.');
+    }
+
+    const tendered=draft.method==='CASH'&&draft.tenderedAmount
+      ?saleCents(draft.tenderedAmount,false):paid;
+
+    if(tendered<paid) {
+      throw new Error('Dinheiro entregue inferior ao pagamento do aluguel.');
+    }
+
+    payment={
+      method:draft.method,
+      amount:saleDecimal(paid),
+      tenderedAmount:saleDecimal(tendered),
+    };
+  }
+
+  return {
+    paid:saleDecimal(paid),
+    debt:saleDecimal(debt),
+    input:{
+      fingerprint:snapshot.fingerprint,
+      clientId,
+      payment,
+      fiado:debt>0n,
+    },
+  };
+}
+
+export function saleQuantityInput(value) {
+  let input = String(value ?? '').trim();
+
+  if (input.endsWith(',') || input.endsWith('.')) {
+    input = input.slice(0, -1);
+  }
+
+  const [whole, decimals] = stockQuantity(input).split('.');
+  const fraction = decimals.replace(/0+$/, '');
+
+  return fraction ? whole + ',' + fraction : whole;
+}
+
+export function stepSaleQuantity(value, delta) {
+  if (delta !== 1 && delta !== -1) {
+    throw new Error('Incremento inválido.');
+  }
+
+  const normalized = saleQuantityInput(value || '0');
+  const current = stockMilli(stockQuantity(normalized));
+  const next = current + BigInt(delta) * 1000n;
+
+  if (next <= 0n) {
+    return current > 0n ? normalized : '1';
+  }
+
+  return saleQuantityInput(stockDecimal(next));
+}

@@ -70,14 +70,15 @@ export default function ExtratoCaixa({
                     </td>
 
                     <td data-label="Descrição">
-                      {movement.reason ||
-                        movement.description ||
+                      {movement.description ||
+                        movement.reason ||
                         '—'}
 
                       {movement.reason &&
-                        movement.description && (
+                        movement.description &&
+                        movement.reason !== movement.description && (
                           <small className="cash-table-note">
-                            {movement.description}
+                            {movement.reason}
                           </small>
                         )}
                     </td>

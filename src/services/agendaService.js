@@ -1,3 +1,5 @@
+import { findLinkedOrder } from './reservaComandaService.js';
+
 import {
   requireUnbilledReservation,
   cancelReservationCharge,
@@ -44,7 +46,7 @@ function scoped(actor, id) {
 }
 
 function serialize(row) {
-  const { chargeOrigin, ...fields } = row;
+  const { chargeOrigin, salesOrders, ...fields } = row;
 
   return {
     ...fields,
@@ -52,6 +54,12 @@ function serialize(row) {
       ? { billing: chargeOrigin
           ? serializeCharge(chargeOrigin.charges[0])
           : null }
+      : {}),
+    ...(salesOrders !== undefined
+      ? { salesOrder: salesOrders[0] ?? null }
+      : {}),
+    ...(salesOrders !== undefined
+      ? { salesOrder: salesOrders[0] ?? null }
       : {}),
     kind: 'RESERVATION',
     date: civilDate(row.date),
@@ -128,16 +136,30 @@ export async function listAgenda(db, actor, input = {}) {
 
     const bookings = await tx.courtReservation.findMany({
       where: { ...filter, date: range },
-      ...(context.permissions.includes('charges.read') ? {
-        include: {
+      include: {
+        ...(context.permissions.includes('charges.read') ? {
           chargeOrigin: {
             include: {
               charges: { select: chargeSelect },
             },
           },
-        },
-      } : {}),
-
+        } : {}),
+        ...(context.permissions.includes('sales.read') ? {
+          salesOrders: {
+            where: {
+              status: { in: ['OPEN','CLOSED'] },
+              correction: { is: null },
+            },
+            select: {
+              id: true,
+              number: true,
+              status: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
+        } : {}),
+      },
     });
 
     const groups = await tx.associationGroup.findMany({
@@ -261,6 +283,10 @@ export async function moveReservation(db, actor, id, input) {
 
   return write(db, actor, async tx => {
     await currentReservation(tx, actor, id, expectedVersion);
+
+    if (await findLinkedOrder(tx, actor, id))
+      fail(409, 'Encerre ou corrija a comanda antes de reagendar');
+
     await requireUnbilledReservation(tx, actor, id);
 
     requireFuture(data.date);
@@ -300,6 +326,10 @@ export async function cancelReservation(db, actor, id, input) {
 
   return write(db, actor, async (tx, context) => {
     await currentReservation(tx, actor, id, data.expectedVersion);
+
+    if (await findLinkedOrder(tx, actor, id))
+      fail(409, 'Cancele ou corrija a comanda vinculada primeiro');
+
 
     const row = await tx.courtReservation.update({
       where: scoped(actor, id),

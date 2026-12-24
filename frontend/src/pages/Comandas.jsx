@@ -1,3 +1,4 @@
+import {useSearchParams} from 'react-router-dom';
 import React,{useEffect,useRef,useState} from 'react';
 import {Plus,Search,RefreshCw,ArrowLeft,ShoppingBag,ReceiptText,LayoutGrid,Pencil,Trash2,Check,AlertCircle,SlidersHorizontal,RotateCcw,Undo2,ArrowLeftRight,Tag} from 'lucide-react';
 import Modal from '../components/Modal.jsx';
@@ -5,8 +6,8 @@ import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import service from '../services/comandaService.js';
 import {hasPermission} from '../utils/permissoes.js';
 import {formatCurrency,formatDateTime,financialError,paymentMethodLabel} from '../utils/financeiro.js';
-import {stockQuantity,formatQuantity} from '../utils/estoque.js';
-import {saleCents,saleDecimal,equalSplit,checkoutData,checkoutDiscount,transferPreview,openingParticipant} from '../utils/comandas.js';
+import {stockQuantity,formatQuantity,stockMilli} from '../utils/estoque.js';
+import {saleQuantityInput,stepSaleQuantity,saleCents,saleDecimal,equalSplit,checkoutData,checkoutDiscount,transferPreview,openingParticipant,rentalCheckoutData} from '../utils/comandas.js';
 import '../components/financeiro/financeiro.css';
 import './Comandas.css';
 
@@ -99,34 +100,161 @@ function Catalog({busy,onAdd}){
   const [product,setProduct]=useState(null);
   const [quantity,setQuantity]=useState('1');
   const [error,setError]=useState('');
+
+  function stepQuantity(delta){
+    try {
+      setQuantity(stepSaleQuantity(quantity,delta));
+      setError('');
+    }catch(err){
+      setError(err.message);
+    }
+  }
+
+  function addProduct(event,p){
+    event.preventDefault();
+    if(busy)return;
+
+    try{
+      onAdd(p.id,stockQuantity(saleQuantityInput(quantity),{allowZero:false}));
+      setProduct(null);
+      setError('');
+    }catch(err){
+      setError(err.message);
+    }
+  }
+
+  let subtotal=null;
+
+  if(product){
+    try{
+      subtotal=saleDecimal(
+        (saleCents(product.salePrice)*
+          stockMilli(stockQuantity(saleQuantityInput(quantity),{allowZero:false}))
+          +500n)/1000n
+      );
+    }catch{/* quantidade ainda incompleta */}
+  }
+
   return <section className="sale-panel">
     <h3>Adicionar produto</h3>
-    <form className="sale-search" onSubmit={e=>{e.preventDefault();setProduct(null);search.searchNow();}}>
-      <input aria-label="Buscar produto" value={search.draft} onChange={e=>search.setDraft(e.target.value)} placeholder="Buscar produto ou categoria" maxLength={120}/>
-      <button type="submit" className="secondary"><Search size={16}/> Buscar</button>
+
+    <form className="sale-search" onSubmit={e=>{
+      e.preventDefault();
+      setProduct(null);
+      search.searchNow();
+    }}>
+      <input aria-label="Buscar produto"
+        value={search.draft}
+        onChange={e=>search.setDraft(e.target.value)}
+        placeholder="Buscar produto ou categoria"
+        maxLength={120}/>
+
+      <button type="submit" className="secondary">
+        <Search size={16}/> Buscar
+      </button>
     </form>
+
     <ErrorMessage error={search.error}/>
+
     <div className="sale-catalog">
       {search.loading&&<p>Carregando produtos...</p>}
-      {!search.loading&&!search.error&&!search.items.length&&<p>Nenhum produto disponível.</p>}
-      {search.items.map(p=><button key={p.id} type="button" disabled={busy} className={'sale-product-button '+(p.id===product?.id?'selected':'')} onClick={()=>{setProduct(p);setQuantity('1');setError('');}}>
-        <span><strong>{p.name}</strong><small className={p.negativeStock?'sale-danger':''}>Estoque: {formatQuantity(p.stockQuantity)} {p.unit}</small></span><strong>{formatCurrency(p.salePrice)}</strong>
-      </button>)}
+
+      {!search.loading&&!search.error&&!search.items.length&&
+        <p>Nenhum produto disponível.</p>}
+
+      {search.items.map(p=>{
+        const selected=p.id===product?.id;
+
+        return <div key={p.id}
+          className={'sale-catalog-entry'+
+            (selected?' selected':'')}>
+
+          <button type="button" disabled={busy}
+            aria-expanded={selected}
+            className={'sale-product-button '+
+              (selected?'selected':'')}
+            onClick={()=>{
+              setProduct(selected?null:p);
+              setQuantity('1');
+              setError('');
+            }}>
+
+            <span>
+              <strong>{p.name}</strong>
+              <small className={p.negativeStock?'sale-danger':''}>
+                Estoque: {formatQuantity(p.stockQuantity)} {p.unit}
+              </small>
+            </span>
+
+            <strong>{formatCurrency(p.salePrice)}</strong>
+          </button>
+
+          {selected&&<form className="sale-catalog-quantity"
+            onSubmit={e=>addProduct(e,p)}>
+
+            <label htmlFor={'quantity-'+p.id}>
+              Quantidade ({p.unit})
+            </label>
+
+            <div className="sale-quantity-line">
+
+              <button type="button" className="secondary"
+                aria-label="Diminuir quantidade"
+                disabled={busy}
+                onClick={()=>stepQuantity(-1)}>−</button>
+
+              <input id={'quantity-'+p.id}
+                value={quantity}
+                inputMode="decimal"
+                disabled={busy}
+                onChange={e=>{
+                  setQuantity(e.target.value);
+                  setError('');
+                }}
+                required/>
+
+              <button type="button" className="secondary"
+                aria-label="Aumentar quantidade"
+                disabled={busy}
+                onClick={()=>stepQuantity(1)}>+</button>
+
+              <strong className="sale-quantity-subtotal">
+                {subtotal!==null?formatCurrency(subtotal):'—'}
+              </strong>
+
+            </div>
+
+            <ErrorMessage error={error}/>
+
+            <button type="submit"
+              disabled={busy||subtotal===null}>
+              <Plus size={16}/> Adicionar
+            </button>
+
+          </form>}
+        </div>;
+      })}
     </div>
-    <PaginacaoLista page={search.page} hasMore={search.hasMore} loading={search.loading} onPageChange={search.setPage}/>
-    {product&&<form className="sale-add-row" onSubmit={e=>{e.preventDefault();try{onAdd(product.id,stockQuantity(quantity,{allowZero:false}));setProduct(null);setError('');}catch(err){setError(err.message);}}}>
-      <label>Quantidade · {product.name} ({product.unit})<input value={quantity} inputMode="decimal" onChange={e=>setQuantity(e.target.value)} required/></label>
-      <button type="submit" disabled={busy}><Plus size={16}/> Adicionar</button>
-    </form>}
-    <ErrorMessage error={error}/>
+
+    {(search.hasMore||search.page>1)&&
+      <PaginacaoLista
+        page={search.page}
+        hasMore={search.hasMore}
+        loading={search.loading}
+        onPageChange={page=>{
+          setProduct(null);
+          search.setPage(page);
+        }}/>}
+
   </section>;
 }
-function ClientPicker({share,onChange,disabled,opening=false}){
-  const [expanded,setExpanded]=useState(false);
+
+function ClientPicker({share,onChange,disabled,opening=false,onlyRegistered=false}){
+  const [expanded,setExpanded]=useState(onlyRegistered);
   const search=useSearch(service.clients,'clients',expanded&&!share.clientId);
   if(share.clientId)return <div className="sale-client-selected"><strong>{share.clientName}</strong><button type="button" className="secondary" disabled={disabled} onClick={()=>{onChange({clientId:null,clientName:'',fiado:false});setExpanded(false);}}>Alterar</button></div>;
   return <div className="sale-client-picker">
-    <label>{opening?'Nome avulso (opcional)':'Nome do participante (opcional)'}<input maxLength={opening?120:200} value={share.name} onChange={e=>onChange({name:e.target.value})} disabled={disabled} placeholder={opening?'Ex.: João ou Grupo do João':'Consumidor avulso'}/></label>
+    {!onlyRegistered&&<label>{opening?'Nome avulso (opcional)':'Nome do participante (opcional)'}<input maxLength={opening?120:200} value={share.name} onChange={e=>onChange({name:e.target.value})} disabled={disabled} placeholder={opening?'Ex.: João ou Grupo do João':'Consumidor avulso'}/></label>}
     <button type="button" className="secondary" disabled={disabled} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Ocultar busca':opening?'Selecionar cliente cadastrado':'Vincular cliente cadastrado'}</button>
     {expanded&&<div className="sale-client-results">
       <div className="sale-search"><input aria-label="Buscar cliente por nome" value={search.draft} maxLength={120} onChange={e=>search.setDraft(e.target.value)} placeholder="Nome do cliente" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();search.searchNow();}}}/><button type="button" className="secondary" onClick={search.searchNow}><Search size={16}/> Buscar</button></div>
@@ -138,7 +266,89 @@ function ClientPicker({share,onChange,disabled,opening=false}){
 }
 const newPayment=(amount='')=>({key:crypto.randomUUID(),method:'',amount,tenderedAmount:''});
 const newShare=(amount='',identity={})=>({key:crypto.randomUUID(),clientId:null,clientName:'',name:'',...identity,amount,fiado:false,payments:[newPayment(amount)]});
-function Checkout({order,busy,error,onSave,onClose,canFiado,canDiscount}){
+
+function RentalFields({order,draft,onChange,busy,canReceive,canFiado}){
+  const rental=order.rental;
+  if(!rental)return null;
+
+  const balance=saleCents(rental.outstandingAmount);
+
+  return <section className="sale-share sale-rental">
+    <h3>Aluguel da quadra</h3>
+    <div className="sale-checkout-summary">
+      <div><span>Valor da reserva</span>
+        <strong>{formatCurrency(rental.amount)}</strong></div>
+      <div><span>Já recebido</span>
+        <strong>{formatCurrency(rental.paidAmount)}</strong></div>
+      <div><span>Saldo restante</span>
+        <strong>{formatCurrency(rental.outstandingAmount)}</strong></div>
+    </div>
+
+    {balance===0n?<p className="sale-note">
+      {saleCents(rental.amount)===0n
+        ?'Reserva gratuita.':'Aluguel já quitado.'}
+    </p>:<fieldset className="sale-fieldset" disabled={busy}>
+      <strong>Cliente do aluguel</strong>
+      {rental.clientId?<div className="sale-client-selected">
+        <strong>{order.openingClient?.id===rental.clientId
+          ?order.openingClient.name
+          :'Cliente vinculado à reserva'}</strong>
+      </div>:<ClientPicker share={draft} onChange={onChange}
+        disabled={busy} onlyRegistered/>}
+
+      <label>Pagamento do aluguel
+        <select value={draft.mode} onChange={e=>onChange({
+          mode:e.target.value,tenderedAmount:'',
+        })}>
+          {canReceive&&<option value="full">Receber integralmente</option>}
+          {canReceive&&canFiado&&<option value="partial">Receber parcial + fiado</option>}
+          {canFiado&&<option value="later">Lançar na ficha do cliente</option>}
+          {!canReceive&&!canFiado&&<option value="later">Sem autorização financeira</option>}
+        </select>
+      </label>
+
+      {draft.mode==='partial'&&<label>Valor recebido (R$)
+        <input value={draft.amount} inputMode="decimal"
+          onChange={e=>onChange({amount:e.target.value})}/>
+      </label>}
+
+      {draft.mode!=='later'&&<label>Forma de pagamento do aluguel
+        <select value={draft.method} onChange={e=>onChange({
+          method:e.target.value,tenderedAmount:'',
+        })}>
+          <option value="">Selecione</option>
+          {Object.entries(paymentMethodLabel).map(([key,label])=>
+            <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>}
+
+      {draft.mode!=='later'&&draft.method==='CASH'&&<label>
+        Dinheiro entregue (opcional)
+        <input inputMode="decimal" value={draft.tenderedAmount}
+          onChange={e=>onChange({tenderedAmount:e.target.value})}/>
+        <small>Troco: {cashChange({
+          amount:draft.mode==='full'?rental.outstandingAmount:draft.amount,
+          tenderedAmount:draft.tenderedAmount,
+        })}</small>
+      </label>}
+
+      {draft.mode!=='full'&&<p className="sale-note">
+        O saldo não recebido permanecerá na ficha do cliente.
+      </p>}
+    </fieldset>}
+  </section>;
+}
+
+function Checkout({order,busy,error,onSave,onClose,canFiado,canDiscount,canRent,canRentalBill,canReceive}){
+  const [rentalDraft,setRentalDraft]=useState(()=>({
+    clientId:order.rental?.clientId??null,
+    clientName:'',
+    name:'',
+    mode:canReceive?'full':'later',
+    amount:'',
+    method:'',
+    tenderedAmount:'',
+  }));
   const [shares,setShares]=useState(()=>saleCents(order.total)===0n?[]:[newShare(inputMoney(order.total),openingParticipant(order))]);
   const [discount,setDiscount]=useState(null);
   const [discountOpen,setDiscountOpen]=useState(false);
@@ -178,19 +388,76 @@ function Checkout({order,busy,error,onSave,onClose,canFiado,canDiscount}){
   let preview=null;
   let validation='';
   try{preview=checkoutData(shares,net,canFiado);}catch(e){validation=e.message;}
+  let rentalPreview=null;
+  let rentalValidation='';
+
+  try {
+    if(order.reservationId&&!order.rental){
+      throw new Error('Atualize os dados da reserva.');
+    }
+
+    if(order.reservationId&&!canRent){
+      throw new Error('Fechamento do aluguel não autorizado.');
+    }
+
+    if(order.rental&&!order.rental.billed&&
+      saleCents(order.rental.outstandingAmount)>0n&&!canRentalBill){
+      throw new Error('Cobrança do aluguel não autorizada.');
+    }
+
+    rentalPreview=rentalCheckoutData(
+      order.rental,rentalDraft,{canFiado,canReceive}
+    );
+  }catch(e){rentalValidation=e.message;}
+
+  const hasPayment=
+    saleCents(preview?.paid??'0')+
+    saleCents(rentalPreview?.paid??'0')>0n;
+
   let allocated=0n;
   for(const s of shares){try{allocated+=saleCents(s.amount||'0');}catch{/* campo em edição */}}
   function submit(e){
     e.preventDefault();
     if(busy||discountOpen)return;
     if(!preview){setLocalError(validation);return;}
-    if(saleCents(preview.paid)>0n&&!session){setLocalError('Abra seu caixa antes de receber a venda.');return;}
-    onSave({expectedVersion:order.version,shares:preview.shares,...(discount?{discount:discount.input}:{})});
+    if(!rentalPreview){setLocalError(rentalValidation);return;}
+    if(hasPayment&&!session){setLocalError('Abra seu caixa antes de receber a venda.');return;}
+    onSave({expectedVersion:order.version,shares:preview.shares,...(discount?{discount:discount.input}:{}),...(rentalPreview.input?{rental:rentalPreview.input}:{})});
   }
   const blockedStock=order.stockWarnings?.some(w=>w.blocked);
   return <Modal title={'Fechar '+(order.kind==='DIRECT'?'venda':'comanda')+' #'+order.number} size="large" onClose={onClose} busy={busy}>
     <form className="sale-form" onSubmit={submit} noValidate>
-      <div className="sale-checkout-summary"><div><span>Subtotal</span><strong>{formatCurrency(order.total)}</strong></div><div><span>Desconto</span><strong>{formatCurrency(discount?.discountAmount??'0.00')}</strong></div><div><span>Total a pagar</span><strong>{formatCurrency(net)}</strong></div><div><span>Distribuído</span><strong>{displayCents(allocated)}</strong></div>{preview&&<><div><span>Receber agora</span><strong>{formatCurrency(preview.paid)}</strong></div><div><span>Fiado</span><strong>{formatCurrency(preview.debt)}</strong></div></>}</div>
+      <div className="sale-checkout-summary">
+        <div><span>{order.reservationId?'Consumo bruto':'Subtotal'}</span>
+          <strong>{formatCurrency(order.total)}</strong></div>
+        <div><span>Desconto</span>
+          <strong>{formatCurrency(discount?.discountAmount??'0.00')}</strong></div>
+        {order.rental&&<div><span>Saldo do aluguel</span>
+          <strong>{formatCurrency(order.rental.outstandingAmount)}</strong></div>}
+        <div><span>Total a pagar</span>
+          <strong>{displayCents(
+            saleCents(net)+saleCents(order.rental?.outstandingAmount??'0')
+          )}</strong></div>
+        <div><span>{order.reservationId?'Consumo distribuído':'Distribuído'}</span>
+          <strong>{displayCents(allocated)}</strong></div>
+        {preview&&rentalPreview&&<>
+          <div><span>Receber agora</span><strong>{displayCents(
+            saleCents(preview.paid)+saleCents(rentalPreview.paid)
+          )}</strong></div>
+          <div><span>Saldo na ficha</span><strong>{displayCents(
+            saleCents(preview.debt)+saleCents(rentalPreview.debt)
+          )}</strong></div>
+        </>}
+      </div>
+
+      {order.reservationId&&<RentalFields
+        order={order} draft={rentalDraft} busy={busy}
+        canReceive={canReceive} canFiado={canFiado}
+        onChange={patch=>{
+          setRentalDraft(v=>({...v,...patch}));
+          setLocalError('');
+        }}/>}
+
     <StockWarnings order={order}/>
       {canDiscount&&saleCents(order.total)>0n&&<section className="sale-discount-panel">
         <div className="sale-section-header">
@@ -232,13 +499,14 @@ function Checkout({order,busy,error,onSave,onClose,canFiado,canDiscount}){
       </fieldset>
       {shares.length>1&&<p className="sale-note">Dividir igualmente redefine os valores e os pagamentos dos participantes. Também é possível informar os valores manualmente.</p>}
       {validation&&<p className="sale-note">{validation}</p>}
+      {rentalValidation&&<p className="sale-note">{rentalValidation}</p>}
       <ErrorMessage error={localError||error}/>
-      <Actions busy={busy} disabled={discountOpen||Boolean(blockedStock)||!preview||(saleCents(preview?.paid??'0')>0n&&(loadingCash||!session))} onClose={onClose} label="Confirmar fechamento"/>
+      <Actions busy={busy} disabled={discountOpen||Boolean(blockedStock)||!preview||!rentalPreview||(hasPayment&&(loadingCash||!session))} onClose={onClose} label="Confirmar fechamento"/>
     </form>
   </Modal>;
 }
 function ItemRow({item,busy,canEdit,canTransfer,onChange,onTransfer}){
-  const [qty,setQty]=useState(inputMoney(item.quantity));
+  const [qty,setQty]=useState(saleQuantityInput(item.quantity));
   const [error,setError]=useState('');
   return <div className="sale-item">
     <div><strong>{item.productName}</strong><small>{formatCurrency(item.unitPrice)} / {item.unit}</small></div>
@@ -255,7 +523,7 @@ const openOrders=params=>service.list({...params,status:'OPEN',kind:'ALL'});
 function TransferForm({order,item,busy,error,onSave,onClose}){
   const search=useSearch(openOrders,'orders');
   const [destination,setDestination]=useState(null);
-  const [quantity,setQuantity]=useState(inputMoney(item.quantity));
+  const [quantity,setQuantity]=useState(saleQuantityInput(item.quantity));
   let preview=null,validation='';
   try{preview=transferPreview(item,quantity);}catch(err){validation=err.message;}
   const options=search.items.filter(o=>o.id!==order.id);
@@ -303,7 +571,14 @@ function CorrectionForm({order,kind,busy,error,onSave,onClose}){
       kind,reason:reason.trim()||null,expectedVersion:preview.expectedVersion,expectedRefundHash:preview.refundHash,
       keepTable:kind==='REOPEN'&&keepTable,sessionId:hasRefund?preview.session.id:null,
     });}}>
-      <p>Os produtos voltarão ao estoque e o fiado desta venda será cancelado. {kind==='REOPEN'?'Uma nova comanda será aberta com os mesmos itens e preços, para você corrigir e fechar novamente.':'O fechamento original permanecerá no histórico.'}</p>
+      <p>Os produtos voltarão ao estoque e o fiado do consumo será cancelado. {kind==='REOPEN'?'Uma nova comanda será aberta com os mesmos itens e preços, para você corrigir e fechar novamente.':'O fechamento original permanecerá no histórico.'}</p>
+
+      {order.reservationId&&<div className="sale-warning">
+        <AlertCircle size={18}/>
+        <div>A reserva continuará na agenda. O sinal anterior será
+          preservado, e apenas o pagamento líquido do aluguel feito
+          neste fechamento será devolvido.</div>
+      </div>}
       {kind==='REOPEN'&&saleCents(order.discountAmount??'0')>0n&&<div className="sale-warning">O desconto original não será reaplicado automaticamente. A nova comanda começa com os valores integrais dos itens.</div>}
       <div className="sale-section-header"><h3>Valores da correção</h3><button type="button" className="secondary" disabled={busy} onClick={()=>setRevision(r=>r+1)}><RefreshCw size={16}/> Atualizar</button></div>
       {!preview&&!failure&&<p role="status">Consultando recebimentos...</p>}
@@ -311,8 +586,15 @@ function CorrectionForm({order,kind,busy,error,onSave,onClose}){
       {preview&&<>
         <div className="sale-checkout-summary">
           <div><span>Devolver ao cliente</span><strong>{formatCurrency(preview.refundedAmount)}</strong></div>
-          <div><span>Fiado a cancelar</span><strong>{formatCurrency(preview.canceledDebt)}</strong></div>
+          <div><span>{order.reservationId?'Fiado do consumo a cancelar':'Fiado a cancelar'}</span><strong>{formatCurrency(preview.canceledDebt)}</strong></div>
         </div>
+
+        {order.reservationId&&<div className="sale-checkout-summary">
+          <div><span>Estorno de consumo</span>
+            <strong>{formatCurrency(preview.consumptionRefundedAmount??'0.00')}</strong></div>
+          <div><span>Estorno de aluguel</span>
+            <strong>{formatCurrency(preview.rentalRefundedAmount??'0.00')}</strong></div>
+        </div>}
         {preview.refunds.map(r=><div key={r.method} className="sale-share-result"><span>{paymentMethodLabel[r.method]||r.method}</span><strong>{formatCurrency(r.amount)}</strong></div>)}
         {hasRefund&&(preview.session?<p className="sale-note">Estorno no caixa: <b>{preview.session.cashRegister?.name}</b>.</p>:<div className="sale-warning">Abra seu caixa antes de registrar a devolução.</div>)}
         {hasRefund&&<div className="sale-warning"><AlertCircle size={18}/><div>O sistema registra a devolução financeira, mas não envia Pix nem estorna cartão automaticamente. Efetue a devolução real ao cliente conforme o valor confirmado.</div></div>}
@@ -331,8 +613,48 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
     <div className="sale-section-header"><button type="button" className="secondary" disabled={busy} onClick={onBack}><ArrowLeft size={17}/> Voltar</button><button type="button" className="secondary" disabled={busy} onClick={onRefresh}><RefreshCw size={16}/> Atualizar</button></div>
     <div className="sale-order-head">
       <div><Status value={orderStatus(order)}/><h2>{order.kind==='DIRECT'?'Venda':'Comanda'} #{order.number} · {order.name}</h2><p>{order.table?.name||'Sem mesa'} · {formatDateTime(order.createdAt)}</p>{order.note&&<p>{order.note}</p>}</div>
-      <div className="sale-order-total"><span>Total</span><strong>{formatCurrency(order.total)}</strong></div>
+      <div className="sale-order-total">
+        <span>{order.reservationId?'Total do consumo':'Total'}</span>
+        <strong>{formatCurrency(order.total)}</strong>
+      </div>
     </div>
+
+    {order.reservationId&&<section className="sale-panel sale-rental-detail">
+      <h3>Reserva vinculada</h3>
+      <strong>{order.reservation?.court?.name||
+        order.reservation?.courtName||'Quadra reservada'}</strong>
+
+      {order.rental&&<div className="sale-checkout-summary">
+        <div><span>Valor do aluguel</span>
+          <strong>{formatCurrency(order.rental.amount)}</strong></div>
+        <div><span>Aluguel já recebido</span>
+          <strong>{formatCurrency(order.rental.paidAmount)}</strong></div>
+        <div><span>Saldo do aluguel</span>
+          <strong>{formatCurrency(order.rental.outstandingAmount)}</strong></div>
+        <div><span>Total restante da comanda</span>
+          <strong>{displayCents(
+            saleCents(order.total)+saleCents(order.rental.outstandingAmount)
+          )}</strong></div>
+      </div>}
+
+      {order.status==='CLOSED'&&order.rentalBalanceAtClose!=null&&
+        <div className="sale-checkout-summary">
+          <div><span>Aluguel pendente no fechamento</span>
+            <strong>{formatCurrency(order.rentalBalanceAtClose)}</strong></div>
+          <div><span>Aluguel recebido no fechamento</span>
+            <strong>{formatCurrency(order.rentalPaidAtClose)}</strong></div>
+          <div><span>Saldo de aluguel deixado na ficha</span>
+            <strong>{displayCents(
+              saleCents(order.rentalBalanceAtClose)-
+              saleCents(order.rentalPaidAtClose)
+            )}</strong></div>
+          <div><span>Total no fechamento</span>
+            <strong>{displayCents(
+              saleCents(order.total)+saleCents(order.rentalBalanceAtClose)
+            )}</strong></div>
+        </div>}
+    </section>}
+
       {order.reopenedFrom&&<section className="sale-panel sale-correction-history"><div><strong>Reabertura da venda #{order.reopenedFrom.order.number}</strong><p className="sale-note">Itens e preços recuperados do fechamento anterior. Se houver desconto, reaplique no novo fechamento.</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>onView(order.reopenedFrom.order.id)}>Ver venda original</button></section>}
     {order.correction&&<section className="sale-panel sale-correction-history"><div><strong>{order.correction.kind==='REOPEN'?'Venda reaberta':'Venda estornada'}</strong><p>Devolvido: <b>{formatCurrency(order.correction.refundedAmount)}</b></p><p className="sale-note">{formatDateTime(order.correction.createdAt)} · {order.correction.actor?.name}</p><p>{order.correction.reason}</p></div>{order.correction.replacement&&<button type="button" disabled={busy} onClick={()=>onView(order.correction.replacement.id)}>Ver nova comanda #{order.correction.replacement.number}</button>}</section>}
     <StockWarnings order={order}/>
@@ -343,7 +665,7 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
         {order.items?.map(item=><ItemRow key={item.id+':'+item.quantity} item={item} busy={busy} canEdit={open&&controls.edit} canTransfer={open&&controls.transfer} onChange={onUpdate} onTransfer={onTransfer}/>)}
         {open&&<div className="sale-actions">
           {controls.cancel&&<button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancelar {order.kind==='DIRECT'?'venda':'comanda'}</button>}
-          {controls.close&&<button type="button" disabled={busy||!order.items?.length} onClick={onClose}><ReceiptText size={17}/> Fechar {order.kind==='DIRECT'?'venda':'comanda'}</button>}
+          {controls.close&&<button type="button" disabled={busy||(!order.items?.length&&!order.reservationId)} onClick={onClose}><ReceiptText size={17}/> Fechar {order.kind==='DIRECT'?'venda':'comanda'}</button>}
         </div>}
       </section>
       {open&&controls.edit&&controls.products&&<Catalog busy={busy} onAdd={onAdd}/>}
@@ -357,7 +679,7 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
     {order.status==='CLOSED'&&<section className="sale-panel">
       <h3>Fechamento registrado</h3>
       {saleCents(order.discountAmount??'0')>0n&&<div className="sale-discount-panel"><div className="sale-share-result"><span>Subtotal: {formatCurrency(order.grossTotal)}</span><strong>Desconto: {formatCurrency(order.discountAmount)}{order.discountRate?' ('+inputMoney(order.discountRate)+'%)':''}</strong><span>Total líquido: {formatCurrency(order.total)}</span></div><p className="sale-note">Motivo: {order.discountReason}</p></div>}
-      {order.shares?.length===0&&<p>Venda sem valor a receber.</p>}
+      {order.shares?.length===0&&<p>{order.reservationId?'Nenhum consumo cobrado.':'Venda sem valor a receber.'}</p>}
       {order.shares?.map(s=><div className="sale-share-result" key={s.id}><div><strong>{s.name}</strong><small>Total: {formatCurrency(s.amount)}</small></div><span>Recebido: <b>{formatCurrency(s.paidAtClose)}</b></span><span>Fiado original: <b>{formatCurrency(s.outstandingAtClose)}</b></span></div>)}
       {order.payments?.map(p=><div className="sale-share-result" key={p.id}><span>{paymentMethodLabel[p.method]}</span><strong>{formatCurrency(p.amount)}</strong>{saleCents(p.changeAmount)>0n&&<span>Troco: {formatCurrency(p.changeAmount)}</span>}</div>)}
       {!order.correction&&controls.correct&&<div className="sale-actions sale-correction-actions">
@@ -369,7 +691,14 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
   </div>;
 }
 export default function Comandas({user,csrf}){
-  const controls={discount:hasPermission(user,'sales.discount'),transfer:hasPermission(user,'sales.transfer'),open:hasPermission(user,'sales.open'),edit:hasPermission(user,'sales.edit'),close:hasPermission(user,'sales.close'),fiado:hasPermission(user,'sales.fiado'),cancel:hasPermission(user,'sales.cancel'),correct:hasPermission(user,'sales.reverse'),reopen:['sales.reverse','sales.reopen','sales.open','sales.edit'].every(p=>hasPermission(user,p)),tables:hasPermission(user,'tables.manage'),products:hasPermission(user,'products.read')};
+  const [searchParams,setSearchParams] = useSearchParams();
+  const requestedOrderId = searchParams.get('orderId');
+
+  const controls={
+    rentalClose:['reservations.read','reservations.manage','courts.read','charges.read'].every(p=>hasPermission(user,p)),
+    rentalBill:hasPermission(user,'charges.create'),
+    rentalReceive:hasPermission(user,'payments.receive'),
+    discount:hasPermission(user,'sales.discount'),transfer:hasPermission(user,'sales.transfer'),open:hasPermission(user,'sales.open'),edit:hasPermission(user,'sales.edit'),close:hasPermission(user,'sales.close'),fiado:hasPermission(user,'sales.fiado'),cancel:hasPermission(user,'sales.cancel'),correct:hasPermission(user,'sales.reverse'),reopen:['sales.reverse','sales.reopen','sales.open','sales.edit'].every(p=>hasPermission(user,p)),tables:hasPermission(user,'tables.manage'),products:hasPermission(user,'products.read')};
   const [tab,setTab]=useState('orders');
   const [status,setStatus]=useState('OPEN');
   const [filtersOpen,setFiltersOpen]=useState(false);
@@ -444,6 +773,17 @@ export default function Comandas({user,csrf}){
     return send({kind,id,data:{...data,operationKey:crypto.randomUUID()}});
   }
   function view(id){if(busy)return;run(()=>service.get(id));}
+
+  useEffect(()=>{
+    if(!requestedOrderId || busy || executing.current) return;
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('orderId');
+
+    setSearchParams(next,{replace:true});
+    view(requestedOrderId);
+  },[requestedOrderId,busy]);
+
   function onBack(){if(busy)return;setOrder(null);setFeedback('');setError('');refresh();}
   return <div className="sales-page">
     {pending&&<div className="sale-warning"><AlertCircle size={20}/><div><strong>Operação aguardando confirmação</strong><p>Retome a solicitação original para evitar duplicidade.</p><button type="button" disabled={busy} onClick={()=>send(pending,true)}>Retomar operação</button></div></div>}
@@ -484,9 +824,14 @@ export default function Comandas({user,csrf}){
     </>}
     {modal==='open'&&<OpenForm table={table} busy={busy} error={error} onClose={()=>setModal(null)} onSave={data=>request('open',data)}/>}
     {modal==='table'&&<TableForm table={table} busy={busy} error={error} onClose={()=>setModal(null)} onSave={data=>run(()=>table?service.updateTable(table.id,data,csrf):service.createTable(data,csrf))}/>}
-    {modal==='close'&&order&&<Checkout order={order} busy={busy} canFiado={controls.fiado} canDiscount={controls.discount} error={error} onClose={()=>setModal(null)} onSave={data=>request('close',data,order.id)}/>}
+    {modal==='close'&&order&&<Checkout order={order} busy={busy} canFiado={controls.fiado} canDiscount={controls.discount}
+      canRent={controls.rentalClose}
+      canRentalBill={controls.rentalBill}
+      canReceive={controls.rentalReceive}
+      error={error} onClose={()=>setModal(null)} onSave={data=>request('close',data,order.id)}/>}
     {modal==='transfer'&&order&&table&&<TransferForm order={order} item={table} busy={busy} error={error} onClose={()=>setModal(null)} onSave={data=>request('transfer',data,order.id)}/>}
     {['reverse','reopen'].includes(modal)&&order&&<CorrectionForm key={order.id+modal} order={order} kind={modal==='reopen'?'REOPEN':'REVERSE'} busy={busy} error={error} onClose={()=>setModal(null)} onSave={data=>request('correct',data,order.id)}/>}
-    {modal==='cancel'&&order&&<Modal title="Cancelar comanda aberta" busy={busy} onClose={()=>setModal(null)}><form className="sale-form" onSubmit={e=>{e.preventDefault();request('cancel',{expectedVersion:order.version},order.id);}}><p>Os itens permanecerão no histórico. Não haverá cobrança nem baixa de estoque.</p><ErrorMessage error={error}/><Actions busy={busy} onClose={()=>setModal(null)} label="Confirmar cancelamento"/></form></Modal>}
+    {modal==='cancel'&&order&&<Modal title="Cancelar comanda aberta" busy={busy} onClose={()=>setModal(null)}><form className="sale-form" onSubmit={e=>{e.preventDefault();request('cancel',{expectedVersion:order.version},order.id);}}><p>Os itens permanecerão no histórico. Não haverá nova cobrança nem baixa de estoque.</p>
+    {order.reservationId&&<p>A reserva e eventuais cobranças do aluguel serão preservadas.</p>}<ErrorMessage error={error}/><Actions busy={busy} onClose={()=>setModal(null)} label="Confirmar cancelamento"/></form></Modal>}
   </div>;
 }

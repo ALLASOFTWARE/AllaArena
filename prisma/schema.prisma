@@ -485,6 +485,9 @@ model ChargeOrigin {
 // Cobrança financeira individual
 
 model Charge {
+
+  rentalOrders SalesOrder[] @relation("SalesRentalCharge")
+
   id             String           @id @default(uuid()) @db.Uuid
   arenaId        String           @db.Uuid
   originId       String           @db.Uuid
@@ -538,6 +541,9 @@ model Charge {
 // Recebimento financeiro efetivo
 
 model Payment {
+
+  rentalOrder SalesOrder? @relation("SalesRentalPayment")
+
   saleOrderId String? @db.Uuid
   saleOrder SalesOrder? @relation(fields: [arenaId, saleOrderId], references: [arenaId, id], onDelete: Restrict, map: "Payment_sale_order_fkey")
   id             String           @id @default(uuid()) @db.Uuid
@@ -621,6 +627,8 @@ model PaymentAllocation {
 // ============================================================
 
 model PaymentReversal {
+  rentalCorrection SalesCorrection? @relation("SalesRentalReversal")
+
   saleCorrectionId String? @db.Uuid
   saleCorrection SalesCorrection? @relation(fields: [arenaId, saleCorrectionId], references: [arenaId, id], onDelete: Restrict, map: "PaymentReversal_sale_correction_fkey")
   id             String           @id @default(uuid()) @db.Uuid
@@ -1020,6 +1028,22 @@ model DiningTable {
 }
 
 model SalesOrder {
+
+  rentalBalanceAtClose Decimal? @db.Decimal(18, 2)
+  rentalPaidAtClose Decimal? @db.Decimal(18, 2)
+  rentalChargeId String? @db.Uuid
+  rentalPaymentId String? @db.Uuid
+
+  rentalCharge Charge? @relation("SalesRentalCharge", fields: [arenaId, rentalChargeId], references: [arenaId, id], onDelete: Restrict)
+  rentalPayment Payment? @relation("SalesRentalPayment", fields: [arenaId, rentalPaymentId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, rentalPaymentId])
+  @@index([arenaId, rentalChargeId])
+
+  reservationId String? @db.Uuid
+  reservation CourtReservation? @relation(fields: [arenaId, reservationId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrder_reservation_fkey")
+  @@index([arenaId, reservationId], map: "SalesOrder_reservation_idx")
+
   openingClientId String? @db.Uuid
   openingName String? @db.VarChar(200)
   openingClient Client? @relation("SalesOrderOpeningClient", fields:[arenaId,openingClientId], references:[arenaId,id], onDelete:Restrict, map:"SalesOrder_opening_client_fkey")
@@ -1116,6 +1140,13 @@ enum SalesCorrectionKind {
 }
 
 model SalesCorrection {
+  rentalRefundedAmount Decimal @default(0) @db.Decimal(18, 2)
+  rentalReversalId String? @db.Uuid
+
+  rentalReversal PaymentReversal? @relation("SalesRentalReversal", fields: [arenaId, rentalReversalId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, rentalReversalId])
+
   id String @id @default(uuid()) @db.Uuid
   arenaId String @db.Uuid
   orderId String @db.Uuid
@@ -1287,6 +1318,8 @@ model Court {
 // MÓDULO 03.2 — RESERVAS
 
 model CourtReservation {
+  salesOrders SalesOrder[]
+
   chargeOrigin ChargeOrigin?
   id String @id @default(uuid()) @db.Uuid
   arenaId String @db.Uuid

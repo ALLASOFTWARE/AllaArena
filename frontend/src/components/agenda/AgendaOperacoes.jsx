@@ -58,3 +58,24 @@ export function ConfirmarOperacao({kind,event:e,csrf,...props}) {
     </p>}
   </AgendaModal>;
 }
+
+
+import sales from '../../services/comandaService.js';
+
+export function AbrirComandaReserva({event:e,csrf,...props}) {
+  const [operationKey] = React.useState(()=>crypto.randomUUID());
+
+  return <AgendaModal {...props}
+    title="Abrir comanda da reserva"
+    label="Abrir comanda"
+    action={()=>sales.open({
+      kind:'TAB',
+      reservationId:e.id,
+      expectedReservationVersion:e.version,
+      operationKey,
+    },csrf)}>
+    <strong>{e.name}</strong>
+    <p>A comanda será vinculada à reserva e utilizará a identificação já cadastrada.</p>
+    <small>Nenhum pagamento será registrado agora.</small>
+  </AgendaModal>;
+}

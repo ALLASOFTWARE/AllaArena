@@ -53,15 +53,26 @@ function EventCard({event:e,court,controls,onAction}) {
         </button>}
 
       {!group&&!canceled&&controls.reserve&&<>
-        {!billing&&<button className="secondary"
+        {!billing&&!e.salesOrder&&<button className="secondary"
           onClick={()=>onAction('move',e)}>Reagendar</button>}
 
-        <button className="agenda-danger"
-          onClick={()=>onAction('cancel',e)}>Cancelar</button>
+        {!e.salesOrder&&<button className="agenda-danger"
+          onClick={()=>onAction('cancel',e)}>Cancelar</button>}
 
         {!billing&&controls.bill&&Number(e.amount)>0&&
           <button onClick={()=>onAction('bill',e)}>Cobrar</button>}
       </>}
+
+
+      {!group&&!canceled&&e.salesOrder&&controls.salesRead&&
+        <button onClick={()=>onAction('view-sale',e)}>
+          Ver comanda
+        </button>}
+
+      {!group&&!canceled&&!e.salesOrder&&controls.salesOpen&&
+        <button onClick={()=>onAction('open-sale',e)}>
+          <Plus size={16}/> Abrir comanda
+        </button>}
 
       {billing&&controls.charges&&
         <button className="secondary"

@@ -9,7 +9,7 @@ import CadastroReserva from '../components/agenda/CadastroReserva.jsx';
 import PagarReserva from '../components/agenda/PagarReserva.jsx';
 import AgendaEventos from '../components/agenda/AgendaEventos.jsx';
 import {QuadrasLista,GruposLista} from '../components/agenda/AgendaCadastros.jsx';
-import {VincularGrupo,ConfirmarOperacao} from '../components/agenda/AgendaOperacoes.jsx';
+import {VincularGrupo,ConfirmarOperacao,AbrirComandaReserva} from '../components/agenda/AgendaOperacoes.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import './Agenda.css';
 
@@ -28,6 +28,8 @@ export default function Agenda({user,csrf}) {
     bill:manage&&can('charges.read')&&can('charges.create'),
     receive:can('payments.receive'),
     clients:can('clients.read'),
+    salesRead:can('sales.read'),
+    salesOpen:readAgenda&&can('sales.read')&&can('sales.open')&&can('courts.read'),
   };
 
   const [tab,setTab]=useState(readAgenda?'agenda':'courts');
@@ -86,6 +88,10 @@ export default function Agenda({user,csrf}) {
   },[tab,date,days,status,page,revision]);
 
   function action(kind,event){
+    if(kind==='view-sale'){
+      navigate('/comandas?orderId='+encodeURIComponent(event.salesOrder.id));
+      return;
+    }
     if(kind==='receivables'){
       navigate('/contas-receber');
       return;
@@ -240,6 +246,15 @@ export default function Agenda({user,csrf}) {
         courtId={courtId} courts={activeCourts}
         reservation={modal.event}
         canReadClients={controls.clients}/>}
+
+
+    {modal?.kind==='open-sale'&&<AbrirComandaReserva
+      {...modalProps} event={modal.event}
+      onClose={()=>{setModal(null);refresh();}}
+      onSuccess={({order})=>{
+        setModal(null);
+        navigate('/comandas?orderId='+encodeURIComponent(order.id));
+      }}/>}
 
     {modal?.kind==='bill'&&<PagarReserva {...modalProps}
       reservation={modal.event}

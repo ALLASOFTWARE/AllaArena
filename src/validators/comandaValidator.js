@@ -37,15 +37,43 @@ export function parseTableUpdate(input) {
   return { name: text(input.name, 80), active: boolean(input.active), expectedUpdatedAt: input.expectedUpdatedAt };
 }
 export function parseSaleOpen(input) {
-  object(input, ['kind','name','note','tableId','clientId','operationKey']);
-  if (!['TAB','DIRECT'].includes(input.kind)) throw new Error('Tipo de comanda inválido');
+  object(input, [
+    'kind','name','note','tableId','clientId',
+    'operationKey','reservationId','expectedReservationVersion'
+  ]);
+
+  if (!['TAB','DIRECT'].includes(input.kind))
+    throw new Error('Tipo de comanda inválido');
+
   const tableId = optionalId(input.tableId);
-  if (input.kind === 'DIRECT' && tableId) throw new Error('Venda direta não possui mesa');
-  const clientId=optionalId(input.clientId);
-  const name=text(input.name,120,true);
-  if(clientId&&name) throw new Error('Escolha um cliente cadastrado ou informe um nome avulso');
-  // Sem vínculo, preserve a forma exata do hash dos pedidos anteriores.
-  return { kind: input.kind, name, note: text(input.note, 500, true), tableId, operationKey: key(input.operationKey), ...(clientId?{clientId}:{}) };
+  const clientId = optionalId(input.clientId);
+  const reservationId = optionalId(input.reservationId);
+  const name = text(input.name,120,true);
+
+  if (input.kind === 'DIRECT' && (tableId || reservationId))
+    throw new Error('Venda direta não possui mesa ou reserva');
+
+  if (clientId && name)
+    throw new Error('Escolha um cliente cadastrado ou informe um nome avulso');
+
+  if (reservationId && (clientId || name))
+    throw new Error('A identificação será obtida da reserva');
+
+  if (!reservationId && input.expectedReservationVersion != null)
+    throw new Error('Informe a reserva');
+
+  return {
+    kind: input.kind,
+    name,
+    note: text(input.note,500,true),
+    tableId,
+    operationKey: key(input.operationKey),
+    ...(clientId ? {clientId} : {}),
+    ...(reservationId ? {
+      reservationId,
+      expectedReservationVersion: version(input.expectedReservationVersion),
+    } : {}),
+  };
 }
 export function parseSaleAddItem(input) {
   object(input, ['productId','quantity','expectedVersion','operationKey']);
@@ -66,8 +94,64 @@ export function calculateItemAmount(unitPrice, quantity) {
   if (price < 0n || milli <= 0n) throw new Error('Preço ou quantidade inválidos');
   return centsToMoney((price * milli + 500n) / 1000n);
 }
+
+export function parseRentalCheckout(input) {
+  object(input, ['fingerprint','clientId','payment','fiado']);
+
+  if (typeof input.fingerprint !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(input.fingerprint)) {
+    throw new Error('Atualize o saldo da reserva');
+  }
+
+  if (input.fiado !== undefined && typeof input.fiado !== 'boolean') {
+    throw new Error('Confirmação de fiado inválida');
+  }
+
+  let payment = null;
+
+  if (input.payment != null) {
+    const p = input.payment;
+    object(p, ['method','amount','tenderedAmount']);
+
+    if (!CASH_PAYMENT_METHODS.includes(p.method)) {
+      throw new Error('Forma de pagamento inválida');
+    }
+
+    const amount = parseMoney(p.amount, {allowZero:false});
+    const tenderedAmount = parseMoney(
+      p.tenderedAmount ?? amount,
+      {allowZero:false}
+    );
+
+    const change = moneyToCents(tenderedAmount) - moneyToCents(amount);
+
+    if (change < 0n || (p.method !== 'CASH' && change !== 0n)) {
+      throw new Error('Troco inválido');
+    }
+
+    payment = {
+      method: p.method,
+      amount,
+      tenderedAmount,
+      changeAmount: centsToMoney(change),
+    };
+  }
+
+  return {
+    fingerprint: input.fingerprint,
+    clientId: optionalId(input.clientId),
+    payment,
+    fiado: input.fiado === true,
+  };
+}
+
 export function parseSaleClose(input) {
-  object(input, ['expectedVersion','operationKey','shares','discount']);
+
+  object(input, ['expectedVersion','operationKey','shares','discount','rental']);
+  const rental = input.rental === undefined
+    ? undefined
+    : parseRentalCheckout(input.rental);
+
   const discount=input.discount===undefined?undefined:parseSaleDiscount(input.discount);
   if (!Array.isArray(input.shares) || input.shares.length > 30) throw new Error('Rateio inválido (máximo 30 participantes)');
   const clients = new Set();
@@ -100,7 +184,7 @@ export function parseSaleClose(input) {
   });
   // Também valida limite decimal da soma de todas as participações.
   centsToMoney(shares.reduce((sum, share) => sum + moneyToCents(share.amount),0n));
-  return { expectedVersion: version(input.expectedVersion), operationKey: key(input.operationKey), shares, ...(discount?{discount}:{}) };
+  return { expectedVersion: version(input.expectedVersion), operationKey: key(input.operationKey), shares, ...(discount?{discount}:{}), ...(rental?{rental}:{}) };
 }
 export function parseOrderQuery(input = {}) {
   object(input, ['page','status','kind','search']);

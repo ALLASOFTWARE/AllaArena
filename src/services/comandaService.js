@@ -1,3 +1,6 @@
+import {settleRental,planRentalRefund,executeRentalRefund} from './reservaComandaFinanceiroService.js';
+import { reservationCheckout } from './reservaComandaFinanceiroService.js';
+
 import { createHash, randomUUID } from 'node:crypto';
 import * as v from '../validators/comandaValidator.js';
 import { centsToMoney, moneyToCents } from '../validators/caixaValidator.js';
@@ -11,6 +14,8 @@ import { planSaleRefunds } from '../utils/correcaoVenda.js';
 import { reversePaymentInTransaction } from './estornoService.js';
 import { parsePaymentReversal } from '../validators/estornoValidator.js';
 
+import { reservationForOpening } from './reservaComandaService.js';
+
 export class SaleError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -18,7 +23,7 @@ function fail(status,message) { throw new SaleError(status,message); }
 const scoped = (actor,id) => ({ arenaId_id: {arenaId: actor.arenaId,id} });
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const correctionSelect = {
-  id:true, kind:true, reason:true, refundedAmount:true, createdAt:true,
+  id:true, kind:true, reason:true, refundedAmount:true, rentalRefundedAmount:true, rentalReversalId:true, createdAt:true,
   replacement:{select:{id:true,number:true}}, actor:{select:{name:true}},
 };
 const correctionIncludes = {
@@ -31,7 +36,17 @@ const transferSelect={
   destinationOrder:{select:{id:true,number:true,name:true}},
   sourceItem:{select:{productName:true,unit:true}},actor:{select:{name:true}},
 };
+const reservationSelect = {
+  id:true,
+  date:true,
+  startMinute:true,
+  endMinute:true,
+  amount:true,
+  court:{select:{id:true,name:true}},
+};
+
 const orderInclude = {
+  reservation:{select:reservationSelect},
   outgoingTransfers:{select:transferSelect,orderBy:[{createdAt:'desc'},{id:'desc'}],take:20},
   incomingTransfers:{select:transferSelect,orderBy:[{createdAt:'desc'},{id:'desc'}],take:20},
   ...correctionIncludes,
@@ -47,9 +62,26 @@ const orderInclude = {
 function serialize(row) {
   const {operationKey,requestHash,finishKey,finishHash,items,shares,payments,movements,outgoingTransfers,incomingTransfers,...fields} = row;
   return {
-    ...fields,total:row.total.toFixed(2),discountAmount:row.discountAmount.toFixed(2),discountRate:row.discountRate?.toFixed(2)??null,
+    ...fields,
+    rentalBalanceAtClose:row.rentalBalanceAtClose?.toFixed(2)??null,
+    rentalPaidAtClose:row.rentalPaidAtClose?.toFixed(2)??null,
+
+    ...(row.reservation ? {
+      reservation:{
+        ...row.reservation,
+        date:row.reservation.date.toISOString().slice(0,10),
+        amount:row.reservation.amount.toFixed(2),
+      }
+    } : {}),
+    total:row.total.toFixed(2),discountAmount:row.discountAmount.toFixed(2),discountRate:row.discountRate?.toFixed(2)??null,
     grossTotal:centsToMoney(moneyToCents(row.total.toString())+moneyToCents(row.discountAmount.toString())),
-    ...(row.correction ? {correction:{...row.correction,refundedAmount:row.correction.refundedAmount.toFixed(2)}}:{}),
+    ...(row.correction ? {correction:{...row.correction,
+      consumptionRefundedAmount:row.correction.refundedAmount.toFixed(2),
+      rentalRefundedAmount:row.correction.rentalRefundedAmount?.toFixed(2)??'0.00',
+      refundedAmount:centsToMoney(
+        moneyToCents(row.correction.refundedAmount.toFixed(2))+
+        moneyToCents(row.correction.rentalRefundedAmount?.toFixed(2)??'0.00')
+      )}}:{}),
     ...(outgoingTransfers&&incomingTransfers?{transfers:[...outgoingTransfers,...incomingTransfers].sort((a,b)=>b.createdAt-a.createdAt||b.id.localeCompare(a.id)).slice(0,20).map(t=>({...t,quantity:t.quantity.toFixed(3),destinationAmount:t.destinationAmount.toFixed(2)}))}:{}),
     ...(items ? {items:items.map(({operationKey,requestHash,...item})=>({...item,quantity:item.quantity.toFixed(3),unitPrice:item.unitPrice.toFixed(2),amount:item.amount.toFixed(2)}))}:{}),
     ...(shares ? {shares:shares.map(({origin,...share})=>({...share,amount:share.amount.toFixed(2),paidAtClose:share.paidAtClose.toFixed(2),chargeId:origin.charges[0]?.id,outstandingAtClose:centsToMoney(moneyToCents(share.amount.toString())-moneyToCents(share.paidAtClose.toString()))}))}:{}),
@@ -85,7 +117,17 @@ async function detail(db,actor,id) {
     const next=quantityMilli(balance._sum.quantity?.toString()??'0')-group.quantity;
     if(next<0n) stockWarnings.push({productId,name:group.name,stockQuantity:decimalMilli(next),blocked:!policy.allowNegativeStock});
   }
-  return {...saved,stockWarnings};
+  const rental = order.reservationId
+    ? await reservationCheckout(
+        db,actor,order.reservationId,fail
+      )
+    : null;
+
+  return {
+    ...saved,
+    stockWarnings,
+    ...(rental ? {rental} : {}),
+  };
 }
 function ensureOpen(order,expectedVersion) {
   if(order.status!=='OPEN') fail(409,'Comanda não está aberta');
@@ -138,7 +180,7 @@ export async function listOrders(db,actor,input={}) {
   const number=search && /^\d{1,9}$/.test(search)?Number(search):null;
   const where={arenaId:actor.arenaId,...(q.status==='ALL'?{}:q.status==='CORRECTED'?{correction:{isNot:null}}:q.status==='CLOSED'?{status:'CLOSED',correction:{is:null}}:{status:q.status}),...(q.kind==='ALL'?{}:{kind:q.kind}),
     ...(search?{OR:[{name:{contains:search,mode:'insensitive'}},{table:{is:{name:{contains:search,mode:'insensitive'}}}},...(number?[{number}]:[])]}:{})};
-  const rows=await db.salesOrder.findMany({where,include:{...correctionIncludes,table:{select:{id:true,name:true}},creator:{select:{id:true,name:true}}},orderBy:[{createdAt:'desc'},{id:'desc'}],...paginationOptions(q.page)});
+  const rows=await db.salesOrder.findMany({where,include:{...correctionIncludes,reservation:{select:reservationSelect},table:{select:{id:true,name:true}},creator:{select:{id:true,name:true}}},orderBy:[{createdAt:'desc'},{id:'desc'}],...paginationOptions(q.page)});
   return paginatedResult(rows.map(serialize),q.page,'orders');
 }
 export async function getOrder(db,actor,id) {
@@ -166,21 +208,27 @@ export async function getOwnCashSession(db,actor) {
 export async function openOrder(db,actor,input) {
   const data=v.parseSaleOpen(input);
   const requestHash=hash({...data,actorId:actor.userId});
-  return write(db,actor,'sales.open',async tx=>{
+  return write(db,actor,'sales.open',async(tx,ctx)=>{
+    if(data.reservationId && !['reservations.read','courts.read']
+      .every(p=>ctx.permissions.includes(p))) {
+      fail(403,'Acesso negado');
+    }
     const previous=await tx.salesOrder.findUnique({where:{arenaId_operationKey:{arenaId:actor.arenaId,operationKey:data.operationKey}}});
     if(previous) {
       if(previous.requestHash!==requestHash) fail(409,'Chave de operação já utilizada');
       return detail(tx,actor,previous.id);
     }
     await subscription(tx,actor);
+    const reservation=await reservationForOpening(tx,actor,ctx,data,fail);
+    const openingClientId=reservation?.clientId??data.clientId;
     let customer=null;
-    if(data.clientId){
-      customer=await tx.client.findUnique({where:scoped(actor,data.clientId),select:{id:true,name:true,active:true}});
+    if(openingClientId){
+      customer=await tx.client.findUnique({where:scoped(actor,openingClientId),select:{id:true,name:true,active:true}});
       if(!customer) fail(404,'Cliente não encontrado');
       if(!customer.active) fail(409,'Cliente inativo');
     }
     if(customer&&data.name) fail(400,'Escolha um cliente cadastrado ou informe um nome avulso');
-    const openingName=customer?.name??data.name??null;
+    const openingName=customer?.name??reservation?.name??data.name??null;
     let table=null;
     if(data.tableId) {
       table=await tx.diningTable.findUnique({where:scoped(actor,data.tableId)});
@@ -190,7 +238,7 @@ export async function openOrder(db,actor,input) {
     const last=await tx.salesOrder.aggregate({where:{arenaId:actor.arenaId},_max:{number:true}});
     const number=(last._max.number??0)+1;
     if(number>=2147483647) fail(409,'Limite de numeração excedido');
-    const order=await tx.salesOrder.create({data:{arenaId:actor.arenaId,createdById:actor.userId,number,kind:data.kind,name:openingName?Array.from(openingName).slice(0,120).join(''):table?.name??(data.kind==='DIRECT'?'Venda direta':'Comanda '+number),openingClientId:customer?.id??null,openingName,note:data.note,tableId:data.tableId,operationKey:data.operationKey,requestHash}});
+    const order=await tx.salesOrder.create({data:{arenaId:actor.arenaId,createdById:actor.userId,number,kind:data.kind,reservationId:reservation?.id??null,name:openingName?Array.from(openingName).slice(0,120).join(''):table?.name??(data.kind==='DIRECT'?'Venda direta':'Comanda '+number),openingClientId:customer?.id??null,openingName,note:data.note,tableId:data.tableId,operationKey:data.operationKey,requestHash}});
     await auditFinancialOperation(tx,actor,'CREATE','SalesOrder',order.id);
     return detail(tx,actor,order.id);
   });
@@ -299,7 +347,7 @@ export async function closeOrder(db,actor,id,input) {
     const result=await checkFinish(tx,actor,id,data,'CLOSE');
     if(result.replay) return detail(tx,actor,id);
     const {order,fingerprint}=result;
-    if(!order.items.length) fail(409,'Adicione produtos antes de fechar');
+    if(!order.items.length&&!order.reservationId) fail(409,'Adicione produtos antes de fechar');
     let price;
     try{price=v.calculateSaleDiscount(order.total.toFixed(2),data.discount);}catch(error){fail(409,error.message);}
     const total=moneyToCents(price.total);
@@ -307,6 +355,9 @@ export async function closeOrder(db,actor,id,input) {
     if(portionTotal!==total) fail(409,'O rateio deve corresponder ao total da comanda');
     if(await totalAfterChange(tx,actor,id)!==order.total.toFixed(2)) fail(409,'Total da comanda inconsistente');
     const stock=await validateStock(tx,actor,order);
+    const rentalFields = await settleRental(
+      tx, actor, ctx, order, data.rental, fail
+    );
     const hasPayment=data.shares.some(share=>share.payments.length);
     const session=hasPayment?await getOwnCashSession(tx,actor):null;
     if(hasPayment&&!session) fail(409,'Abra seu caixa para receber a venda');
@@ -354,7 +405,7 @@ export async function closeOrder(db,actor,id,input) {
       }});
       await auditFinancialOperation(tx,actor,'CREATE','StockMovement',movement.id,description);
     }
-    await finish(tx,actor,id,data,fingerprint,'CLOSED',price);
+    await finish(tx,actor,id,data,fingerprint,'CLOSED',{...price,...rentalFields});
     if(data.discount) await auditFinancialOperation(tx,actor,'DISCOUNT','SalesOrder',id,'Desconto R$ '+price.discountAmount+' · '+price.discountReason);
     const saved=await detail(tx,actor,id);
     return {...saved,negativeStock:[...stock].filter(([,group])=>group.next<0n).map(([productId,group])=>({productId,name:group.name,stockQuantity:decimalMilli(group.next)}))};
@@ -364,7 +415,7 @@ export async function closeOrder(db,actor,id,input) {
 function ensureCorrectable(order) {
   if(order.status!=='CLOSED'||order.correction) fail(409,'Venda não está disponível para correção');
 }
-async function refundPlan(tx,actor,order) {
+async function refundPlan(tx,actor,order,ctx) {
   const chargeIds=order.shares.map(s=>s.origin.charges[0]?.id);
   if(chargeIds.some(id=>!id)) fail(409,'Cobranças da venda inconsistentes');
   const allocations=await tx.paymentAllocation.findMany({
@@ -372,7 +423,46 @@ async function refundPlan(tx,actor,order) {
     include:{payment:{select:{id:true,method:true}},reversals:{select:{amount:true}}},
     orderBy:[{paymentId:'asc'},{chargeId:'asc'}],
   });
-  return {chargeIds,...planSaleRefunds(order.id,order.total.toFixed(2),allocations)};
+  const consumption = planSaleRefunds(
+    order.id,order.total.toFixed(2),allocations
+  );
+
+  const rentalRefund = await planRentalRefund(
+    tx,actor,ctx,order,fail
+  );
+
+  const rentalRefundedAmount = rentalRefund?.amount ?? '0.00';
+
+  const methods = new Map(
+    consumption.refunds.map(r=>[r.method,moneyToCents(r.amount)])
+  );
+
+  if(rentalRefund) {
+    methods.set(
+      rentalRefund.method,
+      (methods.get(rentalRefund.method)??0n) +
+      moneyToCents(rentalRefund.amount)
+    );
+  }
+
+  return {
+    ...consumption,
+    chargeIds,
+    rentalRefund,
+    rentalRefundedAmount,
+    consumptionRefundedAmount:consumption.refundedAmount,
+    refundedAmount:centsToMoney(
+      moneyToCents(consumption.refundedAmount) +
+      moneyToCents(rentalRefundedAmount)
+    ),
+    refunds:[...methods].map(([method,amount])=>({
+      method,amount:centsToMoney(amount),
+    })),
+    hasRefund:Boolean(consumption.payments.length || rentalRefund),
+    refundHash:order.reservationId
+      ? hash({consumption:consumption.refundHash,rental:rentalRefund})
+      : consumption.refundHash,
+  };
 }
 async function tableAvailable(tx,actor,order) {
   if(!order.tableId) return false;
@@ -384,12 +474,15 @@ async function correctionSession(tx,actor) {
 }
 export async function getCorrectionPreview(db,actor,id) {
   id=v.saleId(id);
-  return write(db,actor,'sales.reverse',async tx=>{
+  return write(db,actor,'sales.reverse',async(tx,ctx)=>{
     const order=await row(tx,actor,id);
     ensureCorrectable(order);
-    const plan=await refundPlan(tx,actor,order);
+    const plan=await refundPlan(tx,actor,order,ctx);
     const session=await correctionSession(tx,actor);
     return {refundHash:plan.refundHash,refundedAmount:plan.refundedAmount,refunds:plan.refunds,canceledDebt:plan.canceledDebt,
+      rentalRefundedAmount:plan.rentalRefundedAmount,
+      consumptionRefundedAmount:plan.consumptionRefundedAmount,
+      reservationId:order.reservationId,
       session,tableAvailable:await tableAvailable(tx,actor,order),expectedVersion:order.version};
   });
 }
@@ -408,11 +501,11 @@ export async function correctOrder(db,actor,id,input) {
     const order=await row(tx,actor,id);
     ensureCorrectable(order);
     if(order.version!==data.expectedVersion) fail(409,'Comanda alterada. Atualize os dados');
-    const plan=await refundPlan(tx,actor,order);
+    const plan=await refundPlan(tx,actor,order,ctx);
     if(plan.refundHash!==data.expectedRefundHash) fail(409,'Recebimentos alterados. Atualize os valores de estorno');
-    const session=plan.payments.length?await correctionSession(tx,actor):null;
-    if(plan.payments.length&&(!session||session.id!==data.sessionId)) fail(409,'Abra seu caixa e atualize os valores de estorno');
-    if(!plan.payments.length&&data.sessionId) fail(409,'Caixa desnecessário para esta correção');
+    const session=plan.hasRefund?await correctionSession(tx,actor):null;
+    if(plan.hasRefund&&(!session||session.id!==data.sessionId)) fail(409,'Abra seu caixa e atualize os valores de estorno');
+    if(!plan.hasRefund&&data.sessionId) fail(409,'Caixa desnecessário para esta correção');
     if(data.keepTable&&!(await tableAvailable(tx,actor,order))) fail(409,'Mesa indisponível. Escolha reabrir sem mesa');
     // Confere todo o estoque e saldo em dinheiro ANTES de criar a correção.
     for(const movement of order.movements) {
@@ -433,17 +526,23 @@ export async function correctOrder(db,actor,id,input) {
       const last=await tx.salesOrder.aggregate({where:{arenaId:actor.arenaId},_max:{number:true}});
       const number=(last._max.number??0)+1;
       if(number>=2147483647) fail(409,'Limite de numeração excedido');
-      const replacement=await tx.salesOrder.create({data:{arenaId:actor.arenaId,number,kind:order.kind,name:order.name,note:order.note,openingClientId:order.openingClientId,openingName:order.openingName,
+      const replacement=await tx.salesOrder.create({data:{arenaId:actor.arenaId,number,kind:order.kind,name:order.name,note:order.note,openingClientId:order.openingClientId,openingName:order.openingName,reservationId:order.reservationId,
         tableId:data.keepTable?order.tableId:null,createdById:actor.userId,total:centsToMoney(moneyToCents(order.total.toString())+moneyToCents(order.discountAmount.toString())),operationKey:'reopen_'+randomUUID(),requestHash:fingerprint}});
       replacementId=replacement.id;
-      await tx.salesOrderItem.createMany({data:order.items.map(item=>({
+      if(order.items.length) await tx.salesOrderItem.createMany({data:order.items.map(item=>({
         arenaId:actor.arenaId,orderId:replacementId,productId:item.productId,productName:item.productName,unit:item.unit,
         unitPrice:item.unitPrice,quantity:item.quantity,amount:item.amount,operationKey:'reopen_'+randomUUID(),requestHash:hash({source:item.id,replacementId}),
       }))});
       await auditFinancialOperation(tx,actor,'CREATE','SalesOrder',replacementId,'Reabertura da venda #'+order.number);
     }
+    const rentalCorrectionFields = await executeRentalRefund(
+      tx,actor,order,plan.rentalRefund,session,data.reason
+    );
+
     const correction=await tx.salesCorrection.create({data:{arenaId:actor.arenaId,orderId:id,replacementOrderId:replacementId,actorId:actor.userId,
-      kind:data.kind,reason:data.reason,refundedAmount:plan.refundedAmount,operationKey:data.operationKey,requestHash:fingerprint,createdAt:new Date()}});
+      kind:data.kind,reason:data.reason,
+      refundedAmount:plan.consumptionRefundedAmount,
+      ...rentalCorrectionFields,operationKey:data.operationKey,requestHash:fingerprint,createdAt:new Date()}});
     for(const payment of plan.payments) {
       await reversePaymentInTransaction(tx,actor,payment.paymentId,parsePaymentReversal({sessionId:session.id,reason:data.reason,
         operationKey:'sale_correction_'+randomUUID(),allocations:payment.allocations}),correction.id);

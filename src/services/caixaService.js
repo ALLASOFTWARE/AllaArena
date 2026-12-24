@@ -1063,6 +1063,47 @@ export async function createCashManualMovement(
 
 // Histórico de movimentações
 
+// Identifica a origem sem modificar o histórico financeiro.
+function receiptSource(payment, allocations) {
+  const descriptions = [...new Set(
+    (allocations ?? []).map(a => a.charge?.description?.trim())
+      .filter(Boolean)
+  )];
+
+  const summary = descriptions.slice(0, 3).join('; ');
+  const extra = descriptions.length > 3
+    ? ' +' + (descriptions.length - 3)
+    : '';
+
+  const payer = payment?.payer?.name || payment?.payerName;
+
+  return [summary + extra, payer].filter(Boolean).join(' · ');
+}
+
+export function describeCashMovement(row) {
+  const { payment, paymentReversal, ...movement } = row;
+
+  if (movement.type === 'RECEIPT' && payment &&
+      !movement.description?.trim()) {
+    movement.description =
+      receiptSource(payment, payment.allocations) ||
+      'Recebimento';
+  }
+
+  if (paymentReversal) {
+    const source = receiptSource(
+      paymentReversal.payment,
+      paymentReversal.allocations.map(a => a.originalAllocation)
+    );
+
+    if (source) {
+      movement.description = 'Estorno de ' + source;
+    }
+  }
+
+  return movement;
+}
+
 export async function listCashMovements(
   db,
   actor,
@@ -1123,11 +1164,49 @@ export async function listCashMovements(
       { id: 'desc' },
     ],
 
-    select: cashMovementSelect,
+    select: {
+      ...cashMovementSelect,
+      payment: {
+        select: {
+          payerName: true,
+          payer: { select: { name: true } },
+          allocations: {
+            orderBy: { chargeId: 'asc' },
+            select: {
+              charge: {
+                select: { description: true },
+              },
+            },
+          },
+        },
+      },
+      paymentReversal: {
+        select: {
+          payment: {
+            select: {
+              payerName: true,
+              payer: { select: { name: true } },
+            },
+          },
+          allocations: {
+            orderBy: { chargeId: 'asc' },
+            select: {
+              originalAllocation: {
+                select: {
+                  charge: {
+                    select: { description: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   });
 
   return paginatedResult(
-    movements,
+    movements.map(describeCashMovement),
     page,
     'movements'
   );
