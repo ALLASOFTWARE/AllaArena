@@ -1,17 +1,21 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {Plus,RefreshCw,SlidersHorizontal,ChevronLeft,ChevronRight} from 'lucide-react';
+import {Plus,RefreshCw,SlidersHorizontal,LayoutGrid,List,ChevronLeft,ChevronRight} from 'lucide-react';
 import service from '../services/agendaService.js';
-import {today,addDays,allActiveCourts} from '../utils/agenda.js';
+import {today,addDays,dateLabel,allActiveCourts} from '../utils/agenda.js';
 import {hasPermission} from '../utils/permissoes.js';
 import CadastroQuadra from '../components/agenda/CadastroQuadra.jsx';
 import CadastroReserva from '../components/agenda/CadastroReserva.jsx';
 import PagarReserva from '../components/agenda/PagarReserva.jsx';
-import AgendaEventos from '../components/agenda/AgendaEventos.jsx';
+import AgendaEventos,{EventCard} from '../components/agenda/AgendaEventos.jsx';
+import AgendaGrade from '../components/agenda/AgendaGrade.jsx';
+import Modal from '../components/Modal.jsx';
 import {QuadrasLista,GruposLista} from '../components/agenda/AgendaCadastros.jsx';
 import {VincularGrupo,ConfirmarOperacao,AbrirComandaReserva} from '../components/agenda/AgendaOperacoes.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import './Agenda.css';
+
+const shortDate=day=>day.slice(8)+'/'+day.slice(5,7);
 
 export default function Agenda({user,csrf}) {
   const navigate=useNavigate();
@@ -36,7 +40,9 @@ export default function Agenda({user,csrf}) {
   const [tab,setTab]=useState(readAgenda?'agenda':'courts');
   const [date,setDate]=useState(today);
   const [days,setDays]=useState(1);
+  const [view,setView]=useState('grid');
   const [courtId,setCourtId]=useState('');
+  const scroll=useRef(null);
   const [status,setStatus]=useState('ACTIVE');
   const [filters,setFilters]=useState(false);
   const [showCanceled,setShowCanceled]=useState(false);
@@ -113,11 +119,17 @@ export default function Agenda({user,csrf}) {
   const courts=data?.courts||[];
   const ready=Boolean(data);
   const activeCourts=courts.filter(c=>c.active!==false);
+  const grid=view==='grid';
+  // Na semana em grade cada coluna é um dia, então mostra uma quadra por vez.
+  const oneCourt=grid&&days>1;
+  const selectedCourt=courts.some(c=>c.id===courtId)
+    ?courtId:oneCourt?courts[0]?.id||'':'';
 
   return <div className="agenda-page">
     {notice&&<p role="status" className="agenda-success">{notice}</p>}
     {error&&<p role="alert" className="agenda-error">{error}</p>}
 
+    <div className="agenda-top">
     <div className="agenda-tabs">
       {[
         ...(readAgenda?[['agenda','Agenda']]:[]),
@@ -130,13 +142,14 @@ export default function Agenda({user,csrf}) {
     </div>
 
     <div className="agenda-toolbar">
-      <button className="secondary" onClick={refresh}>
-        <RefreshCw size={16}/> Atualizar
+      <button className="secondary agenda-refresh" onClick={refresh}
+        aria-label="Atualizar" title="Atualizar">
+        <RefreshCw size={18}/>
       </button>
 
       {tab==='agenda'&&controls.reserve&&
         <button disabled={!ready||!activeCourts.length}
-          onClick={()=>setModal({kind:'reserve',date})}>
+          onClick={()=>setModal({kind:'reserve',date,courtId:selectedCourt})}>
           <Plus size={16}/> Nova reserva
         </button>}
 
@@ -145,8 +158,9 @@ export default function Agenda({user,csrf}) {
           <Plus size={16}/> Nova quadra
         </button>}
     </div>
+    </div>
 
-    {tab==='agenda'&&<section className="agenda-filter">
+    {tab==='agenda'&&<section className="agenda-filter agenda-main-filter">
       <div className="agenda-period">
         <div className="agenda-date-control">
           <button className="secondary" aria-label="Anterior"
@@ -168,33 +182,40 @@ export default function Agenda({user,csrf}) {
             aria-pressed={days===1} onClick={()=>setDays(1)}>Dia</button>
           <button className={days===7?'':'secondary'}
             aria-pressed={days===7} onClick={()=>setDays(7)}>Semana</button>
-          <button className="secondary" aria-expanded={filters}
-            onClick={()=>setFilters(!filters)}>
-            <SlidersHorizontal size={16}/> Filtros
+        </div>
+        <div className="agenda-view-options" role="group"
+          aria-label="Forma de exibição">
+          <button className={grid?'':'secondary'} aria-pressed={grid}
+            onClick={()=>setView('grid')}>
+            <LayoutGrid size={16}/> Grade
+          </button>
+          <button className={grid?'secondary':''} aria-pressed={!grid}
+            onClick={()=>setView('list')}>
+            <List size={16}/> Lista
           </button>
         </div>
       </div>
 
-      {filters&&<div className="agenda-grid">
-        <label>Quadra
-          <select value={courtId} onChange={e=>setCourtId(e.target.value)}>
-            <option value="">Todas as quadras</option>
-            {courts.map(c=><option key={c.id} value={c.id}>
-              {c.name}
-            </option>)}
-          </select>
-        </label>
+      <div className="agenda-options">
+        <strong className="agenda-date-title">{days===1?dateLabel(date)
+          :'De '+shortDate(date)+' a '+shortDate(addDays(date,days-1))}</strong>
         <label className="agenda-check">
           <input type="checkbox" checked={showCanceled}
             onChange={e=>setShowCanceled(e.target.checked)}/>
-          Exibir reservas canceladas
+          Exibir canceladas
         </label>
-      </div>}
+      </div>
 
-      {(courtId||showCanceled)&&
-        <button className="secondary" onClick={()=>{
-          setCourtId('');setShowCanceled(false);
-        }}>Limpar filtros</button>}
+      {courts.length>1&&<div className="agenda-courts" role="group"
+        aria-label="Quadra">
+        {!oneCourt&&<button className={selectedCourt?'secondary':''}
+          aria-pressed={!selectedCourt} onClick={()=>setCourtId('')}>
+          Todas</button>}
+        {courts.map(c=><button key={c.id}
+          className={selectedCourt===c.id?'':'secondary'}
+          aria-pressed={selectedCourt===c.id}
+          onClick={()=>setCourtId(c.id)}>{c.name}</button>)}
+      </div>}
     </section>}
 
     {tab==='courts'&&<section className="agenda-filter">
@@ -218,11 +239,24 @@ export default function Agenda({user,csrf}) {
     {ready&&tab==='agenda'&&<>
       {!courts.length?<div className="agenda-empty">
         Cadastre uma quadra para começar a organizar as reservas.
-      </div>:<AgendaEventos date={date} days={days}
-        courts={courts} events={data.events}
-        courtId={courtId} showCanceled={showCanceled}
-        controls={controls} onAction={action}
-        onNew={day=>setModal({kind:'reserve',date:day})}/>}
+      </div>:<>
+        {date<today()&&<p className="agenda-note">
+          Em datas passadas a agenda mostra somente as reservas. Aulas e
+          horários de associações não aparecem.
+        </p>}
+        {grid?<AgendaGrade key={date+days+selectedCourt}
+          date={date} days={days} courts={courts} events={data.events}
+          courtId={selectedCourt} showCanceled={showCanceled}
+          canReserve={controls.reserve} scroll={scroll}
+          onOpen={event=>setModal({kind:'event',event})}
+          onNew={slot=>setModal({kind:'reserve',...slot})}/>
+        :<AgendaEventos date={date} days={days}
+          courts={courts} events={data.events}
+          courtId={selectedCourt} showCanceled={showCanceled}
+          controls={controls} onAction={action}
+          onNew={day=>setModal({kind:'reserve',date:day,
+            courtId:selectedCourt})}/>}
+      </>}
     </>}
 
     {ready&&tab==='courts'&&<QuadrasLista courts={courts}
@@ -244,10 +278,20 @@ export default function Agenda({user,csrf}) {
     {['reserve','move'].includes(modal?.kind)&&
       <CadastroReserva {...modalProps}
         date={modal.date||date}
-        courtId={courtId} courts={activeCourts}
-        reservation={modal.event}
+        courtId={modal.courtId} start={modal.start} end={modal.end}
+        courts={activeCourts} reservation={modal.event}
         canReadClients={controls.clients}/>}
 
+
+    {modal?.kind==='event'&&<Modal title={dateLabel(modal.event.date)}
+      onClose={()=>setModal(null)}>
+      <div className="agenda-details">
+        <EventCard event={modal.event} controls={controls} onAction={action}
+          court={courts.find(c=>c.id===modal.event.courtId)}/>
+        {modal.event.note&&<p>
+          <strong>Observações:</strong> {modal.event.note}</p>}
+      </div>
+    </Modal>}
 
     {modal?.kind==='open-sale'&&<AbrirComandaReserva
       {...modalProps} event={modal.event}
