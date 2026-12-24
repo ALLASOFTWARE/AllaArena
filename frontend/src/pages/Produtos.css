@@ -21,35 +21,35 @@
 .stock-filter-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .stock-table-card {
   width: 100%; min-width: 0;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #dbe4e9);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 2px 8px #123b3c08;
+  box-shadow: 0 2px 8px #14243b08;
   overflow: hidden;
 }
 .stock-table { border-collapse: collapse; width: 100%; font-size: 13px; text-align: left; }
-.stock-table th { color: var(--text-muted, #64748b); font-size: 12px; font-weight: 600; background: var(--background, #eef4f8); padding: 13px 12px; white-space: nowrap; }
-.stock-table td { border-bottom: 1px solid var(--border, #dbe4e9); padding: 13px 12px; vertical-align: middle; overflow-wrap: anywhere; }
+.stock-table th { color: var(--text-muted); font-size: 13px; font-weight: 600; background: var(--background); padding: 13px 12px; white-space: nowrap; }
+.stock-table td { border-bottom: 1px solid var(--border); padding: 13px 12px; vertical-align: middle; overflow-wrap: anywhere; }
 .stock-table td:first-child { min-width: 145px; }
 .stock-table td[data-label="Ações"] { width: 1%; }
-.stock-table td > small { display: block; color: var(--text-muted, #64748b); margin-top: 4px; line-height: 1.4; }
+.stock-table td > small { display: block; color: var(--text-muted); margin-top: 4px; line-height: 1.4; }
 .stock-table td[data-label="Estoque atual"] strong { display: block; margin-bottom: 5px; }
 .stock-table td > button { margin: 0; }
 .stock-row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 220px; }
-.stock-row-actions button { font-size: 12px; min-height: 38px; padding: 8px 10px; white-space: nowrap; }
-.stock-badge { display: inline-flex; align-items: center; border-radius: 20px; padding: 4px 8px; font-size: 11px; font-weight: 600; line-height: 1.3; max-width: 100%; white-space: nowrap; }
+.stock-row-actions button { font-size: 13px; min-height: 38px; padding: 8px 10px; white-space: nowrap; }
+.stock-badge { display: inline-flex; align-items: center; border-radius: 20px; padding: 4px 8px; font-size: 12px; font-weight: 600; line-height: 1.3; max-width: 100%; white-space: nowrap; }
 .stock-badge.good { color: #166534; background: #dcfce7; }
 .stock-badge.warning { color: #854d0e; background: #fef3c7; }
 .stock-badge.danger { color: #991b1b; background: #fee2e2; }
-.stock-badge.muted { color: #475569; background: #e2e8f0; }
+.stock-badge.muted { color: var(--text-soft); background: #e2e8f0; }
 .stock-negative { color: #b91c1c; }
 .stock-positive { color: #047857; }
-.stock-empty { text-align: center; padding: 38px 16px; color: var(--text-muted, #64748b); margin: 0; }
+.stock-empty { text-align: center; padding: 38px 16px; color: var(--text-muted); margin: 0; }
 .stock-table-card > .financial-feedback { margin: 15px; }
-.stock-table-card > .paginacao-lista { padding: 12px 16px; border-top: 1px solid var(--border, #dbe4e9); }
+.stock-table-card > .paginacao-lista { padding: 12px 16px; border-top: 1px solid var(--border); }
 .stock-history-filter, .stock-pending {
   padding: 12px 16px; margin-bottom: 16px; border-radius: 9px;
-  border: 1px solid #a8ded3; background: #e8f8f4; color: #084b45;
+  border: 1px solid var(--border-strong); background: var(--primary-soft); color: var(--sidebar);
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
 }
 .stock-pending { border-color: #fcd34d; background: #fffbeb; color: #854d0e; }
@@ -61,13 +61,13 @@
 .stock-form input, .stock-form select { min-height: 44px; }
 .stock-form textarea { resize: vertical; }
 .stock-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.stock-note { color: var(--text-muted, #64748b); font-size: 13px; line-height: 1.5; margin: 0; }
+.stock-note { color: var(--text-muted); font-size: 13px; line-height: 1.5; margin: 0; }
 .stock-dialog-actions { justify-content: flex-end; }
-.stock-movement-context { display: grid; gap: 6px; padding: 12px 16px; background: var(--background, #f0f4f8); border-radius: 8px; margin-bottom: 16px; }
-.stock-movement-context span { color: var(--text-muted, #64748b); font-size: 14px; }
-.stock-preview { display: grid; gap: 6px; padding: 14px; background: #e6f7f3; border-radius: 8px; color: #07665c; }
+.stock-movement-context { display: grid; gap: 6px; padding: 12px 16px; background: var(--background); border-radius: 8px; margin-bottom: 16px; }
+.stock-movement-context span { color: var(--text-muted); font-size: 14px; }
+.stock-preview { display: grid; gap: 6px; padding: 14px; background: var(--primary-soft); border-radius: 8px; color: var(--primary); }
 .stock-preview strong { font-size: 22px; overflow-wrap: anywhere; }
-.stock-preview small { color: #3f6b65; }
+.stock-preview small { color: var(--primary); }
 .stock-alert { display: flex; align-items: flex-start; gap: 8px; color: #854d0e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5; margin: 0; }
 .stock-alert svg { flex-shrink: 0; margin-top: 1px; }
 @media (max-width: 1250px) {
@@ -78,9 +78,9 @@
   .stock-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stock-table thead { display: none; }
   .stock-table, .stock-table tbody { display: block; }
-  .stock-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; border-bottom: 1px solid var(--border, #dbe4e9); }
+  .stock-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; border-bottom: 1px solid var(--border); }
   .stock-table td, .stock-table td:first-child, .stock-table td[data-label="Ações"] { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; border: 0; width: auto; min-width: 0; }
-  .stock-table td::before { content: attr(data-label); color: var(--text-muted, #64748b); font-size: 11px; }
+  .stock-table td::before { content: attr(data-label); color: var(--text-muted); font-size: 12px; }
   .stock-table td[data-label="Produto"], .stock-table td[data-label="Categoria"], .stock-table td[data-label="Ações"], .stock-table td[data-label="Observação"] { grid-column: 1 / -1; }
   .stock-table td[data-label="Ações"]::before { display: none; }
   .stock-row-actions { min-width: 0; width: 100%; }
@@ -89,7 +89,7 @@
 }
 @media (max-width: 640px) {
   .stock-tabs { gap: 6px; justify-content: space-between; }
-  .stock-tabs button { flex: 1; min-width: 0; font-size: 12px; padding-left: 0; padding-right: 0; }
+  .stock-tabs button { flex: 1; min-width: 0; font-size: 13px; padding-left: 0; padding-right: 0; }
   .stock-toolbar button { flex: 1; min-height: 44px; }
   .stock-filters label:first-child { grid-column: 1 / -1; }
   .stock-filter-actions button { flex: 1; }
@@ -116,8 +116,8 @@
   padding: 4px;
   width: fit-content;
   max-width: 100%;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #dbe4e9);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 10px;
   margin-bottom: 16px;
 }
@@ -130,11 +130,11 @@
   white-space: nowrap;
 }
 .stock-page .stock-tabs button.active {
-  color: #07665c;
-  background: #c5f3e9;
+  color: var(--primary);
+  background: var(--primary-light);
 }
 .stock-page .stock-tabs button:focus-visible {
-  outline: 2px solid var(--primary, #087c72);
+  outline: 2px solid var(--primary-hover);
   outline-offset: 2px;
 }
 .stock-page .stock-toolbar {
@@ -149,8 +149,8 @@
 .stock-page .stock-filters-compact {
   display: block;
   padding: 12px 14px;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #dbe4e9);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 11px;
   margin-bottom: 14px;
 }
@@ -173,14 +173,14 @@
   flex-shrink: 0;
 }
 .stock-filter-toggle[aria-expanded="true"] {
-  color: #07665c;
-  background: #c5f3e9;
+  color: var(--primary);
+  background: var(--primary-light);
 }
 .stock-filter-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  border-top: 1px solid var(--border, #dbe4e9);
+  border-top: 1px solid var(--border);
   padding-top: 12px;
   margin-top: 12px;
 }
@@ -195,10 +195,10 @@
 }
 .stock-applied-filters span {
   padding: 4px 9px;
-  background: #e3f4f1;
-  color: #075e56;
+  background: var(--primary-soft);
+  color: var(--primary);
   border-radius: 20px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .stock-category-table td[data-label="Ações"] {
   min-width: 118px;
@@ -231,7 +231,7 @@
     padding: 10px 4px;
     flex: 1;
     min-width: 0;
-    font-size: 12px;
+    font-size: 13px;
   }
   .stock-page .stock-toolbar button {
     padding: 10px;
@@ -243,7 +243,7 @@
   }
   .stock-page .stock-toolbar button.secondary {
     flex: 1 1 0;
-    font-size: 12px;
+    font-size: 13px;
   }
   .stock-page .stock-filters-compact {
     padding: 12px;
@@ -260,7 +260,7 @@
   }
   .stock-filter-bar .stock-filter-actions button {
     padding: 8px 5px;
-    font-size: 12px;
+    font-size: 13px;
     min-width: 0;
   }
   .stock-filter-options {

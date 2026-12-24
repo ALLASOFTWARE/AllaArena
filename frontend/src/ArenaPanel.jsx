@@ -37,6 +37,26 @@ import { arenaPaths } from './routes/paths.js';
 const Agenda = React.lazy(() => import('./pages/Agenda.jsx'));
 import { hasPermission } from './utils/permissoes.js';
 
+// Organização do menu. Itens sem permissão já foram removidos da lista.
+const menuGroups = [
+  { label: null, ids: ['overview'] },
+  { label: 'Operação', ids: ['sales', 'agenda', 'associations', 'lessons'] },
+  { label: 'Financeiro', ids: ['cash', 'receivables', 'payables'] },
+  { label: 'Cadastros', ids: ['clients', 'products'] },
+  { label: 'Administração', ids: ['users', 'permissions', 'audit', 'settings'] },
+];
+
+// Atalhos do rodapé no celular, por ordem de uso no atendimento.
+const quickLabels = {
+  overview: 'Início',
+  sales: 'Comandas',
+  agenda: 'Agenda',
+  cash: 'Caixa',
+  clients: 'Clientes',
+  products: 'Estoque',
+  receivables: 'A receber',
+};
+
 const Aulas = React.lazy(() => import('./pages/Aulas.jsx'));
 
 export function ArenaPanel({
@@ -273,6 +293,8 @@ export function ArenaPanel({
       subtitle="Painel operacional"
       userName={user.name}
       menuItems={menuItems}
+      menuGroups={menuGroups}
+      quickLabels={quickLabels}
       activePage={currentPage}
       onNavigate={handleNavigation}
       onLogout={onLogout}

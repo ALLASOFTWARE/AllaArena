@@ -3,12 +3,15 @@ import React, { useEffect, useState } from 'react';
 
 import Sidebar from '../components/Sidebar.jsx';
 import Header from '../components/Header.jsx';
+import MobileTabbar from '../components/MobileTabbar.jsx';
 
 export default function DashboardLayout({
   title,
   subtitle,
   userName,
   menuItems = [],
+  menuGroups,
+  quickLabels,
   activePage,
   onNavigate,
   onLogout,
@@ -69,7 +72,7 @@ export default function DashboardLayout({
     <div
       className={`dashboard-layout ${
         collapsed ? 'sidebar-collapsed' : ''
-      }`}
+      } ${quickLabels ? 'has-tabbar' : ''}`}
     >
       {menuOpen && (
         <button
@@ -84,6 +87,7 @@ export default function DashboardLayout({
         title={title}
         subtitle={subtitle}
         menuItems={menuItems}
+        menuGroups={menuGroups}
         activePage={activePage}
         menuOpen={menuOpen}
         onNavigate={handleNavigation}
@@ -118,6 +122,17 @@ export default function DashboardLayout({
           {children}
         </div>
       </div>
+
+      {quickLabels && (
+        <MobileTabbar
+          menuItems={menuItems}
+          labels={quickLabels}
+          activePage={activePage}
+          menuOpen={menuOpen}
+          onNavigate={handleNavigation}
+          onOpenMenu={() => setMenuOpen(true)}
+        />
+      )}
     </div>
   );
 }

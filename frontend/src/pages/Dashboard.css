@@ -4,7 +4,7 @@
   gap: 17px;
   width: 100%;
   min-width: 0;
-  color: #07363a;
+  color: var(--sidebar);
 }
 
 .dashboard-page * {
@@ -36,7 +36,7 @@
 }
 
 .dash-welcome p {
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 14px;
 }
 
@@ -54,13 +54,13 @@
 }
 
 .dash-secondary {
-  background: #e2f0ef;
-  color: #07363a;
+  background: var(--primary-soft);
+  color: var(--sidebar);
 }
 
 .dash-primary,
 .dash-filter-bar button.selected {
-  background: #007c78;
+  background: var(--primary);
   color: white;
 }
 
@@ -71,9 +71,9 @@
 }
 
 .dash-filter-bar button:not(.selected) {
-  color: #475569;
+  color: var(--text-soft);
   background: white;
-  border: 1px solid #dce4ea;
+  border: 1px solid var(--border);
 }
 
 .dash-date-form,
@@ -82,9 +82,9 @@
 .dash-notice,
 .dash-shortcuts button {
   background: white;
-  border: 1px solid #dce4ea;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 2px 8px #16383e09;
+  box-shadow: 0 2px 8px #14243b09;
 }
 
 .dash-date-form {
@@ -111,8 +111,8 @@
   min-height: 44px;
   padding: 9px;
   background: white;
-  color: #172634;
-  border: 1px solid #cbd5e1;
+  color: var(--text);
+  border: 1px solid var(--border-input);
   border-radius: 7px;
   font-size: 16px;
 }
@@ -137,7 +137,7 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 13px;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .dash-metric > strong {
@@ -150,8 +150,8 @@
 
 .dash-metric small,
 .dash-alert-row small {
-  color: #687687;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: 13px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -171,7 +171,7 @@
 }
 
 .dash-metric.green > strong {
-  color: #007c78;
+  color: var(--primary);
 }
 
 .dash-metric.red .dash-icon {
@@ -188,10 +188,10 @@
   padding: 4px 0;
   min-height: 35px;
   background: transparent;
-  color: #007c78;
+  color: var(--primary);
   align-self: flex-start;
   margin-top: auto;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .dash-alert-grid {
@@ -216,7 +216,7 @@
 
 .dash-panel p {
   font-size: 13px;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .dash-alert-row {
@@ -225,7 +225,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 13px 0;
-  border-top: 1px solid #e4eaf0;
+  border-top: 1px solid var(--border);
   font-size: 13px;
 }
 
@@ -252,7 +252,7 @@
 }
 
 .dashboard-page .dash-shortcuts button {
-  color: #07363a;
+  color: var(--sidebar);
   justify-content: flex-start;
   padding: 15px;
   text-align: left;
@@ -263,7 +263,7 @@
 }
 
 .dash-shortcuts button:hover {
-  background: #edf8f7;
+  background: var(--primary-soft);
 }
 
 .dash-notice,
@@ -326,7 +326,7 @@
 
   .dash-metric-top {
     min-height: 39px;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .dash-icon {
@@ -347,7 +347,7 @@
   }
 
   .dashboard-page .dash-shortcuts button {
-    font-size: 12px;
+    font-size: 13px;
     padding: 10px;
   }
 }
