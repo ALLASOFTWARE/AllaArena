@@ -70,4 +70,21 @@ export default {
       '/enrollments/' + encodeURIComponent(id) + '/end',
       'PATCH', data, csrf
     ),
+
+  enrollmentCharges: (id, params) =>
+    api(
+      base + '/enrollments/' +
+      encodeURIComponent(id) +
+      '/charges?' + query(params)
+    ),
+
+  cancelEnrollmentCharge: (id, chargeId, data, csrf) =>
+    request(
+      '/enrollments/' +
+      encodeURIComponent(id) +
+      '/charges/' +
+      encodeURIComponent(chargeId) +
+      '/cancel',
+      'PATCH', data, csrf
+    ),
 };

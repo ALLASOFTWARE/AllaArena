@@ -1,4 +1,9 @@
 import {
+  chargeSelect,
+  serializeCharge,
+} from './cobrancaService.js';
+
+import {
   loadFinancialActor,
   withFinancialTransaction,
   auditFinancialOperation,
@@ -311,6 +316,7 @@ const enrollmentSelect = {
   lessonPlanId: true,
   billingKind: true,
   amount: true,
+  firstMonthAmount: true,
   dueDay: true,
   startDate: true,
   endDate: true,
@@ -373,6 +379,8 @@ function enrollmentJSON(row, today) {
   return {
     ...row,
     amount: row.amount.toFixed(2),
+    firstMonthAmount:
+      row.firstMonthAmount?.toFixed(2) ?? null,
     startDate: row.startDate.toISOString().slice(0, 10),
     endDate: row.endDate?.toISOString().slice(0, 10) ?? null,
     status: canceled ? 'CANCELED' : ended ? 'ENDED' : 'ACTIVE',
@@ -689,6 +697,13 @@ export async function createEnrollment(db, actor, input) {
       fail(400, 'Plano por aula não possui vencimento mensal');
     }
 
+    if (
+      plan.billingKind !== 'MONTHLY' &&
+      data.firstMonthAmount != null
+    ) {
+      fail(400, 'Plano por aula não possui primeira mensalidade');
+    }
+
     await assertEnrollmentAvailability(
       tx,
       actor,
@@ -705,6 +720,7 @@ export async function createEnrollment(db, actor, input) {
         lessonPlanId: plan.id,
         billingKind: plan.billingKind,
         amount,
+        firstMonthAmount: data.firstMonthAmount,
         dueDay,
         startDate: data.startDate,
       },
@@ -806,5 +822,181 @@ export async function endEnrollment(db, actor, id, input) {
     );
 
     return enrollmentJSON(row, today);
+  });
+}
+
+
+// FINANCEIRO DAS MATRÍCULAS
+
+export async function listEnrollmentCharges(
+  db,
+  actor,
+  enrollmentId,
+  input = {}
+) {
+  requireId(enrollmentId);
+
+  const context = await loadFinancialActor(
+    db, actor, ['lessons.read']
+  );
+
+  if (!context.permissions.includes('charges.read')) {
+    fail(403, 'Acesso negado');
+  }
+
+  const { page } = parse(
+    v.parseEnrollmentChargeQuery,
+    input
+  );
+
+  const enrollment = await db.lessonEnrollment.findUnique({
+    where: scoped(actor, enrollmentId),
+    select: { id: true },
+  });
+
+  if (!enrollment) {
+    fail(404, 'Matrícula não encontrada');
+  }
+
+  const rows = await db.charge.findMany({
+    where: {
+      arenaId: actor.arenaId,
+      originKind: 'LESSON_ENROLLMENT',
+
+      origin: {
+        lessonEnrollmentId: enrollmentId,
+      },
+    },
+
+    select: chargeSelect,
+
+    orderBy: [
+      { competenceDate: 'desc' },
+      { id: 'desc' },
+    ],
+
+    ...paginationOptions(page),
+  });
+
+  return paginatedResult(
+    rows.map(row => serializeCharge(row)),
+    page,
+    'charges'
+  );
+}
+
+export async function cancelLessonCharge(
+  db,
+  actor,
+  enrollmentId,
+  chargeId,
+  input
+) {
+  requireId(enrollmentId);
+  requireId(chargeId);
+
+  const data = parse(v.parseLessonChargeCancellation, input);
+
+  return write(db, actor, async tx => {
+    const context = await loadFinancialActor(
+      tx, actor, ['charges.cancel']
+    );
+
+    if (!context.permissions.includes('charges.read')) {
+      fail(403, 'Acesso negado');
+    }
+
+    const charge = await tx.charge.findFirst({
+      where: {
+        id: chargeId,
+        arenaId: actor.arenaId,
+        originKind: 'LESSON_ENROLLMENT',
+
+        origin: {
+          lessonEnrollmentId: enrollmentId,
+        },
+      },
+    });
+
+    if (!charge) {
+      fail(404, 'Mensalidade não encontrada');
+    }
+
+    const where = scoped(actor, chargeId);
+
+    if (charge.status === 'CANCELED') {
+      if (
+        charge.cancelKey === data.cancelKey &&
+        charge.canceledById === actor.userId &&
+        charge.cancelReason === data.cancelReason
+      ) {
+        return serializeCharge(
+          await tx.charge.findUniqueOrThrow({
+            where,
+            select: chargeSelect,
+          })
+        );
+      }
+
+      fail(409, 'Mensalidade já cancelada');
+    }
+
+    if (charge.version !== data.expectedVersion) {
+      fail(409, 'Mensalidade alterada. Atualize os dados');
+    }
+
+    if (
+      await tx.charge.findUnique({
+        where: {
+          arenaId_cancelKey: {
+            arenaId: actor.arenaId,
+            cancelKey: data.cancelKey,
+          },
+        },
+        select: { id: true },
+      })
+    ) {
+      fail(409, 'Chave de operação já utilizada');
+    }
+
+    if (
+      await tx.paymentAllocation.count({
+        where: {
+          arenaId: actor.arenaId,
+          chargeId,
+        },
+      })
+    ) {
+      fail(
+        409,
+        'Mensalidade com histórico de recebimentos não pode ser cancelada'
+      );
+    }
+
+    const row = await tx.charge.update({
+      where,
+
+      data: {
+        status: 'CANCELED',
+        version: { increment: 1 },
+        canceledAt: new Date(),
+        canceledById: actor.userId,
+        cancelReason: data.cancelReason,
+        cancelKey: data.cancelKey,
+      },
+
+      select: chargeSelect,
+    });
+
+    await auditFinancialOperation(
+      tx,
+      actor,
+      'CANCEL',
+      'Charge',
+      chargeId,
+      data.cancelReason
+    );
+
+    return serializeCharge(row);
   });
 }

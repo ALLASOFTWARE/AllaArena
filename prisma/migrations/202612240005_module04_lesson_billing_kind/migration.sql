@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TYPE "ChargeOriginKind"
+  ADD VALUE 'LESSON_ENROLLMENT';
+
+COMMIT;

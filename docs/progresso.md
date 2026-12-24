@@ -621,3 +621,19 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Próxima etapa: geração de mensalidades das aulas e integração com contas a receber.
 - Pagamentos por aula, horários das aulas e remuneração de professores permanecem pendentes.
 - Módulo 04 permanece EM DESENVOLVIMENTO.
+
+### 24/12/2026 — Módulo 04: mensalidades de aulas
+
+- Geração automática de mensalidades individuais por matrícula.
+- Valor contratado, primeira mensalidade personalizada e vencimento individual.
+- Ajuste do vencimento em meses curtos, preservação de competências e prevenção de cobranças duplicadas.
+- Cancelamento individual de mensalidades com auditoria, permissões e preservação do histórico.
+- Recebimentos parciais e integrais reutilizam o núcleo financeiro existente.
+- Mensalidades integradas ao caixa, contas a receber, ficha do cliente e dashboard.
+- Interface com histórico financeiro por matrícula, incluindo matrículas encerradas.
+- Migrations 202612240005, 202612240006 e 202612240007 aplicadas nos bancos de teste e desenvolvimento.
+- Prisma válido, 149 testes unitários aprovados, cinco suítes de integração e build aprovados.
+- Homologação manual confirmada: mensalidade de R$ 100,00, recebimento de R$ 50,00, saldo restante de R$ 50,00 e entrada correspondente no caixa.
+- Avisos de depreciação do pg e tamanho dos chunks do frontend permanecem pendentes.
+- Testes HTTP e browser automatizados específicos das mensalidades de aulas ainda pendentes.
+- Próximas etapas: horários das turmas, integração com agenda, cobrança por aula avulsa e remuneração dos professores.

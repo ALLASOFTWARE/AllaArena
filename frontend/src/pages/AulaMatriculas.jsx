@@ -2,10 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import {
   Plus, Search, RefreshCw, GraduationCap,
-  CalendarDays, SlidersHorizontal,
+  CalendarDays, SlidersHorizontal, Wallet, ArrowLeft,
 } from 'lucide-react';
 
 import Modal from '../components/Modal.jsx';
+import ModalFinanceiro from '../components/financeiro/ModalFinanceiro.jsx';
+import ReceberCobranca, {
+  readPendingPayment
+} from '../components/financeiro/ReceberCobranca.jsx';
+import cobrancas from '../services/cobrancaService.js';
+import '../components/financeiro/financeiro.css';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import service from '../services/aulaService.js';
 import clienteService from '../services/clienteService.js';
@@ -87,6 +93,7 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
   const [classId, setClassId] = useState('');
   const [planId, setPlanId] = useState('');
   const [amount, setAmount] = useState('');
+  const [firstMonthAmount, setFirstMonthAmount] = useState('');
   const [dueDay, setDueDay] = useState('');
   const [startDate, setStartDate] = useState(todayBrazil());
   const [validation, setValidation] = useState('');
@@ -191,6 +198,7 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
     const plan = plans.find(p => p.id === id);
 
     setPlanId(id);
+    setFirstMonthAmount('');
 
     setAmount(
       plan?.amount?.replace('.', ',') ?? ''
@@ -218,6 +226,21 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
       return;
     }
 
+    const firstAmount =
+      selectedPlan.billingKind === 'MONTHLY' &&
+      firstMonthAmount.trim()
+        ? normalizeMoney(firstMonthAmount)
+        : null;
+
+    if (
+      selectedPlan.billingKind === 'MONTHLY' &&
+      firstMonthAmount.trim() &&
+      !firstAmount
+    ) {
+      setValidation('Informe um valor inicial válido e maior que zero.');
+      return;
+    }
+
     const day = selectedPlan.billingKind === 'MONTHLY'
       ? Number(dueDay)
       : null;
@@ -240,6 +263,7 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
       lessonClassId: classId,
       lessonPlanId: planId,
       amount: normalized,
+      firstMonthAmount: firstAmount,
       dueDay: day,
       startDate,
     });
@@ -421,6 +445,21 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
         </label>
 
         {selectedPlan.billingKind === 'MONTHLY' && <label>
+          Primeira mensalidade (opcional)
+          <input
+            value={firstMonthAmount}
+            inputMode="decimal"
+            disabled={busy}
+            placeholder="Mesmo valor mensal"
+            onChange={e => setFirstMonthAmount(e.target.value)}
+          />
+
+          <span className="lessons-note">
+            Deixe em branco para cobrar o valor mensal integral.
+          </span>
+        </label>}
+
+        {selectedPlan.billingKind === 'MONTHLY' && <label>
           Dia de vencimento
           <input
             type="number"
@@ -530,7 +569,447 @@ function EndForm({ row, busy, error, onSave, onClose }) {
   </Modal>;
 }
 
-function EnrollmentCard({ row, canManage, busy, onEnd }) {
+
+function lessonChargeStatus(charge) {
+  if (charge.status === 'CANCELED') {
+    return ['Cancelada', 'inactive'];
+  }
+
+  if (charge.outstandingAmount === '0.00') {
+    return ['Quitada', 'active'];
+  }
+
+  const partial = charge.outstandingAmount !== charge.amount;
+
+  if (
+    charge.dueDate &&
+    charge.dueDate.slice(0, 10) < todayBrazil()
+  ) {
+    return [
+      partial ? 'Vencida · parcial' : 'Vencida',
+      'overdue',
+    ];
+  }
+
+  return [
+    partial ? 'Pagamento parcial' : 'Em aberto',
+    'pending',
+  ];
+}
+
+function EnrollmentCharges({
+  row, user, csrf, canCancel, onBack
+}) {
+  const canReceive = hasPermission(user, 'charges.read') &&
+    hasPermission(user, 'payments.receive');
+
+  const canReadCash =
+    hasPermission(user, 'cash.read') ||
+    hasPermission(user, 'cash.read.all');
+
+  const [receiving, setReceiving] = useState(false);
+  const [receive, setReceive] = useState(null);
+  const [receiptError, setReceiptError] = useState('');
+  const [pending, setPending] = useState(
+    () => Boolean(readPendingPayment(user))
+  );
+
+  const receivingRef = useRef(false);
+
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState(null);
+  const [cancellation, setCancellation] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  const executing = useRef(false);
+
+  const key = `${page}:${revision}`;
+  const current = result?.key === key ? result : null;
+  const rows = current?.data?.charges ?? [];
+  const loading = !current;
+
+  const refresh = () => setRevision(v => v + 1);
+
+  useEffect(() => {
+    let active = true;
+
+    service.enrollmentCharges(row.id, { page })
+      .then(data => {
+        if (active) setResult({ key, data });
+      })
+      .catch(err => {
+        if (active) {
+          setResult({
+            key,
+            error: financialError(err),
+          });
+        }
+      });
+
+    return () => { active = false; };
+  }, [row.id, key]);
+
+  async function openReceipt(charge) {
+    if (
+      !canReceive ||
+      receivingRef.current ||
+      receive !== null ||
+      cancellation ||
+      busy ||
+      loading
+    ) return;
+
+    receivingRef.current = true;
+    setReceiving(true);
+    setReceiptError('');
+    setFeedback('');
+
+    try {
+      if (readPendingPayment(user)) {
+        setPending(true);
+        setReceive([]);
+        return;
+      }
+
+      const response = await cobrancas.get(charge.id);
+      const latest = response.charge;
+
+      if (
+        latest.status !== 'ACTIVE' ||
+        latest.outstandingAmount === '0.00'
+      ) {
+        refresh();
+        setReceiptError(
+          'Esta mensalidade não possui saldo disponível.'
+        );
+        return;
+      }
+
+      setReceive([latest]);
+
+    } catch (err) {
+      setReceiptError(financialError(err));
+    } finally {
+      receivingRef.current = false;
+      setReceiving(false);
+    }
+  }
+
+  function closeReceipt() {
+    setReceive(null);
+    setPending(Boolean(readPendingPayment(user)));
+    refresh();
+  }
+
+  function openCancellation(charge) {
+    if (
+      !canCancel || busy || loading ||
+      receivingRef.current || receive !== null
+    ) return;
+
+    setActionError('');
+    setFeedback('');
+
+    setCancellation({
+      charge,
+      cancelReason: '',
+      cancelKey: crypto.randomUUID(),
+    });
+  }
+
+  async function cancelCharge(event) {
+    event.preventDefault();
+
+    if (
+      !canCancel ||
+      !cancellation ||
+      executing.current
+    ) return;
+
+    executing.current = true;
+    setBusy(true);
+    setActionError('');
+
+    try {
+      await service.cancelEnrollmentCharge(
+        row.id,
+        cancellation.charge.id,
+        {
+          expectedVersion: cancellation.charge.version,
+          cancelReason: cancellation.cancelReason.trim(),
+          cancelKey: cancellation.cancelKey,
+        },
+        csrf
+      );
+
+      setCancellation(null);
+      setFeedback('Mensalidade cancelada com sucesso.');
+      refresh();
+
+    } catch (err) {
+      setActionError(financialError(err));
+    } finally {
+      executing.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <div className="lessons-page">
+
+    <div className="lessons-toolbar">
+      <h2>Mensalidades</h2>
+
+      <div className="lessons-toolbar-actions">
+        <button type="button" className="secondary"
+          disabled={busy || receiving || receive !== null} onClick={onBack}>
+          <ArrowLeft size={16}/> Matrículas
+        </button>
+
+        <button type="button" className="secondary"
+          disabled={busy || loading || receiving || receive !== null || !!cancellation}
+          onClick={refresh}>
+          <RefreshCw size={16}/> Atualizar
+        </button>
+      </div>
+    </div>
+
+    <div className="lessons-card lessons-charge-student">
+      <div className="lessons-card-header">
+        <div className="lessons-avatar">
+          <GraduationCap size={22}/>
+        </div>
+
+        <div className="lessons-card-name">
+          <h3>{row.client.name}</h3>
+          <p className="lessons-note">
+            {row.lessonClass.name} · {row.lessonPlan.name}
+          </p>
+        </div>
+      </div>
+
+      <dl className="lessons-class-details">
+        <div>
+          <dt>Valor contratado</dt>
+          <dd>{formatMoney(row.amount)}</dd>
+        </div>
+
+        <div>
+          <dt>Vencimento</dt>
+          <dd>Dia {row.dueDay}</dd>
+        </div>
+
+        <div>
+          <dt>Situação da matrícula</dt>
+          <dd>{enrollmentLabel(row)}</dd>
+        </div>
+      </dl>
+    </div>
+
+    {feedback && <p className="financial-feedback success"
+      role="status">{feedback}</p>}
+
+    {receiptError &&
+      <p className="financial-feedback error"
+        role="alert">{receiptError}</p>}
+
+    {pending && canReceive &&
+      <div className="lessons-card lessons-charge-student">
+        <p>Existe um recebimento pendente de confirmação.</p>
+
+        <button type="button" className="secondary"
+          disabled={busy || receiving || !!cancellation || receive !== null}
+          onClick={() => setReceive([])}>
+          Retomar recebimento
+        </button>
+      </div>}
+
+    {loading
+      ? <p className="lessons-empty">Carregando mensalidades...</p>
+      : current.error
+        ? <p className="financial-feedback error"
+            role="alert">{current.error}</p>
+        : !rows.length
+          ? <p className="lessons-empty">
+              Nenhuma mensalidade gerada até o momento.
+            </p>
+          : <div className="lessons-grid">
+
+            {rows.map(charge => {
+              const [label, tone] = lessonChargeStatus(charge);
+
+              const competence = charge.competenceDate
+                ? charge.competenceDate.slice(0, 7)
+                    .split('-').reverse().join('/')
+                : 'Não informada';
+
+              const canceling =
+                cancellation?.charge.id === charge.id;
+
+              const allowCancel =
+                canCancel &&
+                charge.status === 'ACTIVE' &&
+                charge.paidAmount === '0.00' &&
+                !charge.hasPaymentHistory;
+
+              const allowReceive =
+                canReceive &&
+                charge.status === 'ACTIVE' &&
+                charge.outstandingAmount !== '0.00';
+
+              return <article className="lessons-card"
+                key={charge.id}>
+
+                <div className="lessons-card-header">
+                  <div className="lessons-avatar">
+                    <Wallet size={20}/>
+                  </div>
+
+                  <div className="lessons-card-name">
+                    <h3>{competence}</h3>
+                    <span className={'lessons-status ' + tone}>
+                      {label}
+                    </span>
+                  </div>
+                </div>
+
+                <dl className="lessons-class-details">
+                  <div>
+                    <dt>Vencimento</dt>
+                    <dd>{formatDate(charge.dueDate)}</dd>
+                  </div>
+
+                  <div>
+                    <dt>Recebido</dt>
+                    <dd>{formatMoney(charge.paidAmount)}</dd>
+                  </div>
+
+                  {charge.status !== 'CANCELED' && <div>
+                    <dt>Saldo em aberto</dt>
+                    <dd>
+                      {formatMoney(charge.outstandingAmount)}
+                    </dd>
+                  </div>}
+                </dl>
+
+                <div className="lessons-plan-value">
+                  <strong>{formatMoney(charge.amount)}</strong>
+                  <span>Mensalidade</span>
+                </div>
+
+                {charge.status === 'CANCELED' &&
+                  charge.cancelReason &&
+                  <p className="lessons-note">
+                    {charge.cancelReason}
+                  </p>}
+
+                {(allowReceive || allowCancel) && !canceling &&
+                  <div className="lessons-card-actions">
+
+                    {allowReceive && <button type="button"
+                      disabled={busy || receiving || receive !== null || !!cancellation}
+                      onClick={() => openReceipt(charge)}>
+                      <Wallet size={16}/> Receber
+                    </button>}
+
+                    {allowCancel && <button type="button"
+                      className="secondary"
+                      disabled={busy || receiving || receive !== null || !!cancellation}
+                      onClick={() => openCancellation(charge)}>
+                      Cancelar mensalidade
+                    </button>}
+
+                  </div>}
+
+                {canceling && <form
+                  className="lessons-charge-cancel"
+                  onSubmit={cancelCharge}>
+
+                  <strong>Cancelar esta mensalidade?</strong>
+
+                  <p className="lessons-note">
+                    A matrícula continuará vigente conforme
+                    sua situação atual. Esta competência não
+                    será gerada novamente.
+                  </p>
+
+                  <label>
+                    Motivo (opcional)
+                    <textarea
+                      value={cancellation.cancelReason}
+                      maxLength={1000}
+                      disabled={busy}
+                      onChange={e => setCancellation(prev => ({
+                        ...prev,
+                        cancelReason: e.target.value,
+                      }))}
+                    />
+                  </label>
+
+                  {actionError &&
+                    <p className="financial-feedback error"
+                      role="alert">{actionError}</p>}
+
+                  <div className="lessons-card-actions">
+                    <button type="button" className="secondary"
+                      disabled={busy} onClick={() => {
+                        setCancellation(null);
+                        setActionError('');
+                      }}>
+                      Voltar
+                    </button>
+
+                    <button type="submit"
+                      className="lessons-danger-button"
+                      disabled={busy}>
+                      {busy ? 'Cancelando...' : 'Confirmar'}
+                    </button>
+                  </div>
+                </form>}
+
+              </article>;
+            })}
+
+          </div>}
+
+    {(page > 1 || current?.data?.hasMore) &&
+      <PaginacaoLista
+        page={page}
+        hasMore={!!current?.data?.hasMore}
+        loading={loading || busy || receiving || receive !== null || !!cancellation}
+        onPageChange={setPage}
+      />}
+
+    {receive !== null && canReceive &&
+      <ModalFinanceiro label="Receber mensalidade"
+        locked onClose={() => {}}>
+        <ReceberCobranca
+          user={user}
+          csrf={csrf}
+          charges={receive}
+          canReadCash={canReadCash}
+          canReadClients={hasPermission(user, 'clients.read')}
+          onClose={closeReceipt}
+          onResult={(_, success) => {
+            if (success) {
+              closeReceipt();
+              setFeedback('Recebimento confirmado.');
+            } else {
+              refresh();
+            }
+          }}
+        />
+      </ModalFinanceiro>}
+
+  </div>;
+}
+
+function EnrollmentCard({
+  row, canManage, canReadCharges,
+  busy, onEnd, onCharges
+}) {
   return <article className="lessons-card">
     <div className="lessons-card-header">
       <div className="lessons-avatar">
@@ -586,8 +1065,22 @@ function EnrollmentCard({ row, canManage, busy, onEnd }) {
         Vencimento: dia {row.dueDay}
       </p>}
 
-    {canManage && row.status === 'ACTIVE' &&
+    {row.firstMonthAmount != null &&
+      <p className="lessons-note">
+        Primeira mensalidade: {formatMoney(row.firstMonthAmount)}
+      </p>}
+
+    {((canReadCharges && row.billingKind === 'MONTHLY') ||
+      (canManage && row.status === 'ACTIVE')) &&
       <div className="lessons-card-actions">
+
+        {canReadCharges && row.billingKind === 'MONTHLY' &&
+          <button type="button" disabled={busy}
+            onClick={() => onCharges(row)}>
+            <Wallet size={16}/> Mensalidades
+          </button>}
+
+        {canManage && row.status === 'ACTIVE' &&
         <button type="button" className="secondary"
           disabled={busy}
           onClick={() => onEnd(row)}>
@@ -597,13 +1090,21 @@ function EnrollmentCard({ row, canManage, busy, onEnd }) {
             : row.scheduledStart
               ? 'Encerrar ou cancelar'
               : 'Encerrar'}
-        </button>
+        </button>}
       </div>}
   </article>;
 }
 
 export default function AulaMatriculas({ user, csrf }) {
   const canManage = hasPermission(user, 'lessons.manage');
+  const canReadCharges = hasPermission(user, 'charges.read');
+  const canCancelCharges =
+    canManage &&
+    canReadCharges &&
+    hasPermission(user, 'charges.cancel');
+
+  const [chargesEnrollment, setChargesEnrollment] = useState(null);
+
   const canReadClients = hasPermission(user, 'clients.read');
 
   const [draft, setDraft] = useState('');
@@ -712,6 +1213,20 @@ export default function AulaMatriculas({ user, csrf }) {
     }
   }
 
+  if (chargesEnrollment && canReadCharges) {
+    return <EnrollmentCharges
+      key={chargesEnrollment.id}
+      row={chargesEnrollment}
+      user={user}
+      csrf={csrf}
+      canCancel={canCancelCharges}
+      onBack={() => {
+        setChargesEnrollment(null);
+        refresh();
+      }}
+    />;
+  }
+
   return <div className="lessons-page">
     {feedback && <p className="financial-feedback success"
       role="status">{feedback}</p>}
@@ -800,6 +1315,8 @@ export default function AulaMatriculas({ user, csrf }) {
               row={row}
               busy={busy}
               canManage={canManage}
+              canReadCharges={canReadCharges}
+              onCharges={setChargesEnrollment}
               onEnd={r => openModal('end', r)}
             />)}
           </div>}

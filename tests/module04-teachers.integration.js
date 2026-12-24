@@ -1,4 +1,28 @@
 import * as lessons from '../src/services/aulaService.js';
+import {
+  createCashRegister as createLessonTestRegister,
+  openCashSession as openLessonTestSession,
+} from '../src/services/caixaService.js';
+
+import {
+  receivePayment as receiveLessonTestPayment,
+} from '../src/services/pagamentoService.js';
+
+import {
+  getCharge as getLessonTestCharge,
+  getChargeSummary as getLessonTestSummary,
+} from '../src/services/cobrancaService.js';
+
+import {
+  previewClientPayment as previewLessonTestPayment,
+} from '../src/services/recebimentoClienteService.js';
+
+
+import {
+  generateLessonInvoices,
+  generateLessonEnrollment,
+} from '../src/services/geracaoMensalidadeAulaService.js';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -1130,6 +1154,777 @@ test('professores: cadastro, edição, permissões, auditoria e isolamento', asy
       assert.equal(await tx.payable.count({
         where: { arenaId: actor.arenaId },
       }), 0);
+
+      // MENSALIDADES DE AULAS: INTEGRIDADE FINANCEIRA
+
+      const billingMonth = new Date(baseDate);
+      billingMonth.setUTCDate(1);
+
+      const billingCompetence =
+        billingMonth.toISOString().slice(0, 10);
+
+      const billingDueDate = testDate(0);
+
+      await tx.lessonEnrollment.update({
+        where: {
+          arenaId_id: {
+            arenaId: actor.arenaId,
+            id: negotiated.id,
+          },
+        },
+        data: { firstMonthAmount: '80.25' },
+      });
+
+      async function insertLessonOrigin(overrides = {}) {
+        const data = {
+          id: randomUUID(),
+          arenaId: actor.arenaId,
+          enrollmentId: negotiated.id,
+          competenceDate: billingCompetence,
+          ...overrides,
+        };
+
+        await tx.$executeRaw`
+          INSERT INTO "ChargeOrigin" (
+            "id",
+            "arenaId",
+            "kind",
+            "operationKey",
+            "lessonEnrollmentId",
+            "lessonCompetenceDate"
+          ) VALUES (
+            ${data.id}::uuid,
+            ${data.arenaId}::uuid,
+            'LESSON_ENROLLMENT',
+            ${randomUUID()},
+            ${data.enrollmentId}::uuid,
+            ${data.competenceDate}::date
+          )
+        `;
+
+        return data.id;
+      }
+
+      async function insertLessonCharge(originId, overrides = {}) {
+        const data = {
+          id: randomUUID(),
+          clientId: studentA.id,
+          category: 'TUITION',
+          amount: '80.25',
+          competenceDate: billingCompetence,
+          dueDate: billingDueDate,
+          ...overrides,
+        };
+
+        await tx.$executeRaw`
+          INSERT INTO "Charge" (
+            "id",
+            "arenaId",
+            "originId",
+            "originKind",
+            "clientId",
+            "debtorKey",
+            "category",
+            "description",
+            "amount",
+            "competenceDate",
+            "dueDate",
+            "updatedAt"
+          ) VALUES (
+            ${data.id}::uuid,
+            ${actor.arenaId}::uuid,
+            ${originId}::uuid,
+            'LESSON_ENROLLMENT',
+            ${data.clientId}::uuid,
+            ${data.clientId},
+            ${data.category}::"ChargeCategory",
+            'Mensalidade de aula',
+            ${data.amount}::numeric,
+            ${data.competenceDate}::date,
+            ${data.dueDate}::date,
+            CURRENT_TIMESTAMP
+          )
+        `;
+
+        return data.id;
+      }
+
+      async function rejectBilling(action, code) {
+        await tx.$executeRawUnsafe('SAVEPOINT lesson_billing_check');
+
+        try {
+          await assert.rejects(
+            action(),
+            error =>
+              String(error.meta?.code) === code ||
+              error.message.includes('Code: `' + code + '`')
+          );
+        } finally {
+          await tx.$executeRawUnsafe(
+            'ROLLBACK TO SAVEPOINT lesson_billing_check'
+          );
+
+          await tx.$executeRawUnsafe(
+            'RELEASE SAVEPOINT lesson_billing_check'
+          );
+        }
+      }
+
+      // Mensalidade válida.
+
+      const lessonOriginId = await insertLessonOrigin();
+
+      const lessonChargeId = await insertLessonCharge(
+        lessonOriginId
+      );
+
+      const lessonCharge = await tx.charge.findUnique({
+        where: {
+          arenaId_id: {
+            arenaId: actor.arenaId,
+            id: lessonChargeId,
+          },
+        },
+      });
+
+      assert.equal(lessonCharge.amount.toFixed(2), '80.25');
+      assert.equal(lessonCharge.category, 'TUITION');
+      assert.equal(lessonCharge.originKind, 'LESSON_ENROLLMENT');
+      assert.equal(lessonCharge.clientId, studentA.id);
+
+      // Primeira mensalidade personalizada deve ser positiva.
+
+      await rejectBilling(async () => {
+        await tx.$executeRaw`
+          UPDATE "LessonEnrollment"
+          SET "firstMonthAmount" = 0
+          WHERE "id" = ${negotiated.id}::uuid
+        `;
+      }, '23514');
+
+      // Plano por aula não admite primeira mensalidade.
+
+      await rejectBilling(async () => {
+        await tx.$executeRaw`
+          UPDATE "LessonEnrollment"
+          SET "firstMonthAmount" = 20
+          WHERE "id" = ${secondStudent.id}::uuid
+        `;
+      }, '23514');
+
+      // Impede duplicidade por matrícula e competência.
+
+      await rejectBilling(
+        () => insertLessonOrigin(),
+        '23505'
+      );
+
+      // Impede origem financeira vinculada a outra arena.
+
+      await rejectBilling(
+        () => insertLessonOrigin({
+          arenaId: other.arenaId,
+        }),
+        '23503'
+      );
+
+      // Origem exige matrícula e primeiro dia da competência.
+
+      await rejectBilling(
+        () => insertLessonOrigin({
+          enrollmentId: null,
+        }),
+        '23514'
+      );
+
+      await rejectBilling(
+        () => insertLessonOrigin({
+          competenceDate: billingCompetence.slice(0, 7) + '-02',
+        }),
+        '23514'
+      );
+
+      // Uma única cobrança por origem.
+
+      await rejectBilling(
+        () => insertLessonCharge(lessonOriginId, {
+          clientId: studentB.id,
+        }),
+        '23505'
+      );
+
+      // Origem sem cobrança é recusada pela restrição diferida.
+
+      await rejectBilling(async () => {
+        await insertLessonOrigin({
+          enrollmentId: studentEnrollment.id,
+        });
+
+        await tx.$executeRawUnsafe(
+          'SET CONSTRAINTS "ChargeOrigin_lesson_consistency" IMMEDIATE'
+        );
+      }, '23514');
+
+      // Cobrança precisa pertencer ao aluno da matrícula.
+
+      await rejectBilling(async () => {
+        const origin = await insertLessonOrigin({
+          enrollmentId: studentEnrollment.id,
+        });
+
+        await insertLessonCharge(origin, {
+          clientId: studentB.id,
+        });
+
+        await tx.$executeRawUnsafe(
+          'SET CONSTRAINTS "ChargeOrigin_lesson_consistency" IMMEDIATE'
+        );
+      }, '23514');
+
+      // Matrícula por aula não pode originar mensalidade.
+
+      await rejectBilling(async () => {
+        const origin = await insertLessonOrigin({
+          enrollmentId: secondStudent.id,
+        });
+
+        await insertLessonCharge(origin, {
+          clientId: studentB.id,
+        });
+
+        await tx.$executeRawUnsafe(
+          'SET CONSTRAINTS "ChargeOrigin_lesson_consistency" IMMEDIATE'
+        );
+      }, '23514');
+
+      // Histórico financeiro não pode ter o valor alterado.
+
+      await rejectBilling(async () => {
+        await tx.$executeRaw`
+          UPDATE "Charge"
+          SET "amount" = 90
+          WHERE "id" = ${lessonChargeId}::uuid
+        `;
+      }, '23514');
+
+      // Cobrança e origem não podem ser excluídas.
+
+      await rejectBilling(async () => {
+        await tx.$executeRaw`
+          DELETE FROM "Charge"
+          WHERE "id" = ${lessonChargeId}::uuid
+        `;
+      }, '23514');
+
+      await rejectBilling(async () => {
+        await tx.$executeRaw`
+          DELETE FROM "ChargeOrigin"
+          WHERE "id" = ${lessonOriginId}::uuid
+        `;
+      }, '23514');
+
+      // MENSALIDADES DE AULAS: GERAÇÃO AUTOMÁTICA
+
+      const billingClass = await lessons.createClass(db, actor, {
+        name: 'Turma de mensalidades',
+        modality: 'Beach Tennis',
+        kind: 'COLLECTIVE',
+      });
+
+      const previousMonth = new Date(baseDate);
+      previousMonth.setUTCDate(1);
+      previousMonth.setUTCMonth(
+        previousMonth.getUTCMonth() - 1
+      );
+
+      const previousCompetence =
+        previousMonth.toISOString().slice(0, 10);
+
+      previousMonth.setUTCDate(15);
+
+      const billingEnrollmentInput = {
+        clientId: studentA.id,
+        lessonClassId: billingClass.id,
+        lessonPlanId: monthlyPlan.id,
+        startDate: previousMonth.toISOString().slice(0, 10),
+        amount: '130.50',
+        firstMonthAmount: '80.25',
+        dueDay: 31,
+      };
+
+      const billingEnrollment =
+        await lessons.createEnrollment(
+          db, actor, billingEnrollmentInput
+        );
+
+      assert.equal(billingEnrollment.amount, '130.50');
+      assert.equal(billingEnrollment.firstMonthAmount, '80.25');
+
+      // Plano por aula não admite valor inicial de mensalidade.
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...billingEnrollmentInput,
+          clientId: studentB.id,
+          lessonPlanId: perClassPlan.id,
+          dueDay: null,
+        }),
+        /não possui primeira mensalidade/
+      );
+
+      // Alteração de plano não modifica o contrato da matrícula.
+
+      const currentPlan = await tx.lessonPlan.findUnique({
+        where: {
+          arenaId_id: {
+            arenaId: actor.arenaId,
+            id: monthlyPlan.id,
+          },
+        },
+      });
+
+      await lessons.updatePlan(db, actor, monthlyPlan.id, {
+        ...monthlyInput,
+        amount: '999.00',
+        dueDay: 1,
+        active: true,
+        expectedVersion: currentPlan.version,
+      });
+
+      const generated = await generateLessonEnrollment(
+        db,
+        actor.arenaId,
+        billingEnrollment.id
+      );
+
+      assert.equal(generated, 2);
+
+      const billingCharges = await tx.charge.findMany({
+        where: {
+          arenaId: actor.arenaId,
+          origin: {
+            lessonEnrollmentId: billingEnrollment.id,
+          },
+        },
+        orderBy: { competenceDate: 'asc' },
+      });
+
+      assert.equal(billingCharges.length, 2);
+
+      assert.equal(
+        billingCharges[0].amount.toFixed(2),
+        '80.25'
+      );
+
+      assert.equal(
+        billingCharges[1].amount.toFixed(2),
+        '130.50'
+      );
+
+      assert.equal(
+        billingCharges[0].competenceDate
+          .toISOString().slice(0, 10),
+        previousCompetence
+      );
+
+      assert.equal(
+        billingCharges[1].competenceDate
+          .toISOString().slice(0, 10),
+        billingCompetence
+      );
+
+      for (const charge of billingCharges) {
+        assert.equal(charge.category, 'TUITION');
+        assert.equal(charge.originKind, 'LESSON_ENROLLMENT');
+        assert.equal(charge.clientId, studentA.id);
+      }
+
+      // Reexecução não duplica mensalidades.
+
+      assert.equal(
+        await generateLessonEnrollment(
+          db, actor.arenaId, billingEnrollment.id
+        ),
+        0
+      );
+
+      // Competência já existente, mesmo criada anteriormente,
+      // permanece ocupada.
+
+      assert.equal(
+        await generateLessonInvoices(
+          tx, actor.arenaId, negotiated.id
+        ),
+        0
+      );
+
+      // Planos por aula, matrículas canceladas e futuras.
+
+      for (const id of [
+        secondStudent.id,
+        canceledFuture.id,
+        nextEnrollment.id,
+      ]) {
+        assert.equal(
+          await generateLessonInvoices(
+            tx, actor.arenaId, id
+          ),
+          0
+        );
+      }
+
+      // Uma matrícula de outra arena não pode ser utilizada.
+
+      assert.equal(
+        await generateLessonEnrollment(
+          db, other.arenaId, billingEnrollment.id
+        ),
+        0
+      );
+
+      // Consulta e cancelamento de mensalidades pelo serviço.
+
+      {
+        const listing = await lessons.listEnrollmentCharges(
+          db, actor, billingEnrollment.id
+        );
+
+        assert.equal(listing.charges.length, 2);
+
+        assert.deepEqual(
+          listing.charges.map(c => c.id).sort(),
+          billingCharges.map(c => c.id).sort()
+        );
+
+        // Isolamento entre arenas.
+
+        await assert.rejects(
+          lessons.listEnrollmentCharges(
+            db, other, billingEnrollment.id
+          )
+        );
+
+        const charge = await tx.charge.findUniqueOrThrow({
+          where: {
+            arenaId_id: {
+              arenaId: actor.arenaId,
+              id: billingCharges[0].id,
+            },
+          },
+        });
+
+        const enrollmentBefore =
+          await tx.lessonEnrollment.findUniqueOrThrow({
+            where: {
+              arenaId_id: {
+                arenaId: actor.arenaId,
+                id: billingEnrollment.id,
+              },
+            },
+          });
+
+        const cancellation = {
+          expectedVersion: charge.version,
+          cancelReason: 'Cancelamento sintético de teste',
+          cancelKey: randomUUID(),
+        };
+
+        // Usuário sem autorização não pode cancelar.
+
+        await assert.rejects(
+          lessons.cancelLessonCharge(
+            db, restricted, billingEnrollment.id,
+            charge.id, cancellation
+          ),
+          /Acesso negado/
+        );
+
+        // Matrícula incorreta.
+
+        await assert.rejects(
+          lessons.cancelLessonCharge(
+            db, actor, randomUUID(),
+            charge.id, cancellation
+          )
+        );
+
+        // Outra arena.
+
+        await assert.rejects(
+          lessons.cancelLessonCharge(
+            db, other, billingEnrollment.id,
+            charge.id, cancellation
+          )
+        );
+
+        // Versão desatualizada.
+
+        await assert.rejects(
+          lessons.cancelLessonCharge(
+            db, actor, billingEnrollment.id,
+            charge.id, {
+              ...cancellation,
+              expectedVersion: charge.version + 1,
+            }
+          )
+        );
+
+        // Cancelamento autorizado.
+
+        await lessons.cancelLessonCharge(
+          db, actor, billingEnrollment.id,
+          charge.id, cancellation
+        );
+
+        // Repetição da mesma operação deve ser idempotente.
+
+        await lessons.cancelLessonCharge(
+          db, actor, billingEnrollment.id,
+          charge.id, cancellation
+        );
+
+        const canceled = await tx.charge.findUniqueOrThrow({
+          where: {
+            arenaId_id: {
+              arenaId: actor.arenaId,
+              id: charge.id,
+            },
+          },
+        });
+
+        assert.equal(canceled.status, 'CANCELED');
+        assert.equal(canceled.version, charge.version + 1);
+
+        const enrollmentAfter =
+          await tx.lessonEnrollment.findUniqueOrThrow({
+            where: {
+              arenaId_id: {
+                arenaId: actor.arenaId,
+                id: billingEnrollment.id,
+              },
+            },
+          });
+
+        assert.equal(
+          enrollmentAfter.status,
+          enrollmentBefore.status
+        );
+
+        assert.equal(await tx.auditEvent.count({
+          where: {
+            arenaId: actor.arenaId,
+            entity: 'Charge',
+            entityId: charge.id,
+            action: 'CANCEL',
+          },
+        }), 1);
+      }
+
+      assert.equal(
+        await generateLessonInvoices(
+          tx, actor.arenaId, billingEnrollment.id
+        ),
+        0
+      );
+
+      assert.equal(await tx.charge.count({
+        where: {
+          arenaId: actor.arenaId,
+          origin: {
+            lessonEnrollmentId: billingEnrollment.id,
+          },
+        },
+      }), 2);
+
+
+      // Recebimento parcial e integral de mensalidade de aula.
+
+      {
+        const before = await getLessonTestCharge(
+          db, actor, billingCharges[1].id
+        );
+
+        assert.equal(before.category, 'TUITION');
+        assert.equal(before.status, 'ACTIVE');
+        assert.equal(before.paidAmount, '0.00');
+
+        const cents = value =>
+          BigInt(value.replace('.', ''));
+
+        const money = value => {
+          const str = value.toString().padStart(3, '0');
+          return str.slice(0, -2) + '.' + str.slice(-2);
+        };
+
+        const total = cents(before.amount);
+
+        assert.ok(total > 1n);
+
+        const firstAmount = money(total / 2n);
+        const secondAmount = money(total - total / 2n);
+
+        const summaryBefore = await getLessonTestSummary(
+          db, actor, { clientId: before.clientId }
+        );
+
+        // A mensalidade integra o saldo mensal do cliente.
+
+        const preview = await previewLessonTestPayment(
+          db, actor, {
+            clientId: before.clientId,
+            scope: 'MONTHLY',
+            amount: summaryBefore.monthlyOutstandingAmount,
+          }
+        );
+
+        assert.deepEqual(
+          preview.allocations.find(
+            allocation => allocation.chargeId === before.id
+          ),
+          {
+            chargeId: before.id,
+            amount: before.amount,
+          }
+        );
+
+        const register = await createLessonTestRegister(
+          db, actor, { name: 'Caixa teste mensalidades' }
+        );
+
+        const session = await openLessonTestSession(
+          db, actor, {
+            cashRegisterId: register.id,
+            openingAmount: '0.00',
+            openingKey: randomUUID(),
+          }
+        );
+
+        const movementCount = await tx.cashMovement.count({
+          where: {
+            arenaId: actor.arenaId,
+            type: 'RECEIPT',
+          },
+        });
+
+        const makePayment = amount => ({
+          sessionId: session.id,
+          method: 'PIX',
+          amount,
+          tenderedAmount: amount,
+          changeAmount: '0.00',
+          operationKey: randomUUID(),
+          allocations: [{
+            chargeId: before.id,
+            amount,
+          }],
+        });
+
+        // Pagamento parcial.
+
+        const firstInput = makePayment(firstAmount);
+
+        const firstPayment = await receiveLessonTestPayment(
+          db, actor, firstInput
+        );
+
+        assert.equal(firstPayment.amount, firstAmount);
+        assert.equal(firstPayment.payerClientId, before.clientId);
+
+        // Reexecutar a operação não gera outro pagamento.
+
+        assert.equal(
+          (await receiveLessonTestPayment(
+            db, actor, firstInput
+          )).id,
+          firstPayment.id
+        );
+
+        const partial = await getLessonTestCharge(
+          db, actor, before.id
+        );
+
+        assert.equal(partial.financialStatus, 'PARTIAL');
+        assert.equal(partial.paidAmount, firstAmount);
+        assert.equal(partial.outstandingAmount, secondAmount);
+        assert.equal(partial.hasPaymentHistory, true);
+
+        // Mensalidade com recebimento não pode ser cancelada.
+
+        await assert.rejects(
+          lessons.cancelLessonCharge(
+            db, actor, billingEnrollment.id,
+            before.id, {
+              expectedVersion: partial.version,
+              cancelKey: randomUUID(),
+              cancelReason: 'Teste de bloqueio',
+            }
+          ),
+          /recebimento/i
+        );
+
+        // Quitação do saldo restante.
+
+        const finalPayment = await receiveLessonTestPayment(
+          db, actor, makePayment(secondAmount)
+        );
+
+        assert.equal(finalPayment.amount, secondAmount);
+
+        const paid = await getLessonTestCharge(
+          db, actor, before.id
+        );
+
+        assert.equal(paid.financialStatus, 'PAID');
+        assert.equal(paid.paidAmount, before.amount);
+        assert.equal(paid.outstandingAmount, '0.00');
+
+        // Os dois pagamentos integram o caixa.
+
+        assert.equal(await tx.cashMovement.count({
+          where: {
+            arenaId: actor.arenaId,
+            type: 'RECEIPT',
+          },
+        }), movementCount + 2);
+
+        // O histórico da matrícula apresenta a quitação.
+
+        const history = await lessons.listEnrollmentCharges(
+          db, actor, billingEnrollment.id
+        );
+
+        assert.equal(
+          history.charges.find(
+            charge => charge.id === before.id
+          ).financialStatus,
+          'PAID'
+        );
+
+        const summaryAfter = await getLessonTestSummary(
+          db, actor, { clientId: before.clientId }
+        );
+
+        assert.equal(
+          summaryAfter.monthlyOutstandingAmount,
+          money(cents(summaryBefore.monthlyOutstandingAmount) - total)
+        );
+
+        assert.equal(
+          summaryAfter.nonMonthlyOutstandingAmount,
+          summaryBefore.nonMonthlyOutstandingAmount
+        );
+      }
+
+      // Auditoria automática.
+
+      assert.equal(await tx.auditEvent.count({
+        where: {
+          arenaId: actor.arenaId,
+          systemActor: 'LESSON_RECURRENCE',
+          entity: 'Charge',
+          action: 'CREATE',
+        },
+      }), 2);
 
       await tx.$executeRawUnsafe(
         'SET CONSTRAINTS ALL IMMEDIATE'

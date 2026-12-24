@@ -378,3 +378,48 @@
   border-radius: 8px;
   padding: 12px;
 }
+
+/* Mensalidades de alunos */
+
+.lessons-charge-student {
+  margin-bottom: 20px;
+}
+
+.lessons-status.overdue {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.lessons-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.lessons-charge-cancel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  margin-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.lessons-charge-cancel label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.lessons-charge-cancel textarea {
+  width: 100%;
+  min-height: 80px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.lessons-charge-cancel .lessons-danger-button {
+  background: #b91c1c;
+  color: #fff;
+  border-color: #b91c1c;
+}

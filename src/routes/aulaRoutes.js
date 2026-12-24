@@ -118,5 +118,26 @@ export function createLessonsRouter({ config, database }) {
     'enrollment'
   ));
 
+  router.get('/enrollments/:id/charges', handle(r =>
+    lessons.listEnrollmentCharges(
+      database, r.actor, r.params.id, r.query
+    )
+  ));
+
+  router.patch(
+    '/enrollments/:id/charges/:chargeId/cancel',
+    manage,
+    handle(r =>
+      lessons.cancelLessonCharge(
+        database,
+        r.actor,
+        r.params.id,
+        r.params.chargeId,
+        r.body
+      ),
+      'charge'
+    )
+  );
+
   return router;
 }

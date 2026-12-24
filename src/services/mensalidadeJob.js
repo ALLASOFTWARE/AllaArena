@@ -1,4 +1,8 @@
 import {
+  generateLessonEnrollment,
+} from './geracaoMensalidadeAulaService.js';
+
+import {
   generateMembership,
 } from './geracaoMensalidadeService.js';
 
@@ -77,6 +81,78 @@ export async function runMembershipGeneration(
   return result;
 }
 
+export async function runLessonGeneration(
+  db,
+  {
+    logger = console,
+    shouldStop = () => false,
+    generate = generateLessonEnrollment,
+  } = {}
+) {
+  let cursor = null;
+
+  const result = {
+    processed: 0,
+    generated: 0,
+    failures: 0,
+  };
+
+  const today = todayBrazil();
+
+  while (!shouldStop()) {
+    const enrollments = await db.lessonEnrollment.findMany({
+      where: {
+        billingKind: 'MONTHLY',
+        status: { not: 'CANCELED' },
+        startDate: { lte: today },
+
+        ...(cursor
+          ? { id: { gt: cursor } }
+          : {}),
+      },
+
+      orderBy: { id: 'asc' },
+
+      select: {
+        id: true,
+        arenaId: true,
+      },
+
+      take: 50,
+    });
+
+    if (!enrollments.length) break;
+
+    for (const enrollment of enrollments) {
+      if (shouldStop()) return result;
+
+      try {
+        result.generated += await generate(
+          db,
+          enrollment.arenaId,
+          enrollment.id
+        );
+      } catch (error) {
+        result.failures++;
+
+        logger.error('Falha na geração de mensalidade de aula', {
+          arenaId: enrollment.arenaId,
+          enrollmentId: enrollment.id,
+          code: error.code ?? 'ERROR',
+        });
+      }
+
+      result.processed++;
+    }
+
+    cursor = enrollments.at(-1).id;
+
+    if (enrollments.length < 50) break;
+  }
+
+  return result;
+}
+
 export function startMembershipGenerationJob(
   db,
   { logger = console } = {}
@@ -87,16 +163,25 @@ export function startMembershipGenerationJob(
   function tick() {
     if (stopped || running) return;
 
-    running = runMembershipGeneration(db, {
-      logger,
-      shouldStop: () => stopped,
-    })
-      .catch(() => {
-        logger.error('Falha na rotina de mensalidades');
-      })
-      .finally(() => {
-        running = null;
+    running = (async () => {
+      await runMembershipGeneration(db, {
+        logger,
+        shouldStop: () => stopped,
+      }).catch(() => {
+        logger.error('Falha na rotina de mensalidades de associações');
       });
+
+      if (!stopped) {
+        await runLessonGeneration(db, {
+          logger,
+          shouldStop: () => stopped,
+        }).catch(() => {
+          logger.error('Falha na rotina de mensalidades de aulas');
+        });
+      }
+    })().finally(() => {
+      running = null;
+    });
   }
 
   const timer = setInterval(tick, 60 * 1000);

@@ -1,3 +1,4 @@
+import { parseChargeCancellation } from './cobrancaValidator.js';
 import { parseMoney } from './caixaValidator.js';
 import { isValidId } from './commonValidator.js';
 import { parsePage } from '../utils/pagination.js';
@@ -186,6 +187,7 @@ export function parseEnrollmentCreate(input) {
     'lessonClassId',
     'lessonPlanId',
     'amount',
+    'firstMonthAmount',
     'dueDay',
     'startDate',
   ]);
@@ -200,6 +202,10 @@ export function parseEnrollmentCreate(input) {
     amount: Object.hasOwn(input, 'amount')
       ? parseMoney(input.amount, { allowZero: false })
       : undefined,
+
+    firstMonthAmount: input.firstMonthAmount == null
+      ? null
+      : parseMoney(input.firstMonthAmount, { allowZero: false }),
 
     dueDay: Object.hasOwn(input, 'dueDay')
       ? input.dueDay === null
@@ -250,5 +256,44 @@ export function parseEnrollmentQuery(input = {}) {
     clientId: optionalId(input.clientId),
     lessonClassId: optionalId(input.lessonClassId),
     lessonPlanId: optionalId(input.lessonPlanId),
+  };
+}
+
+
+export function parseEnrollmentChargeQuery(input = {}) {
+  object(input, ['page']);
+
+  if (
+    input.page !== undefined &&
+    !['string', 'number'].includes(typeof input.page)
+  ) {
+    throw new Error('Consulta inválida');
+  }
+
+  const page = parsePage(input.page);
+
+  if (!page) throw new Error('Consulta inválida');
+
+  return { page };
+}
+
+export function parseLessonChargeCancellation(input) {
+  object(input, [
+    'expectedVersion',
+    'cancelKey',
+    'cancelReason',
+  ]);
+
+  return {
+    expectedVersion: integer(
+      input.expectedVersion,
+      1,
+      2147483646
+    ),
+
+    ...parseChargeCancellation({
+      cancelKey: input.cancelKey,
+      cancelReason: input.cancelReason,
+    }),
   };
 }

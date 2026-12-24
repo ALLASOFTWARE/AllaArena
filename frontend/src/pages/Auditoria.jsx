@@ -198,7 +198,7 @@ export default function Auditoria({ user }) {
 
                 {' — '}
 
-                {['EXPENSE_RECURRENCE', 'MEMBERSHIP_RECURRENCE'].includes(event.systemActor)
+                {['EXPENSE_RECURRENCE', 'MEMBERSHIP_RECURRENCE', 'LESSON_RECURRENCE'].includes(event.systemActor)
                   ? 'Sistema'
                   : event.user?.name ||
                     event.platformUser?.name ||

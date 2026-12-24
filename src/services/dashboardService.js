@@ -203,6 +203,16 @@ export async function getDashboard(db, actor, input = {}) {
         overdueCount: memberships.overdueCount,
       };
 
+      const tuition = await getChargeSummary(tx, actor, {
+        category: 'TUITION',
+      });
+
+      result.tuitionCharges = {
+        outstandingAmount: tuition.outstandingAmount,
+        overdueAmount: tuition.overdueAmount,
+        overdueCount: tuition.overdueCount,
+      };
+
       // Mesmo critério utilizado pelo controle de limite de fiado.
 
       const [fiado] = await tx.$queryRaw`

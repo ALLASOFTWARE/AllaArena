@@ -301,12 +301,20 @@ export default function Dashboard({
                 onClick={go('receivables')}/>}
 
               {data.membershipCharges && <Metric
-                label="Mensalidades em aberto"
+                label="Mensalidades de associações"
                 value={formatCurrency(data.membershipCharges.outstandingAmount)}
                 detail="Inclusas no total a receber"
                 icon={CalendarDays}
                 tone="orange"
                 onClick={go('associations')}/>}
+
+              {data.tuitionCharges && <Metric
+                label="Mensalidades de aulas"
+                value={formatCurrency(data.tuitionCharges.outstandingAmount)}
+                detail="Inclusas no total a receber"
+                icon={CalendarDays}
+                tone="orange"
+                onClick={go('receivables')}/>}
 
             </div>
           </>
@@ -389,11 +397,23 @@ export default function Dashboard({
                 {data.membershipCharges && (
                   <div className="dash-alert-row">
                     <div>
-                      <strong>Mensalidades vencidas</strong>
+                      <strong>Mensalidades de associações vencidas</strong>
                       <small>Inclusas nas contas a receber</small>
                     </div>
                     <strong className="dash-red">
                       {formatCurrency(data.membershipCharges.overdueAmount)}
+                    </strong>
+                  </div>
+                )}
+
+                {data.tuitionCharges && (
+                  <div className="dash-alert-row">
+                    <div>
+                      <strong>Mensalidades de aulas vencidas</strong>
+                      <small>Inclusas nas contas a receber</small>
+                    </div>
+                    <strong className="dash-red">
+                      {formatCurrency(data.tuitionCharges.overdueAmount)}
                     </strong>
                   </div>
                 )}
