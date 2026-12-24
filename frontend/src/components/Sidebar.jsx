@@ -1,6 +1,6 @@
 import { GraduationCap } from 'lucide-react';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CalendarDays as AgendaIcon } from 'lucide-react';
 
 import {
@@ -15,12 +15,14 @@ import {
   Layers3,
   LogOut,
   X,
-  ChevronRight,
+  ChevronDown,
+  SlidersHorizontal,
   Wallet,
   HandCoins,
   Receipt,
   Package,
   ShoppingBag,
+  Volleyball,
 } from 'lucide-react';
 
 import BrandLogo from './BrandLogo.jsx';
@@ -50,7 +52,7 @@ export function getMenuIcon(item) {
   if (label.includes('pagar')) return Receipt;
   if (item.id === 'sales') return ShoppingBag;
   if (item.id === 'products') return Package;
-  if (item.id === 'associations') return Users;
+  if (item.id === 'associations') return Volleyball;
 
   return LayoutDashboard;
 }
@@ -69,14 +71,87 @@ export default function Sidebar({
   // Sem grupos definidos (painel da plataforma), mantém a lista única.
   const groups = menuGroups
     ? menuGroups
-        .map(({ label, ids }) => ({
+        .map(({ label, ids, collapsible }) => ({
           label,
+          collapsible,
           items: ids
             .map((id) => menuItems.find((item) => item.id === id))
             .filter(Boolean),
         }))
         .filter((group) => group.items.length)
     : [{ label: 'Menu principal', items: menuItems }];
+
+  const activeGroup = groups.find((group) =>
+    group.items.some((item) => item.id === activePage)
+  );
+  const activeCollapsible = activeGroup?.collapsible
+    ? activeGroup.label
+    : null;
+  const [openGroups, setOpenGroups] = useState({});
+
+  // Ao chegar a uma página de um grupo recolhido, mostra onde ela está.
+  useEffect(() => {
+    if (activeCollapsible) {
+      setOpenGroups((current) => ({ ...current, [activeCollapsible]: true }));
+    }
+  }, [activeCollapsible]);
+
+  function renderGroup(group) {
+    // Recolher um único item não economiza espaço: mostra direto.
+    if (!group.collapsible || group.items.length < 2) {
+      return (
+        <>
+          {group.label && (
+            <span className="sidebar-label">{group.label}</span>
+          )}
+          {group.items.map(renderItem)}
+        </>
+      );
+    }
+
+    const open = Boolean(openGroups[group.label]);
+
+    return (
+      <>
+        <button
+          type="button"
+          className="sidebar-item sidebar-group-toggle"
+          title={group.label}
+          aria-label={group.label}
+          aria-expanded={open}
+          onClick={(event) => {
+            const button = event.currentTarget;
+
+            setOpenGroups((current) => ({ ...current, [group.label]: !open }));
+
+            // Em telas baixas, traz os itens abertos para a área visível.
+            if (!open) {
+              requestAnimationFrame(() =>
+                button.nextElementSibling?.scrollIntoView({ block: 'nearest' })
+              );
+            }
+          }}
+        >
+          <SlidersHorizontal
+            size={19}
+            strokeWidth={1.8}
+            className="navigation-icon"
+            aria-hidden="true"
+          />
+          <span className="navigation-label">{group.label}</span>
+          <ChevronDown
+            size={16}
+            className="navigation-indicator"
+            aria-hidden="true"
+          />
+        </button>
+
+        <div className="sidebar-subitems" hidden={!open}>
+          {group.items.map(renderItem)}
+        </div>
+      </>
+    );
+  }
 
   function renderItem(item) {
     const Icon = getMenuIcon(item);
@@ -105,16 +180,8 @@ export default function Sidebar({
         />
 
         <span className="navigation-label">
-          {item.label}
+          {item.shortLabel || item.label}
         </span>
-
-        {active && (
-          <ChevronRight
-            size={14}
-            className="navigation-indicator"
-            aria-hidden="true"
-          />
-        )}
       </button>
     );
   }
@@ -145,7 +212,6 @@ export default function Sidebar({
         </div>
 
         <div className="context-copy">
-          <span>AMBIENTE</span>
           <strong>{title}</strong>
 
           {subtitle && (
@@ -165,11 +231,7 @@ export default function Sidebar({
             aria-label={group.label || 'Início'}
             key={group.label || 'inicio'}
           >
-            {group.label && (
-              <span className="sidebar-label">{group.label}</span>
-            )}
-
-            {group.items.map(renderItem)}
+            {renderGroup(group)}
           </div>
         ))}
       </nav>
@@ -185,8 +247,6 @@ export default function Sidebar({
           <LogOut size={18} strokeWidth={1.8} />
           <span>Sair do sistema</span>
         </button>
-
-        <small>Alla Arena</small>
       </div>
     </aside>
   );

@@ -11,7 +11,7 @@ export default function DashboardLayout({
   userName,
   menuItems = [],
   menuGroups,
-  quickLabels,
+  quickAccess,
   activePage,
   onNavigate,
   onLogout,
@@ -72,7 +72,7 @@ export default function DashboardLayout({
     <div
       className={`dashboard-layout ${
         collapsed ? 'sidebar-collapsed' : ''
-      } ${quickLabels ? 'has-tabbar' : ''}`}
+      } ${quickAccess ? 'has-tabbar' : ''}`}
     >
       {menuOpen && (
         <button
@@ -123,10 +123,10 @@ export default function DashboardLayout({
         </div>
       </div>
 
-      {quickLabels && (
+      {quickAccess && (
         <MobileTabbar
           menuItems={menuItems}
-          labels={quickLabels}
+          ids={quickAccess}
           activePage={activePage}
           menuOpen={menuOpen}
           onNavigate={handleNavigation}
