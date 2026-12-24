@@ -1,6 +1,6 @@
 import {useSearchParams} from 'react-router-dom';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Plus,Search,RefreshCw,ArrowLeft,ShoppingBag,ReceiptText,LayoutGrid,Pencil,Trash2,Check,AlertCircle,SlidersHorizontal,RotateCcw,Undo2,ArrowLeftRight,Tag,Minus,X,Users,Banknote,QrCode,CreditCard} from 'lucide-react';
+import {Plus,Search,RefreshCw,ArrowLeft,ShoppingBag,ReceiptText,LayoutGrid,Pencil,Trash2,Check,AlertCircle,SlidersHorizontal,RotateCcw,Undo2,ArrowLeftRight,Tag,Minus,X,Users,Banknote,QrCode,CreditCard,ChevronDown} from 'lucide-react';
 import Modal from '../components/Modal.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import service from '../services/comandaService.js';
@@ -301,8 +301,8 @@ function Catalog({busy,items,onAdd}){
   </section>;
 }
 
-function ClientPicker({share,onChange,disabled,opening=false,onlyRegistered=false}){
-  const [expanded,setExpanded]=useState(onlyRegistered);
+function ClientPicker({share,onChange,disabled,opening=false,onlyRegistered=false,startExpanded=false}){
+  const [expanded,setExpanded]=useState(onlyRegistered||startExpanded);
   const search=useSearch(service.clients,'clients',expanded&&!share.clientId);
   if(share.clientId)return <div className="sale-client-selected"><strong>{share.clientName}</strong><button type="button" className="secondary" disabled={disabled} onClick={()=>{onChange({clientId:null,clientName:'',fiado:false});setExpanded(false);}}>Alterar</button></div>;
   return <div className="sale-client-picker">
@@ -448,6 +448,8 @@ function Checkout({order,busy,error,onSave,onClose,canFiado,canDiscount,canRent,
     }catch(e){setLocalError(e.message);}
   }
   const single=shares.length===1;
+  // '' recolhido, 'name' aberto, 'client' aberto já na busca de cliente cadastrado.
+  const [payer,setPayer]=useState('');
   // Com um só pagante, o valor é sempre o total: não há campo para divergir.
   function removeShare(key){
     setShares(prev=>{
@@ -573,8 +575,11 @@ function Checkout({order,busy,error,onSave,onClose,canFiado,canDiscount,canRent,
               <button type="button" title="Remover pagamento" aria-label="Remover pagamento" className="secondary sale-icon" onClick={()=>updateShare(share.key,{payments:share.payments.filter(item=>item.key!==p.key),fiado:false})}><Trash2 size={17}/></button>
             </div>)}
             <button type="button" className="secondary sale-add-payment" disabled={share.payments.length>=8} onClick={()=>updateShare(share.key,{payments:[...share.payments,newPayment(remainder>0n?inputMoney(saleDecimal(remainder)):'')],fiado:false})}><Plus size={15}/> {share.payments.length?'Usar outra forma também':'Adicionar pagamento'}</button>
-            {single&&<div className="sale-payer"><strong>Quem paga (opcional)</strong><ClientPicker share={share} disabled={busy} onChange={patch=>updateShare(share.key,patch)}/></div>}
-            {remainder!==null&&remainder>0n&&<div className="sale-warning"><AlertCircle size={18}/><div><strong>Restante: {formatCurrency(saleDecimal(remainder))}</strong>{canFiado&&share.clientId?<label className="sale-check"><input type="checkbox" checked={share.fiado} onChange={e=>updateShare(share.key,{fiado:e.target.checked})}/> Lançar o saldo na ficha do cliente</label>:<p>Para lançar fiado, vincule um cliente cadastrado e tenha permissão.</p>}</div></div>}
+            {single&&<div className="sale-payer">
+              <button type="button" className="secondary sale-payer-toggle" aria-expanded={Boolean(payer)} onClick={()=>setPayer(value=>value?'':'name')}><span>Quem paga (opcional)</span><strong>{share.clientName||share.name.trim()||'Consumidor avulso'}</strong><ChevronDown size={18} aria-hidden="true"/></button>
+              {payer&&<ClientPicker share={share} disabled={busy} startExpanded={payer==='client'} onChange={patch=>updateShare(share.key,patch)}/>}
+            </div>}
+            {remainder!==null&&remainder>0n&&<div className="sale-warning"><AlertCircle size={18}/><div><strong>Restante: {formatCurrency(saleDecimal(remainder))}</strong>{canFiado&&share.clientId?<label className="sale-check"><input type="checkbox" checked={share.fiado} onChange={e=>updateShare(share.key,{fiado:e.target.checked})}/> Lançar o saldo na ficha do cliente</label>:<p>Para lançar fiado, vincule um cliente cadastrado e tenha permissão.</p>}{single&&!payer&&canFiado&&!share.clientId&&<button type="button" className="secondary" onClick={()=>setPayer('client')}>Vincular cliente</button>}</div></div>}
           </section>;
         })}
         {shares.length>0&&<div className="sale-actions"><button type="button" className="secondary" disabled={shares.length>=30} onClick={addShare}>{single?<><Users size={16}/> Dividir conta</>:<><Plus size={16}/> Participante</>}</button>{shares.length>1&&<button type="button" className="secondary" onClick={distribute}>Dividir igualmente</button>}</div>}
@@ -715,13 +720,18 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
   const canClose=open&&controls.close;
   const closeDisabled=busy||(!count&&!order.reservationId);
   return <div className={'sale-detail'+(open?' is-open':'')}>
-    <div className="sale-section-header"><button type="button" className="secondary" disabled={busy} onClick={onBack}><ArrowLeft size={17}/> Voltar</button><button type="button" className="secondary" disabled={busy} onClick={onRefresh}><RefreshCw size={16}/> Atualizar</button></div>
     <div className="sale-order-head">
-      <div><Status value={orderStatus(order)}/><h2>{order.kind==='DIRECT'?'Venda':'Comanda'} #{order.number} · {order.name}</h2><p>{order.table?.name||'Sem mesa'} · {formatDateTime(order.createdAt)}</p>{order.note&&<p>{order.note}</p>}</div>
+      <button type="button" className="secondary sale-head-action" aria-label="Voltar" title="Voltar" disabled={busy} onClick={onBack}><ArrowLeft size={18}/><span>Voltar</span></button>
+      <div className="sale-order-info">
+        <h2>{order.kind==='DIRECT'?'Venda':'Comanda'} #{order.number} · {order.name}</h2>
+        <p><Status value={orderStatus(order)}/><span>{order.table?.name||'Sem mesa'} · {formatDateTime(order.createdAt)}</span></p>
+        {order.note&&<p>{order.note}</p>}
+      </div>
       <div className="sale-order-total">
         <span>{order.reservationId?'Total do consumo':'Total'}</span>
         <strong>{formatCurrency(order.total)}</strong>
       </div>
+      <button type="button" className="secondary sale-head-action" aria-label="Atualizar" title="Atualizar" disabled={busy} onClick={onRefresh}><RefreshCw size={18}/><span>Atualizar</span></button>
     </div>
 
     {order.reservationId&&<section className="sale-panel sale-rental-detail">
@@ -800,6 +810,36 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
     </section>}
   </div>;
 }
+// A consulta de mesas não traz valores: o total vem da lista de comandas em aberto.
+// Sem resposta, a mesa apenas fica sem o total.
+async function loadTableTotals(tables,isActive,onLoad){
+  const missing=new Set(tables.filter(t=>t.order).map(t=>t.order.id));
+  const totals={};
+  try{
+    for(let page=1;missing.size&&page<=10;page++){
+      const result=await service.list({status:'OPEN',kind:'ALL',page});
+      if(!isActive())return;
+      for(const order of result.orders)if(missing.delete(order.id))totals[order.id]={value:order.total,rental:Boolean(order.reservationId)};
+      onLoad({...totals});
+      if(!result.hasMore)return;
+    }
+  }catch{/* o total é complementar */}
+}
+function TableCard({table,total,controls,busy,blocked,onView,onEdit,onOpen}){
+  const {order,active}=table;
+  return <article className={'sale-card sale-table-card '+(order?'occupied':active?'free':'inactive')}>
+    <div className="sale-section-header">
+      <h3>{order?<button type="button" className="sale-card-open sale-card-link" aria-label={'Abrir comanda #'+order.number+' de '+order.name+', '+table.name} disabled={busy} onClick={onView}>{table.name}</button>:table.name}</h3>
+      <span className={'sale-badge '+(active?(order?'occupied':'closed'):'canceled')}>{!active?'Inativa':order?'Ocupada':'Livre'}</span>
+    </div>
+    {order?<p><strong>{order.name}</strong><br/>Comanda #{order.number}</p>:<p>{active?'Sem comanda':'Fora de uso'}</p>}
+    <div className="sale-actions">
+      {controls.tables&&<button type="button" className="secondary" disabled={blocked} aria-label={'Editar '+table.name} title="Editar mesa" onClick={onEdit}><Pencil size={16}/></button>}
+      {order?total&&<p className="sale-table-total"><span>{total.rental?'Consumo':'Total'}</span><strong>{formatCurrency(total.value)}</strong></p>
+        :controls.open&&active&&<button type="button" className="sale-card-open" disabled={blocked} onClick={onOpen}><Plus size={16}/> Nova comanda</button>}
+    </div>
+  </article>;
+}
 export default function Comandas({user,csrf}){
   const [searchParams,setSearchParams] = useSearchParams();
   const requestedOrderId = searchParams.get('orderId');
@@ -818,6 +858,7 @@ export default function Comandas({user,csrf}){
   const [page,setPage]=useState(1);
   const [revision,setRevision]=useState(0);
   const [rows,setRows]=useState([]);
+  const [tableTotals,setTableTotals]=useState({});
   const [hasMore,setHasMore]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -832,9 +873,9 @@ export default function Comandas({user,csrf}){
   useEffect(()=>{
     if(order)return;
     let active=true;
-    setLoading(true);setRows([]);setHasMore(false);
+    setLoading(true);setRows([]);setHasMore(false);setTableTotals({});
     const request=tab==='orders'?service.list({status,kind,search,page}):service.tables({search,page});
-    request.then(r=>{if(active){setRows(tab==='orders'?r.orders:r.tables);setHasMore(r.hasMore);}}).catch(e=>{if(active)setError(financialError(e));}).finally(()=>{if(active)setLoading(false);});
+    request.then(r=>{if(active){setRows(tab==='orders'?r.orders:r.tables);setHasMore(r.hasMore);if(tab==='tables')loadTableTotals(r.tables,()=>active,setTableTotals);}}).catch(e=>{if(active)setError(financialError(e));}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[tab,status,kind,search,page,revision,order]);
   useLiveSearch(draft,search,value=>{setPage(1);setSearch(value);});
@@ -937,7 +978,7 @@ export default function Comandas({user,csrf}){
       </form>
       {loading?<p className="sale-empty">Carregando...</p>:!rows.length?<p className="sale-empty">{tab==='orders'?'Nenhuma comanda ou venda encontrada.':'Nenhuma mesa cadastrada.'}</p>:<div className="sale-card-grid">
         {tab==='orders'?rows.map(item=><article className="sale-card" key={item.id}><div className="sale-section-header"><span className="sale-note">#{item.number} · {item.kind==='DIRECT'?'Venda':'Comanda'}</span><Status value={orderStatus(item)}/></div><h3>{item.name}</h3><p>{item.table?.name||'Sem mesa'}</p><p className="sale-note">{formatDateTime(item.createdAt)}</p><div className="sale-section-header"><strong className="sale-card-total">{formatCurrency(item.total)}</strong><button type="button" className="sale-card-open" aria-label={(item.status==='OPEN'?'Abrir ':'Detalhes de ')+'#'+item.number+' '+item.name} disabled={busy} onClick={()=>view(item.id)}>{item.status==='OPEN'?'Abrir':'Detalhes'}</button></div></article>)
-        :rows.map(item=><article key={item.id} className={'sale-card sale-table-card '+(item.order?'occupied':item.active?'free':'inactive')}><div className="sale-section-header"><h3>{item.name}</h3><span className={'sale-badge '+(item.active?(item.order?'occupied':'closed'):'canceled')}>{!item.active?'Inativa':item.order?'Ocupada':'Livre'}</span></div>{item.order?<p><strong>{item.order.name}</strong><br/>Comanda #{item.order.number}</p>:<p>{item.active?'Sem comanda':'Fora de uso'}</p>}<div className="sale-actions">{controls.tables&&<button type="button" className="secondary" disabled={blocked} aria-label={'Editar '+item.name} title="Editar mesa" onClick={()=>openModal('table',item)}><Pencil size={16}/></button>}{item.order?<button type="button" className="sale-card-open" disabled={busy} onClick={()=>view(item.order.id)}>Abrir comanda</button>:controls.open&&item.active?<button type="button" className="sale-card-open" disabled={blocked} onClick={()=>openModal('open',item)}><Plus size={16}/> Nova comanda</button>:null}</div></article>)}
+        :rows.map(item=><TableCard key={item.id} table={item} total={tableTotals[item.order?.id]} controls={controls} busy={busy} blocked={blocked} onView={()=>view(item.order.id)} onEdit={()=>openModal('table',item)} onOpen={()=>openModal('open',item)}/>)}
       </div>}
       <PaginacaoLista page={page} hasMore={hasMore} loading={loading} onPageChange={setPage}/>
     </>}

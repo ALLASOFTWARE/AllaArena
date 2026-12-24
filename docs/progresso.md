@@ -673,6 +673,8 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Comandas: produtos em grade com categorias e busca ao digitar, atalho para adicionar uma unidade, total e fechamento sempre visíveis, mesas com situação destacada.
 - Fechamento: formas de pagamento em botões e divisão da conta sob demanda. Cálculos, validações e contratos da API não foram alterados.
 - Produto lançado de novo pelo mesmo preço soma na linha existente da comanda, em vez de criar outra linha.
-- Validação: 156 testes unitários aprovados, build aprovado e fluxo de comandas (lançamento, quantidade fracionada, Pix, divisão e parcial com fiado) executado no navegador com backend e PostgreSQL isolados.
-- Pendente: homologação da Laura, teste em aparelho físico, suíte browser-smoke, fechamento com aluguel de quadra na nova tela.
+- Ajustes pedidos pela Laura após ver a primeira versão: mesa ocupada sem botão (o cartão abre a comanda) e com total, topo da comanda em uma faixa e "Quem paga" recolhido no fechamento.
+- O total da mesa vem da lista de comandas em aberto já existente (GET /sales), pois GET /sales/tables não traz valores. A API não foi alterada.
+- Validação: 156 testes unitários aprovados, build aprovado e fluxo de comandas (lançamento, quantidade fracionada, Pix, desconto, divisão, parcial com fiado e fechamento com aluguel de quadra) executado no navegador com backend e PostgreSQL isolados.
+- Pendente: homologação da Laura, teste em aparelho físico, suíte browser-smoke.
 - Próxima etapa de interface: agenda em grade por quadra e horário.
