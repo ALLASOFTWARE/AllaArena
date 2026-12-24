@@ -251,7 +251,7 @@
 .sale-catalog > p { grid-column:1/-1; margin:0; }
 .sale-categories { display:flex; flex-wrap:wrap; gap:6px; }
 .sales-page .sale-categories button { padding:8px 14px; border:1px solid var(--border-strong); border-radius:20px; background:var(--surface); color:var(--text-soft); }
-.sales-page .sale-categories button:hover:not(:disabled) { background:var(--primary-soft); }
+.sales-page .sale-categories button:not([aria-pressed="true"]):hover:not(:disabled) { background:var(--primary-soft); }
 .sales-page .sale-categories button[aria-pressed="true"] { border-color:var(--primary); background:var(--primary); color:#fff; }
 .sale-catalog-entry { position:relative; display:grid; }
 .sale-catalog-entry.selected { grid-column:1/-1; }
@@ -326,7 +326,7 @@
 .sale-checkout-summary .sale-checkout-total strong { font-size:30px; line-height:1.15; }
 .sale-methods { grid-column:1/-1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 .sale-form .sale-methods button { min-height:52px; padding:8px; border:1px solid var(--border-strong); background:var(--surface); color:var(--text); }
-.sale-form .sale-methods button:hover:not(:disabled) { background:var(--primary-soft); }
+.sale-form .sale-methods button[aria-pressed="false"]:hover:not(:disabled) { background:var(--primary-soft); }
 .sale-form .sale-methods button[aria-pressed="true"] { border-color:var(--primary); background:var(--primary); color:#fff; }
 .sale-payment-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; align-items:end; }
 .sale-payment-row .sale-icon { justify-self:end; width:44px; }
