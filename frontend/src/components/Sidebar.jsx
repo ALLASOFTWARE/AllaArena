@@ -1,3 +1,4 @@
+import { GraduationCap } from 'lucide-react';
 
 import React from 'react';
 import { CalendarDays as AgendaIcon } from 'lucide-react';
@@ -27,6 +28,7 @@ import BrandLogo from './BrandLogo.jsx';
 function getMenuIcon(item) {
   if (item.id === 'agenda') return AgendaIcon;
   const label = item.label.toLowerCase();
+  if (item.id === 'lessons') return GraduationCap;
 
   if (label.includes('visão')) return LayoutDashboard;
   if (label.includes('assinatura')) return CreditCard;

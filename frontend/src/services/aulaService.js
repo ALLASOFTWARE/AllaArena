@@ -1,0 +1,58 @@
+import { api } from './api.js';
+
+const base = '/lessons';
+
+const query = params => new URLSearchParams(
+  Object.entries(params ?? {}).filter(([,v]) =>
+    v !== '' && v != null
+  )
+).toString();
+
+function request(path, method, data, csrf) {
+  return api(base + path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': csrf,
+    },
+    body: JSON.stringify(data),
+  });
+}
+
+export default {
+  teachers: params =>
+    api(base + '/teachers?' + query(params)),
+
+  createTeacher: (data, csrf) =>
+    request('/teachers', 'POST', data, csrf),
+
+  updateTeacher: (id, data, csrf) =>
+    request(
+      '/teachers/' + encodeURIComponent(id),
+      'PATCH', data, csrf
+    ),
+
+  plans: params =>
+    api(base + '/plans?' + query(params)),
+
+  createPlan: (data, csrf) =>
+    request('/plans', 'POST', data, csrf),
+
+  updatePlan: (id, data, csrf) =>
+    request(
+      '/plans/' + encodeURIComponent(id),
+      'PATCH', data, csrf
+    ),
+
+  classes: params =>
+    api(base + '/classes?' + query(params)),
+
+  createClass: (data, csrf) =>
+    request('/classes', 'POST', data, csrf),
+
+  updateClass: (id, data, csrf) =>
+    request(
+      '/classes/' + encodeURIComponent(id),
+      'PATCH', data, csrf
+    ),
+};

@@ -1,3 +1,4 @@
+import { createLessonsRouter } from './routes/aulaRoutes.js';
 import { createAgendaRouter } from './routes/agendaRoutes.js';
 import { createCourtsRouter } from './routes/quadraRoutes.js';
 import { createDashboardRouter } from './routes/dashboardRoutes.js';
@@ -147,6 +148,8 @@ export function createApp({
   app.use('/courts', createCourtsRouter({ config, database }));
 
   app.use('/agenda', createAgendaRouter({ config, database }));
+
+  app.use('/lessons', createLessonsRouter({ config, database }));
 
   app.use(notFound);
 

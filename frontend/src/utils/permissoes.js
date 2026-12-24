@@ -57,6 +57,8 @@ export const permissionLabel = {
   'tables.manage': 'Gerenciar mesas',
   'associations.read': 'Consultar associações',
   'associations.manage': 'Gerenciar grupos, planos e associados',
+  'lessons.read': 'Consultar aulas e professores',
+  'lessons.manage': 'Gerenciar professores, turmas e matrículas',
   'courts.read': 'Consultar quadras',
   'courts.manage': 'Cadastrar e gerenciar quadras',
   'reservations.read': 'Consultar agenda de quadras',

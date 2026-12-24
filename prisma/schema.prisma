@@ -24,6 +24,9 @@ enum RoleKind {
 }
 
 model Arena {
+  lessonPlans LessonPlan[]
+  lessonClasses LessonClass[]
+  teachers Teacher[]
   courtReservations CourtReservation[]
   courts Court[]
   associationPlans AssociationPlan[]
@@ -1377,4 +1380,76 @@ model CourtGroupRelease {
   @@unique([arenaId, id])
   @@unique([arenaId, groupId, courtId, date, startMinute, endMinute], map: "CourtGroupRelease_occurrence_key")
   @@index([arenaId, courtId, date])
+}
+
+
+model Teacher {
+  classes LessonClass[]
+  id        String   @id @default(uuid()) @db.Uuid
+  arenaId   String   @db.Uuid
+  name      String   @db.VarChar(200)
+  phone     String?  @db.VarChar(15)
+  note      String?  @db.VarChar(500)
+  active    Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@index([arenaId, active, name])
+}
+
+
+enum LessonBillingKind {
+  MONTHLY
+  PER_CLASS
+}
+
+enum LessonClassKind {
+  INDIVIDUAL
+  COLLECTIVE
+}
+
+model LessonPlan {
+  id          String            @id @default(uuid()) @db.Uuid
+  arenaId     String            @db.Uuid
+  name        String            @db.VarChar(120)
+  description String?           @db.VarChar(500)
+  billingKind LessonBillingKind
+  amount      Decimal           @db.Decimal(18, 2)
+  dueDay      Int?
+  active      Boolean           @default(true)
+  version     Int               @default(1)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, name])
+  @@index([arenaId, active])
+}
+
+model LessonClass {
+  id          String          @id @default(uuid()) @db.Uuid
+  arenaId     String          @db.Uuid
+  teacherId   String?         @db.Uuid
+  name        String          @db.VarChar(120)
+  modality    String          @db.VarChar(80)
+  description String?         @db.VarChar(500)
+  kind        LessonClassKind
+  capacity    Int?
+  active      Boolean         @default(true)
+  version     Int             @default(1)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  teacher Teacher? @relation(fields: [arenaId, teacherId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@index([arenaId, active, name])
+  @@index([arenaId, teacherId])
 }

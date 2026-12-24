@@ -37,6 +37,8 @@ import { arenaPaths } from './routes/paths.js';
 const Agenda = React.lazy(() => import('./pages/Agenda.jsx'));
 import { hasPermission } from './utils/permissoes.js';
 
+const Aulas = React.lazy(() => import('./pages/Aulas.jsx'));
+
 export function ArenaPanel({
   user,
   csrf,
@@ -129,6 +131,14 @@ export function ArenaPanel({
           id: 'associations',
           label: 'Associações',
           description: 'Gerencie associados, grupos e mensalidades.',
+        }]
+      : []),
+
+    ...(hasPermission(user, 'lessons.read')
+      ? [{
+          id: 'lessons',
+          label: 'Aulas e professores',
+          description: 'Gerencie professores, turmas e matrículas.',
         }]
       : []),
 
@@ -332,6 +342,14 @@ export function ArenaPanel({
       )}
 
       {/* Controle de caixas */}
+
+      {currentPage === 'lessons' && (
+        <PermissaoRoute user={user} permission="lessons.read">
+          <React.Suspense fallback={<p>Carregando...</p>}>
+            <Aulas key={sessionKey} user={user} csrf={csrf} />
+          </React.Suspense>
+        </PermissaoRoute>
+      )}
 
       {currentPage === 'cash' && (
         <PermissaoRoute

@@ -56,6 +56,8 @@ const ownerPermissions = [
   'tables.manage',
   'associations.read',
   'associations.manage',
+  'lessons.read',
+  'lessons.manage',
   'courts.read',
   'courts.manage',
   'reservations.read',

@@ -18,7 +18,7 @@ Fundação técnica implementada; os responsáveis confirmaram bancos independen
 - Módulo 01 — Multiempresa, autenticação e pessoas: CONCLUÍDO.
 - Módulo 02 — Núcleo financeiro e caixas: NÃO INICIADO.
 - Módulo 03 — Quadras, preços e agenda: NÃO INICIADO.
-- Módulo 04 — Associações, alunos e professores: NÃO INICIADO.
+- Módulo 04 — Associações, alunos e professores: EM DESENVOLVIMENTO.
 - Módulo 05 — Produtos, estoque e mesas: NÃO INICIADO.
 - Módulo 06 — Comandas, rateio, fichas e Day Use: NÃO INICIADO.
 - Módulo 07 — Dashboard e relatórios: NÃO INICIADO.
@@ -583,3 +583,19 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Alterações no preço do plano não modificam valores já contratados.
 - Integração PostgreSQL pendente de execução local.
 - Próxima etapa: geração mensal, edição e encerramento de vínculos, pagamentos e cancelamento de mensalidades.
+
+
+### 24/12/2026 — Módulo 04: professores, planos e turmas
+
+- Implementados cadastro, consulta, edição e alteração de situação de professores, planos de aulas e turmas.
+- Planos com cobrança mensal ou por aula, valores decimais exatos e vencimento mensal.
+- Turmas coletivas e individuais, modalidade, capacidade opcional para coletivas e professor opcional.
+- Backend com permissões específicas, isolamento por arena, auditoria, paginação e controle de versão.
+- Frontend integrado à API com abas Professores, Planos e Turmas, formulários, filtros e tratamento de erros.
+- Laura confirmou o cadastro de plano e de turmas coletiva e individual pela interface.
+- Validação local: 133 testes unitários aprovados, teste PostgreSQL de integração aprovado, Prisma válido e build frontend aprovado.
+- Migration pendente de planos e turmas aplicada no ambiente de desenvolvimento conforme procedimento de validação, seguida de cadastro bem-sucedido pela interface.
+- Homologação completa de edição, alteração de situação, permissões HTTP e concorrência permanece pendente de registro.
+- Próxima etapa: matrículas de alunos, vínculos com turmas e planos, horários e regras de cobrança, conforme documentação e decisões aprovadas.
+- Remuneração de professores e integração financeira de aulas ainda pendentes.
+- Módulo 04 permanece EM DESENVOLVIMENTO.
