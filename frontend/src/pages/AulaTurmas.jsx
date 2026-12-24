@@ -254,7 +254,7 @@ function ClassForm({ row, busy, error, onSave, onClose }) {
   </Modal>;
 }
 
-function ClassCard({ row, canManage, busy, onEdit, onStatus }) {
+function ClassCard({ row, canManage, busy, onEdit, onStatus, onStudents }) {
   return <article className="lessons-card">
     <div className="lessons-card-header">
       <div className="lessons-avatar">
@@ -297,18 +297,27 @@ function ClassCard({ row, canManage, busy, onEdit, onStatus }) {
     {row.description &&
       <p className="lessons-note">{row.description}</p>}
 
-    {canManage && <div className="lessons-card-actions">
-      <button type="button" className="secondary"
-        disabled={busy} onClick={() => onEdit(row)}>
-        <Pencil size={16}/> Editar
+    <div className="lessons-card-actions">
+      <button type="button"
+        className="secondary lessons-view-students"
+        disabled={busy}
+        onClick={() => onStudents(row)}>
+        <Users size={16}/> Ver alunos
       </button>
 
-      <button type="button" className="secondary"
-        disabled={busy} onClick={() => onStatus(row)}>
-        <Power size={16}/>
-        {row.active ? 'Inativar' : 'Reativar'}
-      </button>
-    </div>}
+      {canManage && <>
+        <button type="button" className="secondary"
+          disabled={busy} onClick={() => onEdit(row)}>
+          <Pencil size={16}/> Editar
+        </button>
+
+        <button type="button" className="secondary"
+          disabled={busy} onClick={() => onStatus(row)}>
+          <Power size={16}/>
+          {row.active ? 'Inativar' : 'Reativar'}
+        </button>
+      </>}
+    </div>
   </article>;
 }
 
@@ -518,6 +527,7 @@ export default function AulaTurmas({ user, csrf }) {
               canManage={canManage}
               onEdit={r => openModal('edit', r)}
               onStatus={r => openModal('status', r)}
+              onStudents={r => setModal({ kind: 'students', row: r })}
             />)}
           </div>}
 
@@ -528,11 +538,16 @@ export default function AulaTurmas({ user, csrf }) {
       onPageChange={setPage}
     />}
 
-    {modal && modal.kind !== 'status' && <ClassForm
+    {modal && ['create', 'edit'].includes(modal.kind) && <ClassForm
       row={modal.row}
       busy={busy}
       error={modalError}
       onSave={save}
+      onClose={closeModal}
+    />}
+
+    {modal?.kind === 'students' && <ClassStudentsModal
+      row={modal.row}
       onClose={closeModal}
     />}
 
@@ -564,4 +579,139 @@ export default function AulaTurmas({ user, csrf }) {
       </div>
     </Modal>}
   </div>;
+}
+
+
+function ClassStudentsModal({ row, onClose }) {
+  const [students, setStudents] = useState([]);
+  const [status, setStatus] = useState('ACTIVE');
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    setLoading(true);
+    setError('');
+
+    service.enrollments({
+      lessonClassId: row.id,
+      status,
+      page,
+    })
+      .then(result => {
+        if (!active) return;
+        setStudents(result.enrollments);
+        setHasMore(result.hasMore);
+      })
+      .catch(err => {
+        if (!active) return;
+        setStudents([]);
+        setHasMore(false);
+        setError(financialError(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [row.id, status, page]);
+
+  function formatDate(value) {
+    if (!value) return '';
+
+    const [year, month, day] = value.split('T')[0].split('-');
+
+    return `${day}/${month}/${year}`;
+  }
+
+  function studentStatus(student) {
+    if (student.status === 'CANCELED') return 'Cancelada';
+    if (student.status === 'ENDED') return 'Encerrada';
+    if (student.scheduledStart) return 'Início agendado';
+    if (student.scheduledEnd) return 'Encerramento agendado';
+    return 'Ativa';
+  }
+
+  return <Modal
+    title={'Alunos — ' + row.name}
+    busy={false}
+    onClose={onClose}
+  >
+    <div className="lessons-form">
+      <p className="lessons-note">
+        Capacidade da turma: {row.capacity ?? 'Não definida'}
+      </p>
+
+      <label>
+        Situação das matrículas
+        <select value={status} onChange={e => {
+          setStatus(e.target.value);
+          setPage(1);
+        }}>
+          <option value="ACTIVE">Ativas e agendadas</option>
+          <option value="ENDED">Encerradas</option>
+          <option value="CANCELED">Canceladas</option>
+          <option value="ALL">Todas</option>
+        </select>
+      </label>
+
+      {error && <p className="financial-feedback error"
+        role="alert">{error}</p>}
+
+      {loading
+        ? <p className="lessons-empty">Carregando alunos...</p>
+        : !error && students.length === 0
+          ? <p className="lessons-empty">
+              Nenhum aluno encontrado nesta turma.
+            </p>
+          : <div className="lessons-student-list">
+              {students.map(student =>
+                <article className="lessons-student-row"
+                  key={student.id}>
+
+                  <div>
+                    <strong>{student.client.name}</strong>
+
+                    <p className="lessons-note">
+                      {student.lessonPlan.name}
+                    </p>
+
+                    <p className="lessons-note">
+                      Início: {formatDate(student.startDate)}
+                    </p>
+
+                    {student.endDate &&
+                      <p className="lessons-note">
+                        Encerramento: {formatDate(student.endDate)}
+                      </p>}
+                  </div>
+
+                  <span className={
+                    'lessons-status ' +
+                    (student.status === 'ACTIVE'
+                      ? 'active' : 'inactive')
+                  }>
+                    {studentStatus(student)}
+                  </span>
+                </article>
+              )}
+            </div>}
+
+      {(page > 1 || hasMore) &&
+        <PaginacaoLista
+          page={page}
+          hasMore={hasMore}
+          loading={loading}
+          onPageChange={setPage}
+        />}
+
+      <div className="lessons-actions">
+        <button type="button" className="secondary"
+          onClick={onClose}>Fechar</button>
+      </div>
+    </div>
+  </Modal>;
 }

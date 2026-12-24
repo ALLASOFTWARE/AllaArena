@@ -95,5 +95,28 @@ export function createLessonsRouter({ config, database }) {
     'class'
   ));
 
+  // MATRÍCULAS
+
+  router.get('/enrollments', handle(r =>
+    lessons.listEnrollments(database, r.actor, r.query)
+  ));
+
+  router.get('/enrollments/:id', handle(r =>
+    lessons.getEnrollment(database, r.actor, r.params.id),
+    'enrollment'
+  ));
+
+  router.post('/enrollments', manage, handle(r =>
+    lessons.createEnrollment(database, r.actor, r.body),
+    'enrollment', 201
+  ));
+
+  router.patch('/enrollments/:id/end', manage, handle(r =>
+    lessons.endEnrollment(
+      database, r.actor, r.params.id, r.body
+    ),
+    'enrollment'
+  ));
+
   return router;
 }

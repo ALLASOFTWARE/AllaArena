@@ -24,6 +24,7 @@ enum RoleKind {
 }
 
 model Arena {
+  lessonEnrollments LessonEnrollment[]
   lessonPlans LessonPlan[]
   lessonClasses LessonClass[]
   teachers Teacher[]
@@ -230,6 +231,7 @@ model Subscription {
 }
 
 model Client {
+  lessonEnrollments LessonEnrollment[]
   courtReservations CourtReservation[]
   associationMembers AssociationMember[]
   openedSalesOrders SalesOrder[] @relation("SalesOrderOpeningClient")
@@ -1413,6 +1415,7 @@ enum LessonClassKind {
 }
 
 model LessonPlan {
+  enrollments LessonEnrollment[]
   id          String            @id @default(uuid()) @db.Uuid
   arenaId     String            @db.Uuid
   name        String            @db.VarChar(120)
@@ -1433,6 +1436,7 @@ model LessonPlan {
 }
 
 model LessonClass {
+  enrollments LessonEnrollment[]
   id          String          @id @default(uuid()) @db.Uuid
   arenaId     String          @db.Uuid
   teacherId   String?         @db.Uuid
@@ -1452,4 +1456,43 @@ model LessonClass {
   @@unique([arenaId, id])
   @@index([arenaId, active, name])
   @@index([arenaId, teacherId])
+}
+
+
+enum LessonEnrollmentStatus {
+  ACTIVE
+  ENDED
+  CANCELED
+}
+
+model LessonEnrollment {
+  id            String                 @id @default(uuid()) @db.Uuid
+  arenaId       String                 @db.Uuid
+  clientId      String                 @db.Uuid
+  lessonClassId String                 @db.Uuid
+  lessonPlanId  String                 @db.Uuid
+  billingKind   LessonBillingKind
+  amount        Decimal                @db.Decimal(18, 2)
+  dueDay        Int?
+  startDate     DateTime               @db.Date
+  endDate       DateTime?              @db.Date
+  canceledAt    DateTime?              @db.Timestamptz(3)
+  status        LessonEnrollmentStatus @default(ACTIVE)
+  version       Int                    @default(1)
+  createdAt     DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime               @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  client Client @relation(fields: [arenaId, clientId], references: [arenaId, id], onDelete: Restrict)
+
+  lessonClass LessonClass @relation(fields: [arenaId, lessonClassId], references: [arenaId, id], onDelete: Restrict)
+
+  lessonPlan LessonPlan @relation(fields: [arenaId, lessonPlanId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@index([arenaId, status, startDate])
+  @@index([arenaId, clientId, status])
+  @@index([arenaId, lessonClassId, status])
+  @@index([arenaId, lessonPlanId])
 }

@@ -7,6 +7,7 @@ import {
 
 import AulaPlanos from './AulaPlanos.jsx';
 import AulaTurmas from './AulaTurmas.jsx';
+import AulaMatriculas from './AulaMatriculas.jsx';
 import Modal from '../components/Modal.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import service from '../services/aulaService.js';
@@ -412,12 +413,20 @@ export default function Aulas({ user, csrf }) {
         onClick={() => setTab('classes')}>
         Turmas
       </button>
+      <button type="button"
+        className={tab === 'enrollments' ? '' : 'secondary'}
+        aria-pressed={tab === 'enrollments'}
+        onClick={() => setTab('enrollments')}>
+        Matrículas
+      </button>
     </nav>
 
     {tab === 'teachers'
       ? <Professores user={user} csrf={csrf}/>
       : tab === 'plans'
         ? <AulaPlanos user={user} csrf={csrf}/>
-        : <AulaTurmas user={user} csrf={csrf}/>}
+        : tab === 'classes'
+          ? <AulaTurmas user={user} csrf={csrf}/>
+          : <AulaMatriculas user={user} csrf={csrf}/>}
   </div>;
 }

@@ -373,6 +373,745 @@ test('professores: cadastro, edição, permissões, auditoria e isolamento', asy
       assert.equal(individual.capacity, 1);
       assert.equal(individual.teacherId, null);
 
+      // MATRÍCULAS: INTEGRIDADE DO BANCO
+
+      const enrollmentClient = await tx.client.create({
+        data: {
+          arenaId: actor.arenaId,
+          name: 'Aluno de teste',
+        },
+      });
+
+      const enrollmentSecondClient = await tx.client.create({
+        data: {
+          arenaId: actor.arenaId,
+          name: 'Segundo aluno de teste',
+        },
+      });
+
+      const enrollmentForeignClient = await tx.client.create({
+        data: {
+          arenaId: other.arenaId,
+          name: 'Aluno de outra arena',
+        },
+      });
+
+      const enrollmentGroup = await lessons.createClass(db, actor, {
+        name: 'Turma de matrículas',
+        modality: 'Beach Tennis',
+        kind: 'COLLECTIVE',
+        capacity: 5,
+      });
+
+      const enrollmentForeignClass = await tx.lessonClass.create({
+        data: {
+          arenaId: other.arenaId,
+          name: 'Turma de outra arena',
+          modality: 'Beach Tennis',
+          kind: 'INDIVIDUAL',
+          capacity: 1,
+        },
+      });
+
+      const enrollmentForeignPlan = await tx.lessonPlan.create({
+        data: {
+          arenaId: other.arenaId,
+          name: 'Plano de outra arena',
+          billingKind: 'MONTHLY',
+          amount: '100.00',
+          dueDay: 10,
+        },
+      });
+
+      const enrollment = await tx.lessonEnrollment.create({
+        data: {
+          arenaId: actor.arenaId,
+          clientId: enrollmentClient.id,
+          lessonClassId: individual.id,
+          lessonPlanId: monthlyPlan.id,
+          billingKind: 'MONTHLY',
+          amount: '135.25',
+          dueDay: 12,
+          startDate: new Date('2026-12-24T00:00:00.000Z'),
+        },
+      });
+
+      assert.equal(enrollment.amount.toFixed(2), '135.25');
+      assert.equal(enrollment.dueDay, 12);
+      assert.equal(enrollment.status, 'ACTIVE');
+      assert.equal(enrollment.version, 1);
+
+      // Mesmo cliente pode possuir matrículas em turmas diferentes.
+
+      const secondEnrollment = await tx.lessonEnrollment.create({
+        data: {
+          arenaId: actor.arenaId,
+          clientId: enrollmentClient.id,
+          lessonClassId: enrollmentGroup.id,
+          lessonPlanId: monthlyPlan.id,
+          billingKind: 'MONTHLY',
+          amount: '150.00',
+          dueDay: 10,
+          startDate: new Date('2026-12-24T00:00:00.000Z'),
+        },
+      });
+
+      assert.notEqual(secondEnrollment.id, enrollment.id);
+
+      // Inserções inválidas devem falhar no próprio PostgreSQL.
+      // Savepoints preservam a transação após falhas esperadas.
+
+      async function insertEnrollment(overrides = {}) {
+        const data = {
+          id: randomUUID(),
+          arenaId: actor.arenaId,
+          clientId: enrollmentSecondClient.id,
+          lessonClassId: enrollmentGroup.id,
+          lessonPlanId: monthlyPlan.id,
+          billingKind: 'MONTHLY',
+          amount: '100.00',
+          dueDay: 10,
+          startDate: '2026-12-24',
+          endDate: null,
+          status: 'ACTIVE',
+          version: 1,
+          ...overrides,
+        };
+
+        await tx.$executeRaw`
+          INSERT INTO "LessonEnrollment" (
+            "id", "arenaId", "clientId",
+            "lessonClassId", "lessonPlanId",
+            "billingKind", "amount", "dueDay",
+            "startDate", "endDate", "status",
+            "version", "updatedAt"
+          ) VALUES (
+            ${data.id}::uuid,
+            ${data.arenaId}::uuid,
+            ${data.clientId}::uuid,
+            ${data.lessonClassId}::uuid,
+            ${data.lessonPlanId}::uuid,
+            ${data.billingKind}::"LessonBillingKind",
+            ${data.amount}::numeric,
+            ${data.dueDay}::integer,
+            ${data.startDate}::date,
+            ${data.endDate}::date,
+            ${data.status}::"LessonEnrollmentStatus",
+            ${data.version}::integer,
+            CURRENT_TIMESTAMP
+          )
+        `;
+      }
+
+      async function rejectEnrollment(overrides, code) {
+        await tx.$executeRawUnsafe('SAVEPOINT enrollment_check');
+
+        try {
+          await assert.rejects(
+            insertEnrollment(overrides),
+            error =>
+              String(error.meta?.code) === code ||
+              error.message.includes('Code: `' + code + '`')
+          );
+        } finally {
+          await tx.$executeRawUnsafe(
+            'ROLLBACK TO SAVEPOINT enrollment_check'
+          );
+
+          await tx.$executeRawUnsafe(
+            'RELEASE SAVEPOINT enrollment_check'
+          );
+        }
+      }
+
+      // Impede matrícula duplicada na mesma turma.
+
+      await rejectEnrollment({
+        clientId: enrollmentClient.id,
+        lessonClassId: individual.id,
+      }, '23505');
+
+      // Impede vínculos cruzados entre arenas.
+
+      await rejectEnrollment({
+        clientId: enrollmentForeignClient.id,
+      }, '23503');
+
+      await rejectEnrollment({
+        lessonClassId: enrollmentForeignClass.id,
+      }, '23503');
+
+      await rejectEnrollment({
+        lessonPlanId: enrollmentForeignPlan.id,
+      }, '23503');
+
+      // Integridade dos valores e vencimentos.
+
+      await rejectEnrollment({ amount: '0.00' }, '23514');
+      await rejectEnrollment({ amount: '-10.00' }, '23514');
+      await rejectEnrollment({ dueDay: null }, '23514');
+      await rejectEnrollment({ dueDay: 32 }, '23514');
+
+      await rejectEnrollment({
+        billingKind: 'PER_CLASS',
+        dueDay: 10,
+      }, '23514');
+
+      // Integridade da situação e das datas.
+
+      await rejectEnrollment({
+        status: 'ENDED',
+        endDate: null,
+      }, '23514');
+
+      await rejectEnrollment({
+        status: 'ENDED',
+        endDate: '2026-12-23',
+      }, '23514');
+
+      await rejectEnrollment({
+        status: 'ACTIVE',
+        endDate: '2026-12-23',
+      }, '23514');
+
+      await rejectEnrollment({
+        status: 'CANCELED',
+      }, '23514');
+
+      await rejectEnrollment({ version: 0 }, '23514');
+
+      // Encerramento futuro e cancelamento antes do início.
+
+      const scheduledEnrollment =
+        await tx.lessonEnrollment.create({
+          data: {
+            arenaId: actor.arenaId,
+            clientId: enrollmentSecondClient.id,
+            lessonClassId: enrollmentGroup.id,
+            lessonPlanId: monthlyPlan.id,
+            billingKind: 'MONTHLY',
+            amount: '100.00',
+            dueDay: 10,
+            startDate: new Date('2026-12-24T00:00:00.000Z'),
+            endDate: new Date('2026-12-31T00:00:00.000Z'),
+          },
+        });
+
+      assert.equal(scheduledEnrollment.status, 'ACTIVE');
+
+      assert.equal(
+        scheduledEnrollment.endDate.toISOString(),
+        '2026-12-31T00:00:00.000Z'
+      );
+
+      const plannedData = {
+        arenaId: actor.arenaId,
+        clientId: enrollmentSecondClient.id,
+        lessonClassId: enrollmentGroup.id,
+        lessonPlanId: monthlyPlan.id,
+        billingKind: 'MONTHLY',
+        amount: '100.00',
+        dueDay: 10,
+        startDate: new Date('2027-01-01T00:00:00.000Z'),
+      };
+
+      const plannedEnrollment =
+        await tx.lessonEnrollment.create({
+          data: plannedData,
+        });
+
+      const canceledEnrollment =
+        await tx.lessonEnrollment.update({
+          where: {
+            arenaId_id: {
+              arenaId: actor.arenaId,
+              id: plannedEnrollment.id,
+            },
+          },
+          data: {
+            status: 'CANCELED',
+            canceledAt: new Date('2026-12-24T12:00:00.000Z'),
+            version: { increment: 1 },
+          },
+        });
+
+      assert.equal(canceledEnrollment.status, 'CANCELED');
+      assert.ok(canceledEnrollment.canceledAt);
+
+      const replacementEnrollment =
+        await tx.lessonEnrollment.create({
+          data: plannedData,
+        });
+
+      assert.notEqual(
+        replacementEnrollment.id,
+        plannedEnrollment.id
+      );
+
+      // Alterar o plano não modifica o contrato vigente.
+
+      await lessons.updatePlan(db, actor, monthlyPlan.id, {
+        ...monthlyInput,
+        amount: '170.25',
+        dueDay: 20,
+        active: true,
+        expectedVersion: updatedPlan.version,
+      });
+
+      const preservedEnrollment =
+        await tx.lessonEnrollment.findUnique({
+          where: {
+            arenaId_id: {
+              arenaId: actor.arenaId,
+              id: enrollment.id,
+            },
+          },
+        });
+
+      assert.equal(
+        preservedEnrollment.amount.toFixed(2),
+        '135.25'
+      );
+
+      assert.equal(preservedEnrollment.dueDay, 12);
+
+      // Encerramento preserva histórico e libera nova matrícula.
+
+      await tx.lessonEnrollment.update({
+        where: {
+          arenaId_id: {
+            arenaId: actor.arenaId,
+            id: enrollment.id,
+          },
+        },
+        data: {
+          status: 'ENDED',
+          endDate: new Date('2026-12-31T00:00:00.000Z'),
+          version: { increment: 1 },
+        },
+      });
+
+      const newEnrollment = await tx.lessonEnrollment.create({
+        data: {
+          arenaId: actor.arenaId,
+          clientId: enrollmentClient.id,
+          lessonClassId: individual.id,
+          lessonPlanId: perClassPlan.id,
+          billingKind: 'PER_CLASS',
+          amount: '30.00',
+          dueDay: null,
+          startDate: new Date('2027-01-01T00:00:00.000Z'),
+        },
+      });
+
+      assert.equal(newEnrollment.status, 'ACTIVE');
+      assert.equal(newEnrollment.dueDay, null);
+      assert.notEqual(newEnrollment.id, enrollment.id);
+
+      assert.equal(await tx.lessonEnrollment.count({
+        where: {
+          arenaId: actor.arenaId,
+          clientId: enrollmentClient.id,
+          lessonClassId: individual.id,
+        },
+      }), 2);
+
+      // MATRÍCULAS: SERVIÇOS
+
+      const dateParts = Object.fromEntries(
+        new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Sao_Paulo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).formatToParts(new Date())
+          .map(p => [p.type, p.value])
+      );
+
+      const baseDate = new Date(
+        `${dateParts.year}-${dateParts.month}-${dateParts.day}T00:00:00.000Z`
+      );
+
+      function testDate(offset) {
+        return new Date(
+          baseDate.getTime() + offset * 86400000
+        ).toISOString().slice(0, 10);
+      }
+
+      async function makeStudent(name, active = true) {
+        return tx.client.create({
+          data: {
+            arenaId: actor.arenaId,
+            name,
+            active,
+          },
+        });
+      }
+
+      const studentA = await makeStudent('Aluno serviço A');
+      const studentB = await makeStudent('Aluno serviço B');
+      const studentC = await makeStudent('Aluno serviço C');
+      const inactiveStudent =
+        await makeStudent('Aluno inativo', false);
+
+      const serviceIndividual = await lessons.createClass(
+        db, actor, {
+          name: 'Individual - serviços',
+          modality: 'Beach Tennis',
+          kind: 'INDIVIDUAL',
+        }
+      );
+
+      const serviceGroupInput = {
+        name: 'Coletiva - serviços',
+        modality: 'Beach Tennis',
+        kind: 'COLLECTIVE',
+        capacity: 3,
+      };
+
+      const serviceGroup = await lessons.createClass(
+        db, actor, serviceGroupInput
+      );
+
+      const enrollmentInput = {
+        clientId: studentA.id,
+        lessonClassId: serviceIndividual.id,
+        lessonPlanId: monthlyPlan.id,
+        startDate: testDate(0),
+      };
+
+      // Validação da arena e situação dos registros.
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          clientId: enrollmentForeignClient.id,
+        }),
+        /Cliente não encontrado/
+      );
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          clientId: inactiveStudent.id,
+        }),
+        /Cliente inativo/
+      );
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          lessonClassId: enrollmentForeignClass.id,
+        }),
+        /Turma não encontrada/
+      );
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          lessonClassId: endedClass.id,
+        }),
+        /Turma inativa/
+      );
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          lessonPlanId: enrollmentForeignPlan.id,
+        }),
+        /Plano não encontrado/
+      );
+
+      // Cobrança e vencimento herdados do plano.
+
+      const studentEnrollment = await lessons.createEnrollment(
+        db, actor, enrollmentInput
+      );
+
+      assert.equal(studentEnrollment.billingKind, 'MONTHLY');
+      assert.equal(studentEnrollment.amount, '170.25');
+      assert.equal(studentEnrollment.dueDay, 20);
+      assert.equal(studentEnrollment.status, 'ACTIVE');
+
+      // Duplicidade e capacidade individual.
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, enrollmentInput),
+        /Cliente já possui matrícula/
+      );
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          clientId: studentB.id,
+        }),
+        /Turma sem vagas/
+      );
+
+      // Encerramento agendado mantém a vaga reservada.
+
+      const scheduledEnding = await lessons.endEnrollment(
+        db, actor, studentEnrollment.id, {
+          endDate: testDate(2),
+          expectedVersion: studentEnrollment.version,
+        }
+      );
+
+      assert.equal(scheduledEnding.status, 'ACTIVE');
+      assert.equal(scheduledEnding.scheduledEnd, true);
+      assert.equal(scheduledEnding.endDate, testDate(2));
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          clientId: studentB.id,
+          startDate: testDate(2),
+        }),
+        /Turma sem vagas/
+      );
+
+      const futureEnrollment = await lessons.createEnrollment(
+        db, actor, {
+          ...enrollmentInput,
+          clientId: studentB.id,
+          startDate: testDate(3),
+        }
+      );
+
+      assert.equal(futureEnrollment.scheduledStart, true);
+
+      // Ampliação do encerramento não pode ocupar vaga reservada.
+
+      await assert.rejects(
+        lessons.endEnrollment(
+          db, actor, scheduledEnding.id, {
+            endDate: testDate(3),
+            expectedVersion: scheduledEnding.version,
+          }
+        ),
+        /Turma sem vagas/
+      );
+
+      // Encerramento retroativo e versão desatualizada.
+
+      await assert.rejects(
+        lessons.endEnrollment(
+          db, actor, scheduledEnding.id, {
+            endDate: testDate(-1),
+            expectedVersion: scheduledEnding.version,
+          }
+        ),
+        /data retroativa/
+      );
+
+      await assert.rejects(
+        lessons.endEnrollment(
+          db, actor, scheduledEnding.id, {
+            endDate: testDate(1),
+            expectedVersion: studentEnrollment.version,
+          }
+        ),
+        /Registro alterado/
+      );
+
+      // Cancelamento antes do início libera a vaga.
+
+      const canceledFuture = await lessons.endEnrollment(
+        db, actor, futureEnrollment.id, {
+          endDate: testDate(0),
+          expectedVersion: futureEnrollment.version,
+        }
+      );
+
+      assert.equal(canceledFuture.status, 'CANCELED');
+      assert.ok(canceledFuture.canceledAt);
+
+      await assert.rejects(
+        lessons.endEnrollment(db, actor, canceledFuture.id, {
+          endDate: testDate(0),
+          expectedVersion: canceledFuture.version,
+        }),
+        /Matrícula encerrada ou cancelada/
+      );
+
+      // Nova matrícula do mesmo aluno após o encerramento.
+
+      const nextEnrollment = await lessons.createEnrollment(
+        db, actor, {
+          ...enrollmentInput,
+          startDate: testDate(3),
+        }
+      );
+
+      assert.notEqual(nextEnrollment.id, studentEnrollment.id);
+
+      // Planos por aula não admitem vencimento mensal.
+
+      await assert.rejects(
+        lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          lessonClassId: serviceGroup.id,
+          lessonPlanId: perClassPlan.id,
+          dueDay: 10,
+        }),
+        /não possui vencimento mensal/
+      );
+
+      // Mesmo aluno pode possuir outra turma e valor personalizado.
+
+      const negotiated = await lessons.createEnrollment(
+        db, actor, {
+          ...enrollmentInput,
+          lessonClassId: serviceGroup.id,
+          amount: '199.99',
+          dueDay: 15,
+        }
+      );
+
+      assert.equal(negotiated.amount, '199.99');
+      assert.equal(negotiated.dueDay, 15);
+
+      const secondStudent = await lessons.createEnrollment(
+        db, actor, {
+          ...enrollmentInput,
+          clientId: studentB.id,
+          lessonClassId: serviceGroup.id,
+          lessonPlanId: perClassPlan.id,
+        }
+      );
+
+      assert.equal(secondStudent.billingKind, 'PER_CLASS');
+      assert.equal(secondStudent.amount, '30.00');
+      assert.equal(secondStudent.dueDay, null);
+
+      await lessons.createEnrollment(db, actor, {
+        ...enrollmentInput,
+        clientId: studentC.id,
+        lessonClassId: serviceGroup.id,
+      });
+
+      // Turma ocupada não pode ser inativada ou ter sua capacidade
+      // reduzida abaixo da ocupação simultânea.
+
+      await assert.rejects(
+        lessons.updateClass(db, actor, serviceGroup.id, {
+          ...serviceGroupInput,
+          capacity: 2,
+          active: true,
+          expectedVersion: serviceGroup.version,
+        }),
+        /Capacidade inferior/
+      );
+
+      await assert.rejects(
+        lessons.updateClass(db, actor, serviceGroup.id, {
+          ...serviceGroupInput,
+          active: false,
+          expectedVersion: serviceGroup.version,
+        }),
+        /Turma possui matrículas/
+      );
+
+      // Ocupações em períodos distintos não são somadas
+      // indevidamente no cálculo das vagas.
+
+      const peakGroup = await lessons.createClass(db, actor, {
+        name: 'Turma - ocupação por período',
+        modality: 'Beach Tennis',
+        kind: 'COLLECTIVE',
+        capacity: 2,
+      });
+
+      const firstPeriod = await lessons.createEnrollment(
+        db, actor, {
+          ...enrollmentInput,
+          lessonClassId: peakGroup.id,
+        }
+      );
+
+      await lessons.endEnrollment(db, actor, firstPeriod.id, {
+        endDate: testDate(1),
+        expectedVersion: firstPeriod.version,
+      });
+
+      await lessons.createEnrollment(db, actor, {
+        ...enrollmentInput,
+        clientId: studentB.id,
+        lessonClassId: peakGroup.id,
+        startDate: testDate(2),
+      });
+
+      const overlappingDifferentPeriods =
+        await lessons.createEnrollment(db, actor, {
+          ...enrollmentInput,
+          clientId: studentC.id,
+          lessonClassId: peakGroup.id,
+        });
+
+      assert.ok(overlappingDifferentPeriods.id);
+
+      // Consulta, filtros e isolamento.
+
+      const canceledResults = await lessons.listEnrollments(
+        db, actor, {
+          clientId: studentB.id,
+          status: 'CANCELED',
+        }
+      );
+
+      assert.equal(canceledResults.enrollments.length, 1);
+
+      assert.equal(
+        canceledResults.enrollments[0].id,
+        canceledFuture.id
+      );
+
+      const activeResults = await lessons.listEnrollments(
+        db, actor, {
+          lessonClassId: serviceIndividual.id,
+          status: 'ACTIVE',
+        }
+      );
+
+      assert.equal(activeResults.enrollments.length, 2);
+
+      assert.equal(
+        (await lessons.listEnrollments(db, other))
+          .enrollments.length,
+        0
+      );
+
+      await assert.rejects(
+        lessons.getEnrollment(db, other, studentEnrollment.id),
+        /Matrícula não encontrada/
+      );
+
+      await lessons.listEnrollments(db, restricted);
+
+      await assert.rejects(
+        lessons.createEnrollment(
+          db, restricted, enrollmentInput
+        ),
+        /Acesso negado/
+      );
+
+      assert.ok(await tx.auditEvent.count({
+        where: {
+          arenaId: actor.arenaId,
+          entity: 'LessonEnrollment',
+          action: 'CREATE',
+        },
+      }) > 0);
+
+      assert.equal(await tx.auditEvent.count({
+        where: {
+          arenaId: actor.arenaId,
+          entity: 'LessonEnrollment',
+          entityId: canceledFuture.id,
+          action: 'CANCEL',
+        },
+      }), 1);
+
       // Somente leitura não permite criar planos.
 
       await lessons.listPlans(db, restricted);

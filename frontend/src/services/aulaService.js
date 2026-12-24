@@ -55,4 +55,19 @@ export default {
       '/classes/' + encodeURIComponent(id),
       'PATCH', data, csrf
     ),
+
+  enrollments: params =>
+    api(base + '/enrollments?' + query(params)),
+
+  getEnrollment: id =>
+    api(base + '/enrollments/' + encodeURIComponent(id)),
+
+  createEnrollment: (data, csrf) =>
+    request('/enrollments', 'POST', data, csrf),
+
+  endEnrollment: (id, data, csrf) =>
+    request(
+      '/enrollments/' + encodeURIComponent(id) + '/end',
+      'PATCH', data, csrf
+    ),
 };

@@ -151,3 +151,104 @@ export function parseLessonQuery(input = {}, classes = false) {
 
   return { ...result, billingKind };
 }
+
+
+// MATRÍCULAS
+
+function requiredId(value) {
+  if (!isValidId(value)) {
+    throw new Error('Identificação inválida');
+  }
+
+  return value;
+}
+
+function enrollmentDate(value) {
+  if (typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      value.startsWith('0000-')) {
+    throw new Error('Data inválida');
+  }
+
+  const date = new Date(value + 'T00:00:00.000Z');
+
+  if (!Number.isFinite(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== value) {
+    throw new Error('Data inválida');
+  }
+
+  return date;
+}
+
+export function parseEnrollmentCreate(input) {
+  object(input, [
+    'clientId',
+    'lessonClassId',
+    'lessonPlanId',
+    'amount',
+    'dueDay',
+    'startDate',
+  ]);
+
+  return {
+    clientId: requiredId(input.clientId),
+
+    lessonClassId: requiredId(input.lessonClassId),
+
+    lessonPlanId: requiredId(input.lessonPlanId),
+
+    amount: Object.hasOwn(input, 'amount')
+      ? parseMoney(input.amount, { allowZero: false })
+      : undefined,
+
+    dueDay: Object.hasOwn(input, 'dueDay')
+      ? input.dueDay === null
+        ? null
+        : integer(input.dueDay, 1, 31)
+      : undefined,
+
+    startDate: enrollmentDate(input.startDate),
+  };
+}
+
+export function parseEnrollmentEnd(input) {
+  object(input, [
+    'endDate',
+    'expectedVersion',
+  ]);
+
+  return {
+    endDate: enrollmentDate(input.endDate),
+
+    expectedVersion: integer(
+      input.expectedVersion, 1, 2147483646
+    ),
+  };
+}
+
+export function parseEnrollmentQuery(input = {}) {
+  object(input, [
+    'page',
+    'search',
+    'status',
+    'clientId',
+    'lessonClassId',
+    'lessonPlanId',
+  ]);
+
+  const page = parsePage(input.page);
+  const status = input.status ?? 'ACTIVE';
+
+  if (!page || !['ACTIVE', 'ENDED', 'CANCELED', 'ALL'].includes(status)) {
+    throw new Error('Filtro inválido');
+  }
+
+  return {
+    page,
+    status,
+    search: text(input.search, 120, true),
+    clientId: optionalId(input.clientId),
+    lessonClassId: optionalId(input.lessonClassId),
+    lessonPlanId: optionalId(input.lessonPlanId),
+  };
+}

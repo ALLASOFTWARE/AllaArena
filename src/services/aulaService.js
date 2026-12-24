@@ -285,6 +285,8 @@ export async function updateClass(db, actor, id, input) {
       data.active || data.teacherId !== previous.teacherId
     );
 
+    await assertClassCapacityChange(tx, actor, id, data);
+
     const row = await tx.lessonClass.update({
       where: scoped(actor, id),
       data: { ...data, version: { increment: 1 } },
@@ -296,5 +298,513 @@ export async function updateClass(db, actor, id, input) {
     );
 
     return row;
+  });
+}
+
+
+// MATRÍCULAS
+
+const enrollmentSelect = {
+  id: true,
+  clientId: true,
+  lessonClassId: true,
+  lessonPlanId: true,
+  billingKind: true,
+  amount: true,
+  dueDay: true,
+  startDate: true,
+  endDate: true,
+  canceledAt: true,
+  status: true,
+  version: true,
+  createdAt: true,
+  updatedAt: true,
+
+  client: {
+    select: {
+      id: true,
+      name: true,
+      active: true,
+    },
+  },
+
+  lessonClass: {
+    select: {
+      id: true,
+      name: true,
+      modality: true,
+      kind: true,
+      capacity: true,
+      active: true,
+    },
+  },
+
+  lessonPlan: {
+    select: {
+      id: true,
+      name: true,
+      active: true,
+    },
+  },
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function enrollmentToday() {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date())
+      .map(p => [p.type, p.value])
+  );
+
+  return new Date(
+    `${parts.year}-${parts.month}-${parts.day}T00:00:00.000Z`
+  );
+}
+
+function enrollmentJSON(row, today) {
+  const canceled = row.status === 'CANCELED';
+  const ended = !!row.endDate && row.endDate < today;
+
+  return {
+    ...row,
+    amount: row.amount.toFixed(2),
+    startDate: row.startDate.toISOString().slice(0, 10),
+    endDate: row.endDate?.toISOString().slice(0, 10) ?? null,
+    status: canceled ? 'CANCELED' : ended ? 'ENDED' : 'ACTIVE',
+
+    scheduledStart:
+      !canceled && !ended && row.startDate > today,
+
+    scheduledEnd:
+      !canceled && !ended && row.endDate !== null,
+  };
+}
+
+function enrollmentStatusFilter(status, today) {
+  if (status === 'ALL') return {};
+
+  if (status === 'CANCELED') {
+    return { status: 'CANCELED' };
+  }
+
+  if (status === 'ENDED') {
+    return {
+      status: { not: 'CANCELED' },
+      endDate: { lt: today },
+    };
+  }
+
+  return {
+    status: { not: 'CANCELED' },
+
+    OR: [
+      { endDate: null },
+      { endDate: { gte: today } },
+    ],
+  };
+}
+
+function enrollmentOverlap(
+  actor,
+  lessonClassId,
+  startDate,
+  endDate = null,
+  excludeId = null
+) {
+  return {
+    arenaId: actor.arenaId,
+    lessonClassId,
+    status: { not: 'CANCELED' },
+
+    ...(excludeId ? {
+      id: { not: excludeId },
+    } : {}),
+
+    ...(endDate ? {
+      startDate: { lte: endDate },
+    } : {}),
+
+    OR: [
+      { endDate: null },
+      { endDate: { gte: startDate } },
+    ],
+  };
+}
+
+// Calcula a maior ocupação simultânea dentro de um período.
+// Datas finais são inclusivas.
+
+function maximumOccupancy(rows, startDate, endDate = null) {
+  const events = new Map();
+
+  const from = startDate.getTime();
+  const to = endDate?.getTime() ?? Infinity;
+
+  function event(time, delta) {
+    events.set(time, (events.get(time) ?? 0) + delta);
+  }
+
+  for (const row of rows) {
+    const start = Math.max(from, row.startDate.getTime());
+
+    const end = Math.min(
+      to,
+      row.endDate?.getTime() ?? Infinity
+    );
+
+    if (start > end) continue;
+
+    event(start, 1);
+
+    if (Number.isFinite(end)) {
+      event(end + DAY_MS, -1);
+    }
+  }
+
+  let occupancy = 0;
+  let maximum = 0;
+
+  for (const time of [...events.keys()].sort((a, b) => a - b)) {
+    occupancy += events.get(time);
+    maximum = Math.max(maximum, occupancy);
+  }
+
+  return maximum;
+}
+
+async function assertEnrollmentAvailability(
+  tx,
+  actor,
+  lessonClass,
+  clientId,
+  startDate,
+  endDate = null,
+  excludeId = null
+) {
+  const where = enrollmentOverlap(
+    actor,
+    lessonClass.id,
+    startDate,
+    endDate,
+    excludeId
+  );
+
+  const duplicate = await tx.lessonEnrollment.findFirst({
+    where: {
+      ...where,
+      clientId,
+    },
+    select: { id: true },
+  });
+
+  if (duplicate) {
+    fail(409, 'Cliente já possui matrícula nesse período da turma');
+  }
+
+  if (lessonClass.capacity === null) return;
+
+  const rows = await tx.lessonEnrollment.findMany({
+    where,
+    select: {
+      startDate: true,
+      endDate: true,
+    },
+  });
+
+  if (
+    maximumOccupancy(rows, startDate, endDate) >=
+    lessonClass.capacity
+  ) {
+    fail(409, 'Turma sem vagas no período informado');
+  }
+}
+
+async function assertClassCapacityChange(tx, actor, id, data) {
+  if (data.active && data.capacity === null) return;
+
+  const today = enrollmentToday();
+
+  const rows = await tx.lessonEnrollment.findMany({
+    where: enrollmentOverlap(actor, id, today),
+
+    select: {
+      startDate: true,
+      endDate: true,
+    },
+  });
+
+  if (!data.active && rows.length > 0) {
+    fail(409, 'Turma possui matrículas vigentes ou futuras');
+  }
+
+  if (
+    data.capacity !== null &&
+    maximumOccupancy(rows, today) > data.capacity
+  ) {
+    fail(409, 'Capacidade inferior à ocupação da turma');
+  }
+}
+
+export async function listEnrollments(db, actor, input = {}) {
+  await loadFinancialActor(db, actor, ['lessons.read']);
+
+  const q = parse(v.parseEnrollmentQuery, input);
+  const today = enrollmentToday();
+
+  const rows = await db.lessonEnrollment.findMany({
+    where: {
+      arenaId: actor.arenaId,
+
+      ...enrollmentStatusFilter(q.status, today),
+
+      ...(q.clientId ? {
+        clientId: q.clientId,
+      } : {}),
+
+      ...(q.lessonClassId ? {
+        lessonClassId: q.lessonClassId,
+      } : {}),
+
+      ...(q.lessonPlanId ? {
+        lessonPlanId: q.lessonPlanId,
+      } : {}),
+
+      ...(q.search ? {
+        AND: [{
+          OR: [
+            {
+              client: {
+                name: {
+                  contains: q.search,
+                  mode: 'insensitive',
+                },
+              },
+            },
+            {
+              lessonClass: {
+                name: {
+                  contains: q.search,
+                  mode: 'insensitive',
+                },
+              },
+            },
+            {
+              lessonPlan: {
+                name: {
+                  contains: q.search,
+                  mode: 'insensitive',
+                },
+              },
+            },
+          ],
+        }],
+      } : {}),
+    },
+
+    select: enrollmentSelect,
+
+    orderBy: [
+      { startDate: 'desc' },
+      { id: 'desc' },
+    ],
+
+    ...paginationOptions(q.page),
+  });
+
+  return paginatedResult(
+    rows.map(row => enrollmentJSON(row, today)),
+    q.page,
+    'enrollments'
+  );
+}
+
+export async function getEnrollment(db, actor, id) {
+  requireId(id);
+
+  await loadFinancialActor(db, actor, ['lessons.read']);
+
+  const row = await db.lessonEnrollment.findUnique({
+    where: scoped(actor, id),
+    select: enrollmentSelect,
+  });
+
+  if (!row) fail(404, 'Matrícula não encontrada');
+
+  return enrollmentJSON(row, enrollmentToday());
+}
+
+export async function createEnrollment(db, actor, input) {
+  const data = parse(v.parseEnrollmentCreate, input);
+
+  return write(db, actor, async tx => {
+    const client = await tx.client.findUnique({
+      where: scoped(actor, data.clientId),
+      select: { id: true, active: true },
+    });
+
+    if (!client) fail(404, 'Cliente não encontrado');
+    if (!client.active) fail(409, 'Cliente inativo');
+
+    const lessonClass = await tx.lessonClass.findUnique({
+      where: scoped(actor, data.lessonClassId),
+      select: { id: true, active: true, capacity: true },
+    });
+
+    if (!lessonClass) fail(404, 'Turma não encontrada');
+    if (!lessonClass.active) fail(409, 'Turma inativa');
+
+    const plan = await tx.lessonPlan.findUnique({
+      where: scoped(actor, data.lessonPlanId),
+
+      select: {
+        id: true,
+        billingKind: true,
+        amount: true,
+        dueDay: true,
+        active: true,
+      },
+    });
+
+    if (!plan) fail(404, 'Plano não encontrado');
+    if (!plan.active) fail(409, 'Plano inativo');
+
+    const amount = data.amount ?? plan.amount.toFixed(2);
+
+    let dueDay = null;
+
+    if (plan.billingKind === 'MONTHLY') {
+      dueDay = data.dueDay === undefined
+        ? plan.dueDay
+        : data.dueDay;
+
+      if (dueDay === null) {
+        fail(400, 'Informe o vencimento mensal');
+      }
+    } else if (data.dueDay != null) {
+      fail(400, 'Plano por aula não possui vencimento mensal');
+    }
+
+    await assertEnrollmentAvailability(
+      tx,
+      actor,
+      lessonClass,
+      client.id,
+      data.startDate
+    );
+
+    const row = await tx.lessonEnrollment.create({
+      data: {
+        arenaId: actor.arenaId,
+        clientId: client.id,
+        lessonClassId: lessonClass.id,
+        lessonPlanId: plan.id,
+        billingKind: plan.billingKind,
+        amount,
+        dueDay,
+        startDate: data.startDate,
+      },
+
+      select: enrollmentSelect,
+    });
+
+    await auditFinancialOperation(
+      tx, actor, 'CREATE', 'LessonEnrollment', row.id
+    );
+
+    return enrollmentJSON(row, enrollmentToday());
+  });
+}
+
+export async function endEnrollment(db, actor, id, input) {
+  requireId(id);
+
+  const data = parse(v.parseEnrollmentEnd, input);
+
+  return write(db, actor, async tx => {
+    const previous = await tx.lessonEnrollment.findUnique({
+      where: scoped(actor, id),
+    });
+
+    if (!previous) fail(404, 'Matrícula não encontrada');
+
+    checkVersion(previous, data.expectedVersion);
+
+    const today = enrollmentToday();
+
+    if (
+      previous.status === 'CANCELED' ||
+      (previous.endDate && previous.endDate < today)
+    ) {
+      fail(409, 'Matrícula encerrada ou cancelada');
+    }
+
+    if (data.endDate < today) {
+      fail(409, 'Não é possível encerrar com data retroativa');
+    }
+
+    const cancelBeforeStart =
+      data.endDate < previous.startDate;
+
+    // Se houver ampliação do período previamente agendado,
+    // valida novamente a parte adicional da vigência.
+
+    if (
+      !cancelBeforeStart &&
+      previous.endDate &&
+      data.endDate > previous.endDate
+    ) {
+      const lessonClass = await tx.lessonClass.findUnique({
+        where: scoped(actor, previous.lessonClassId),
+        select: { id: true, active: true, capacity: true },
+      });
+
+      if (!lessonClass || !lessonClass.active) {
+        fail(409, 'Turma inativa');
+      }
+
+      await assertEnrollmentAvailability(
+        tx,
+        actor,
+        lessonClass,
+        previous.clientId,
+        new Date(previous.endDate.getTime() + DAY_MS),
+        data.endDate,
+        id
+      );
+    }
+
+    const row = await tx.lessonEnrollment.update({
+      where: scoped(actor, id),
+
+      data: cancelBeforeStart
+        ? {
+            status: 'CANCELED',
+            endDate: null,
+            canceledAt: new Date(),
+            version: { increment: 1 },
+          }
+        : {
+            status: 'ACTIVE',
+            endDate: data.endDate,
+            version: { increment: 1 },
+          },
+
+      select: enrollmentSelect,
+    });
+
+    await auditFinancialOperation(
+      tx,
+      actor,
+      cancelBeforeStart ? 'CANCEL' : 'UPDATE',
+      'LessonEnrollment',
+      id
+    );
+
+    return enrollmentJSON(row, today);
   });
 }

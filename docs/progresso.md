@@ -599,3 +599,25 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Próxima etapa: matrículas de alunos, vínculos com turmas e planos, horários e regras de cobrança, conforme documentação e decisões aprovadas.
 - Remuneração de professores e integração financeira de aulas ainda pendentes.
 - Módulo 04 permanece EM DESENVOLVIMENTO.
+
+
+### 24/12/2026 — Módulo 04: matrículas de alunos
+
+- Modelo LessonEnrollment integrado aos cadastros existentes de clientes, turmas e planos.
+- Migrations 202612240003_module04_lesson_enrollments e 202612240004_module04_enrollment_lifecycle validadas no banco isolado e disponibilizadas no ambiente local de desenvolvimento.
+- Cadastro, consulta, filtros, encerramento agendado e cancelamento antes do início.
+- Preservação do valor contratado, forma de cobrança e vencimento.
+- Bloqueio de períodos sobrepostos para o mesmo aluno e turma.
+- Controle da capacidade por período, incluindo matrículas futuras.
+- Proteção contra redução indevida de capacidade e inativação de turmas ocupadas.
+- Encerramento com data final inclusiva, sem encerramento retroativo.
+- Permissões, isolamento por arena, controle de versão e auditoria.
+- Interface de matrículas com busca unificada de alunos, utilizando o cadastro existente de clientes.
+- Consulta de alunos diretamente nas turmas, com filtros por situação.
+- Laura confirmou o funcionamento da busca de alunos e da consulta de alunos por turma.
+- Validação: 140 testes unitários aprovados, integração PostgreSQL aprovada, concorrência real de vagas e duplicidades aprovada, Prisma válido e frontend compilado.
+- Testes HTTP específicos de autorização e CSRF e homologação detalhada dos demais fluxos ainda pendentes de registro.
+- Avisos de depreciação do pg e otimização do tamanho do bundle permanecem como pendências técnicas.
+- Próxima etapa: geração de mensalidades das aulas e integração com contas a receber.
+- Pagamentos por aula, horários das aulas e remuneração de professores permanecem pendentes.
+- Módulo 04 permanece EM DESENVOLVIMENTO.
