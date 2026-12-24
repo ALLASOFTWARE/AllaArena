@@ -25,7 +25,7 @@ import {
 
 import BrandLogo from './BrandLogo.jsx';
 
-function getMenuIcon(item) {
+export function getMenuIcon(item) {
   if (item.id === 'agenda') return AgendaIcon;
   const label = item.label.toLowerCase();
   if (item.id === 'lessons') return GraduationCap;
@@ -59,12 +59,66 @@ export default function Sidebar({
   title,
   subtitle,
   menuItems = [],
+  menuGroups,
   activePage,
   menuOpen,
   onNavigate,
   onClose,
   onLogout,
 }) {
+  // Sem grupos definidos (painel da plataforma), mantém a lista única.
+  const groups = menuGroups
+    ? menuGroups
+        .map(({ label, ids }) => ({
+          label,
+          items: ids
+            .map((id) => menuItems.find((item) => item.id === id))
+            .filter(Boolean),
+        }))
+        .filter((group) => group.items.length)
+    : [{ label: 'Menu principal', items: menuItems }];
+
+  function renderItem(item) {
+    const Icon = getMenuIcon(item);
+    const active = activePage === item.id;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`sidebar-item ${
+          active ? 'active' : ''
+        }`}
+        title={item.label}
+        aria-label={item.label}
+        aria-current={
+          active ? 'page' : undefined
+        }
+        disabled={item.disabled}
+        onClick={() => onNavigate(item.id)}
+      >
+        <Icon
+          size={19}
+          strokeWidth={1.8}
+          className="navigation-icon"
+          aria-hidden="true"
+        />
+
+        <span className="navigation-label">
+          {item.label}
+        </span>
+
+        {active && (
+          <ChevronRight
+            size={14}
+            className="navigation-indicator"
+            aria-hidden="true"
+          />
+        )}
+      </button>
+    );
+  }
+
   return (
     <aside
       id="dashboard-sidebar"
@@ -104,50 +158,20 @@ export default function Sidebar({
         className="sidebar-navigation"
         aria-label="Menu principal"
       >
-        <span className="sidebar-label">
-          MENU PRINCIPAL
-        </span>
+        {groups.map((group) => (
+          <div
+            className="sidebar-group"
+            role="group"
+            aria-label={group.label || 'Início'}
+            key={group.label || 'inicio'}
+          >
+            {group.label && (
+              <span className="sidebar-label">{group.label}</span>
+            )}
 
-        {menuItems.map((item) => {
-          const Icon = getMenuIcon(item);
-          const active = activePage === item.id;
-
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`sidebar-item ${
-                active ? 'active' : ''
-              }`}
-              title={item.label}
-              aria-label={item.label}
-              aria-current={
-                active ? 'page' : undefined
-              }
-              disabled={item.disabled}
-              onClick={() => onNavigate(item.id)}
-            >
-              <Icon
-                size={19}
-                strokeWidth={1.8}
-                className="navigation-icon"
-                aria-hidden="true"
-              />
-
-              <span className="navigation-label">
-                {item.label}
-              </span>
-
-              {active && (
-                <ChevronRight
-                  size={14}
-                  className="navigation-indicator"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          );
-        })}
+            {group.items.map(renderItem)}
+          </div>
+        ))}
       </nav>
 
       <div className="sidebar-footer">

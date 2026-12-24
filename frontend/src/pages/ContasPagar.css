@@ -59,7 +59,7 @@
 .payables-table th {
   background: var(--background);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -67,7 +67,7 @@
   display: block;
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .payable-status-container {
@@ -80,7 +80,7 @@
   display: inline-flex;
   padding: 5px 10px;
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -148,7 +148,7 @@
   .payables-table td::before {
     content: attr(data-label);
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .payables-table td[data-label="Despesa"] {
@@ -313,7 +313,7 @@
   min-height: 16px;
   margin: 0 8px 0 0;
   vertical-align: middle;
-  accent-color: var(--primary);
+  accent-color: var(--primary-hover);
 }
 
 .payables-table td[data-label="Ações"] button {
@@ -363,13 +363,13 @@
 }
 
 .expense-payment-balance > strong {
-  color: var(--primary-hover);
+  color: var(--primary);
   font-variant-numeric: tabular-nums;
 }
 
 .expense-payment-balance small {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .expense-payment-balance .expense-reversed-value {
@@ -479,7 +479,7 @@
 
 .recurring-status {
   border-radius: 20px;
-  font-size: 12px;
+  font-size: 13px;
   padding: 5px 10px;
   font-weight: 600;
   flex-shrink: 0;
@@ -491,15 +491,15 @@
 }
 
 .recurring-status.inactive {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--background);
+  color: var(--text-soft);
 }
 
 .recurring-value {
   margin: 18px 0;
   font-size: 22px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--primary-hover);
 }
 
 .recurring-card dl {
@@ -511,7 +511,7 @@
 
 .recurring-card dt {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .recurring-card dd {
@@ -521,7 +521,7 @@
 }
 
 .recurring-pending {
-  border-left: 4px solid #d97706;
+  border-left: 4px solid var(--warning);
   background: #fffbeb;
 }
 
@@ -548,7 +548,7 @@
   }
 
   .payables-page .receivables-tabs button {
-    font-size: 12px;
+    font-size: 13px;
     min-height: 44px;
   }
 

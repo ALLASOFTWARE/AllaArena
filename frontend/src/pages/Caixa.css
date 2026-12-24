@@ -46,12 +46,12 @@
 
 .cash-page .cash-tab:hover:not(:disabled) {
   background: var(--background);
-  color: var(--primary-hover);
+  color: var(--primary);
 }
 
 .cash-page .cash-tab.active {
   background: var(--primary-light);
-  color: var(--primary-hover);
+  color: var(--primary);
 }
 
 /* Busca */
@@ -117,7 +117,7 @@
 }
 
 .cash-register-card > .cash-section-header {
-  color: var(--primary-hover);
+  color: var(--primary);
 }
 
 /* Informações da sessão */
@@ -146,7 +146,7 @@
 
 .cash-context span {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .cash-context strong {
@@ -178,13 +178,13 @@
 
   border-radius: 10px;
   background: var(--primary-light);
-  color: var(--primary-hover);
+  color: var(--primary);
 }
 
 .cash-balance-card > small {
   display: block;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .cash-balance-value {
@@ -237,7 +237,7 @@
 /* Formulários */
 
 .cash-form-card {
-  border-top: 3px solid var(--primary);
+  border-top: 3px solid var(--primary-hover);
 }
 
 .cash-form-actions,
@@ -408,7 +408,7 @@
 }
 
 .cash-page .cash-icon-button:hover:not(:disabled) {
-  background: #0000000a;
+  background: #14243b0a;
 }
 
 .cash-empty {
@@ -431,7 +431,7 @@
 
   .cash-page .cash-tab {
     flex: 1;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .cash-register-grid,
@@ -460,7 +460,7 @@
   .cash-table thead { display: none; }
   .cash-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--border); }
   .cash-table td { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
-  .cash-table td::before { content: attr(data-label); color: var(--text-muted); font-size: 11px; }
+  .cash-table td::before { content: attr(data-label); color: var(--text-muted); font-size: 12px; }
   .cash-table td:last-child { white-space: normal; }
 }
 .cash-mobile-new, .cash-mobile-menu, .cash-search-refresh { display: none; }
@@ -487,6 +487,6 @@
   .cash-mobile-menu { display: block; position: relative; margin-left: auto; }
   .cash-mobile-menu summary { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; list-style: none; }
   .cash-mobile-menu summary::-webkit-details-marker { display: none; }
-  .cash-mobile-menu > div { position: absolute; z-index: 4; right: 0; top: 100%; width: 150px; padding: 5px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: 0 10px 24px #123b3c24; }
+  .cash-mobile-menu > div { position: absolute; z-index: 4; right: 0; top: 100%; width: 150px; padding: 5px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: 0 10px 24px #14243b24; }
   .cash-page .cash-mobile-menu button { display: block; width: 100%; min-height: 44px; margin: 0; padding: 8px; background: transparent; color: var(--text); text-align: left; }
 }

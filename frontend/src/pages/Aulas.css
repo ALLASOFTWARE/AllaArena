@@ -32,12 +32,12 @@
 
 .lessons-filter,
 .lessons-card {
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #dce5e9);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 11px;
   padding: 16px;
   min-width: 0;
-  box-shadow: 0 2px 8px #123b3c08;
+  box-shadow: 0 2px 8px #14243b08;
 }
 
 .lessons-search,
@@ -111,8 +111,8 @@
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  background: #d5f5ef;
-  color: #007d74;
+  background: var(--primary-light);
+  color: var(--primary);
   flex-shrink: 0;
 }
 
@@ -127,7 +127,7 @@
 }
 
 .lessons-status {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 4px 8px;
   border-radius: 20px;
@@ -140,7 +140,7 @@
 
 .lessons-status.inactive {
   background: #e2e8f0;
-  color: #475569;
+  color: var(--text-soft);
 }
 
 .lessons-phone {
@@ -152,7 +152,7 @@
 
 .lessons-note,
 .lessons-empty {
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   font-size: 13px;
   overflow-wrap: anywhere;
   margin: 0;
@@ -165,7 +165,7 @@
 
 .lessons-card-actions {
   margin-top: auto;
-  border-top: 1px solid var(--border, #dce5e9);
+  border-top: 1px solid var(--border);
   padding-top: 12px;
 }
 
@@ -229,7 +229,7 @@
   flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border, #dce5e9);
+  border-bottom: 1px solid var(--border);
 }
 
 .lessons-plan-value {
@@ -247,7 +247,7 @@
 
 .lessons-plan-value span {
   font-size: 13px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
 }
 
 .lessons-form select {
@@ -279,8 +279,8 @@
 }
 
 .lessons-class-details dt {
-  font-size: 12px;
-  color: var(--text-muted, #64748b);
+  font-size: 13px;
+  color: var(--text-muted);
   margin-bottom: 4px;
 }
 
@@ -342,7 +342,7 @@
 }
 
 .lessons-student-result span {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
 }
 
@@ -352,7 +352,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px;
-  border: 1px solid var(--border, #dce5e9);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 
@@ -374,7 +374,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  border: 1px solid var(--border, #dce5e9);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px;
 }
@@ -401,7 +401,7 @@
   gap: 12px;
   padding-top: 14px;
   margin-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border);
 }
 
 .lessons-charge-cancel label {
@@ -450,7 +450,7 @@
   gap: 5px;
   padding: 16px;
   border-radius: 10px;
-  background: #eef7f6;
+  background: var(--primary-soft);
 }
 
 .lessons-session-summary strong {
@@ -458,7 +458,7 @@
 }
 
 .lessons-session-summary small {
-  color: #546871;
+  color: var(--text-muted);
 }
 
 .lessons-session-mode {
@@ -489,7 +489,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 12px;
-  background: #eef7f6;
+  background: var(--primary-soft);
   border-radius: 8px;
 }
 

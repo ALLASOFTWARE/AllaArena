@@ -663,3 +663,18 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Cobrança em aberto e recebimento imediato homologados pela Laura.
 - Remuneração dos professores adiada por decisão da Laura.
 - Próxima etapa: Day Use.
+
+### 24/12/2026 — Interface: base visual Premium Sport e atendimento mais simples
+
+- Fonte Plus Jakarta Sans, escolhida pela Laura, servida pelo próprio sistema (licença SIL OFL 1.1), sem nova dependência.
+- Cores centralizadas em variáveis em frontend/src/index.css. Telas novas devem usar as variáveis. O laranja (--brand) é destaque de marca: não recebe texto branco nem comunica alerta.
+- Valores exatos das cores ainda aguardam aprovação da Laura no pull request.
+- Menu da arena agrupado em Operação, Financeiro, Cadastros e Administração, respeitando as permissões existentes. No celular e no tablet, atalhos fixos no rodapé.
+- Comandas: produtos em grade com categorias e busca ao digitar, atalho para adicionar uma unidade, total e fechamento sempre visíveis, mesas com situação destacada.
+- Fechamento: formas de pagamento em botões e divisão da conta sob demanda. Cálculos, validações e contratos da API não foram alterados.
+- Produto lançado de novo pelo mesmo preço soma na linha existente da comanda, em vez de criar outra linha.
+- Ajustes pedidos pela Laura após ver a primeira versão: mesa ocupada sem botão (o cartão abre a comanda) e com total, topo da comanda em uma faixa e "Quem paga" recolhido no fechamento.
+- O total da mesa vem da lista de comandas em aberto já existente (GET /sales), pois GET /sales/tables não traz valores. A API não foi alterada.
+- Validação: 156 testes unitários aprovados, build aprovado e fluxo de comandas (lançamento, quantidade fracionada, Pix, desconto, divisão, parcial com fiado e fechamento com aluguel de quadra) executado no navegador com backend e PostgreSQL isolados.
+- Pendente: homologação da Laura, teste em aparelho físico, suíte browser-smoke.
+- Próxima etapa de interface: agenda em grade por quadra e horário.
