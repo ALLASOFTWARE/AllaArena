@@ -1,3 +1,4 @@
+import { CASH_PAYMENT_METHODS as lessonPaymentMethods } from './caixaValidator.js';
 import { parseChargeCancellation } from './cobrancaValidator.js';
 import { parseMoney } from './caixaValidator.js';
 import { isValidId } from './commonValidator.js';
@@ -411,5 +412,69 @@ export function parseLessonOccurrence(input) {
   return {
     date: parseScheduleDate(input.date),
     released: input.released,
+  };
+}
+
+// COBRANÇA POR AULA
+
+export function parseLessonSessionCharge(input) {
+  object(input, [
+    'lessonDate',
+    'startMinute',
+    'dueDate',
+    'operationKey',
+    'payment',
+  ]);
+
+  const lessonDate = parseScheduleDate(input.lessonDate);
+
+  const dueDate = input.dueDate == null
+    ? lessonDate
+    : parseScheduleDate(input.dueDate);
+
+  if (dueDate < lessonDate) {
+    throw new Error('Vencimento anterior à aula');
+  }
+
+  if (
+    typeof input.operationKey !== 'string' ||
+    !/^[A-Za-z0-9_-]{8,120}$/.test(input.operationKey)
+  ) {
+    throw new Error('Chave de operação inválida');
+  }
+
+  let payment = null;
+
+  if (input.payment != null) {
+    object(input.payment, [
+      'sessionId',
+      'method',
+      'tenderedAmount',
+    ]);
+
+    if (!isValidId(input.payment.sessionId)) {
+      throw new Error('Caixa inválido');
+    }
+
+    if (!lessonPaymentMethods.includes(input.payment.method)) {
+      throw new Error('Forma de pagamento inválida');
+    }
+
+    payment = {
+      sessionId: input.payment.sessionId.toLowerCase(),
+      method: input.payment.method,
+      tenderedAmount: parseMoney(
+        input.payment.tenderedAmount,
+        { allowZero: false }
+      ),
+    };
+  }
+
+  return {
+    payment,
+    lessonDate,
+    startMinute: integer(input.startMinute, 0, 1439),
+    dueDate,
+    operationKey: input.operationKey,
   };
 }

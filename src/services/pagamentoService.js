@@ -131,231 +131,239 @@ function same(previous, data, actor) {
 
 // Registrar recebimento
 
-export async function receivePayment(
-  db,
-  actor,
-  input
-) {
+export async function receivePayment(db, actor, input) {
   const data = parsePaymentCreate(input);
 
   return withFinancialTransaction(
     db,
     actor,
     ['payments.receive'],
-    async tx => {
+    tx => recordPayment(tx, actor, data)
+  );
+}
 
-      // Verifica operação já registrada.
+// Uso interno: o chamador deve manter o bloqueio da arena
+// e a transação aberta até a conclusão do recebimento.
 
-      const previous =
-        await tx.payment.findUnique({
-          where: {
-            arenaId_operationKey: {
-              arenaId: actor.arenaId,
-              operationKey: data.operationKey,
-            },
-          },
+export async function receivePaymentInTransaction(tx, actor, input) {
+  const data = parsePaymentCreate(input);
 
-          include,
-        });
+  await loadFinancialActor(tx, actor, ['payments.receive']);
 
-      if (previous) {
-        if (!same(previous, data, actor)) {
-          throw new Error(
-            'Chave de operação já utilizada'
-          );
-        }
+  return recordPayment(tx, actor, data);
+}
 
-        return serialize(previous);
-      }
+async function recordPayment(tx, actor, data) {
+  // Verifica operação já registrada.
 
-      await requireOperationalSubscription(
-        tx,
-        actor.arenaId
-      );
-
-      // Verifica a sessão de caixa.
-
-      const session =
-        await tx.cashSession.findUnique({
-          where: {
-            arenaId_id: {
-              arenaId: actor.arenaId,
-              id: data.sessionId,
-            },
-          },
-        });
-
-      if (!session || session.closedAt) {
-        throw new Error(
-          'Caixa aberto não encontrado'
-        );
-      }
-
-      if (session.operatorId !== actor.userId) {
-        throw new Error(
-          'Caixa pertence a outro operador'
-        );
-      }
-
-      // Identifica o cliente pelas cobranças.
-
-      let clientId = null;
-
-      for (const allocation of data.allocations) {
-
-        const charge =
-          await tx.charge.findUnique({
-            where: {
-              arenaId_id: {
-                arenaId: actor.arenaId,
-                id: allocation.chargeId,
-              },
-            },
-
-            include: {
-              allocations: {
-                select: {
-                  amount: true,
-                  reversals: { select: { amount: true } },
-                },
-              },
-            },
-          });
-
-        if (!charge) {
-          throw new Error(
-            'Cobrança não encontrada'
-          );
-        }
-
-        if (charge.status !== 'ACTIVE') {
-          throw new Error(
-            'Cobrança cancelada'
-          );
-        }
-
-        if (!charge.clientId) {
-          throw new Error(
-            'Cobrança sem cliente cadastrado'
-          );
-        }
-
-        if (
-          clientId !== null &&
-          clientId !== charge.clientId
-        ) {
-          throw new Error(
-            'Selecione cobranças do mesmo cliente'
-          );
-        }
-
-        clientId = charge.clientId;
-
-        const paid = sumNetAllocations(charge.allocations);
-
-        const outstanding =
-          moneyToCents(
-            charge.amount.toString()
-          ) - paid;
-
-        if (
-          moneyToCents(allocation.amount) >
-          outstanding
-        ) {
-          throw new Error(
-            'Valor excede saldo da cobrança'
-          );
-        }
-      }
-
-      // Compatibilidade com o frontend anterior.
-      // Um cliente informado externamente não pode
-      // substituir o cliente real das cobranças.
-
-      if (
-        data.payerClientId != null &&
-        data.payerClientId !== clientId
-      ) {
-        throw new Error(
-          'Cliente do pagamento não corresponde às cobranças'
-        );
-      }
-
-      // Registra a entrada efetiva no caixa.
-
-      const movement =
-        await tx.cashMovement.create({
-          data: {
-            arenaId: actor.arenaId,
-
-            sessionId: session.id,
-
-            actorId: actor.userId,
-
-            type: 'RECEIPT',
-
-            method: data.method,
-
-            amount: data.amount,
-
-            operationKey: randomUUID(),
-          },
-        });
-
-      // Registra o pagamento e suas alocações.
-
-      const payment = await tx.payment.create({
-        data: {
+  const previous =
+    await tx.payment.findUnique({
+      where: {
+        arenaId_operationKey: {
           arenaId: actor.arenaId,
-
-          sessionId: session.id,
-
-          actorId: actor.userId,
-
-          cashMovementId: movement.id,
-
-          payerClientId: clientId,
-
-          payerName: null,
-
-          method: data.method,
-
-          amount: data.amount,
-
-          tenderedAmount: data.tenderedAmount,
-
-          changeAmount: data.changeAmount,
-
-          note: data.note,
-
           operationKey: data.operationKey,
+        },
+      },
 
-          allocations: {
-            create: data.allocations.map(
-              allocation => ({
-                chargeId: allocation.chargeId,
-                amount: allocation.amount,
-              })
-            ),
+      include,
+    });
+
+  if (previous) {
+    if (!same(previous, data, actor)) {
+      throw new Error(
+        'Chave de operação já utilizada'
+      );
+    }
+
+    return serialize(previous);
+  }
+
+  await requireOperationalSubscription(
+    tx,
+    actor.arenaId
+  );
+
+  // Verifica a sessão de caixa.
+
+  const session =
+    await tx.cashSession.findUnique({
+      where: {
+        arenaId_id: {
+          arenaId: actor.arenaId,
+          id: data.sessionId,
+        },
+      },
+    });
+
+  if (!session || session.closedAt) {
+    throw new Error(
+      'Caixa aberto não encontrado'
+    );
+  }
+
+  if (session.operatorId !== actor.userId) {
+    throw new Error(
+      'Caixa pertence a outro operador'
+    );
+  }
+
+  // Identifica o cliente pelas cobranças.
+
+  let clientId = null;
+
+  for (const allocation of data.allocations) {
+
+    const charge =
+      await tx.charge.findUnique({
+        where: {
+          arenaId_id: {
+            arenaId: actor.arenaId,
+            id: allocation.chargeId,
           },
         },
 
-        include,
+        include: {
+          allocations: {
+            select: {
+              amount: true,
+              reversals: { select: { amount: true } },
+            },
+          },
+        },
       });
 
-      // Registra auditoria financeira.
-
-      await auditFinancialOperation(
-        tx,
-        actor,
-        'CREATE',
-        'Payment',
-        payment.id
+    if (!charge) {
+      throw new Error(
+        'Cobrança não encontrada'
       );
-
-      return serialize(payment);
     }
+
+    if (charge.status !== 'ACTIVE') {
+      throw new Error(
+        'Cobrança cancelada'
+      );
+    }
+
+    if (!charge.clientId) {
+      throw new Error(
+        'Cobrança sem cliente cadastrado'
+      );
+    }
+
+    if (
+      clientId !== null &&
+      clientId !== charge.clientId
+    ) {
+      throw new Error(
+        'Selecione cobranças do mesmo cliente'
+      );
+    }
+
+    clientId = charge.clientId;
+
+    const paid = sumNetAllocations(charge.allocations);
+
+    const outstanding =
+      moneyToCents(
+        charge.amount.toString()
+      ) - paid;
+
+    if (
+      moneyToCents(allocation.amount) >
+      outstanding
+    ) {
+      throw new Error(
+        'Valor excede saldo da cobrança'
+      );
+    }
+  }
+
+  // Compatibilidade com o frontend anterior.
+  // Um cliente informado externamente não pode
+  // substituir o cliente real das cobranças.
+
+  if (
+    data.payerClientId != null &&
+    data.payerClientId !== clientId
+  ) {
+    throw new Error(
+      'Cliente do pagamento não corresponde às cobranças'
+    );
+  }
+
+  // Registra a entrada efetiva no caixa.
+
+  const movement =
+    await tx.cashMovement.create({
+      data: {
+        arenaId: actor.arenaId,
+
+        sessionId: session.id,
+
+        actorId: actor.userId,
+
+        type: 'RECEIPT',
+
+        method: data.method,
+
+        amount: data.amount,
+
+        operationKey: randomUUID(),
+      },
+    });
+
+  // Registra o pagamento e suas alocações.
+
+  const payment = await tx.payment.create({
+    data: {
+      arenaId: actor.arenaId,
+
+      sessionId: session.id,
+
+      actorId: actor.userId,
+
+      cashMovementId: movement.id,
+
+      payerClientId: clientId,
+
+      payerName: null,
+
+      method: data.method,
+
+      amount: data.amount,
+
+      tenderedAmount: data.tenderedAmount,
+
+      changeAmount: data.changeAmount,
+
+      note: data.note,
+
+      operationKey: data.operationKey,
+
+      allocations: {
+        create: data.allocations.map(
+          allocation => ({
+            chargeId: allocation.chargeId,
+            amount: allocation.amount,
+          })
+        ),
+      },
+    },
+
+    include,
+  });
+
+  // Registra auditoria financeira.
+
+  await auditFinancialOperation(
+    tx,
+    actor,
+    'CREATE',
+    'Payment',
+    payment.id
   );
+
+  return serialize(payment);
 }
 
 // Consultar recebimento

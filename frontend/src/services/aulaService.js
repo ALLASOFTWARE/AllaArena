@@ -106,6 +106,14 @@ export default {
       'PATCH', data, csrf
     ),
 
+  createSessionCharge: (id, data, csrf) =>
+    request(
+      '/enrollments/' +
+      encodeURIComponent(id) +
+      '/charges',
+      'POST', data, csrf
+    ),
+
   enrollmentCharges: (id, params) =>
     api(
       base + '/enrollments/' +

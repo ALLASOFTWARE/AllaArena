@@ -440,12 +440,14 @@ enum ChargeOriginKind {
   SALE
   MEMBERSHIP
   LESSON_ENROLLMENT
+  LESSON_SESSION
 }
 
 enum ChargeCategory {
   CONSUMPTION
   MEMBERSHIP
   TUITION
+  LESSON
   COURT_RENTAL
   DAY_USE
   OTHER
@@ -461,6 +463,8 @@ enum ChargeStatus {
 model ChargeOrigin {
   lessonEnrollmentId String? @db.Uuid
   lessonCompetenceDate DateTime? @db.Date
+  lessonSessionDate DateTime? @db.Date
+  lessonStartMinute Int?
 
   lessonEnrollment LessonEnrollment? @relation(fields: [arenaId, lessonEnrollmentId], references: [arenaId, id], onDelete: Restrict)
 
@@ -491,6 +495,7 @@ model ChargeOrigin {
   @@unique([arenaId, operationKey])
   @@unique([arenaId, membershipId, membershipCompetenceDate], map: "ChargeOrigin_membership_month_key")
   @@unique([arenaId, lessonEnrollmentId, lessonCompetenceDate], map: "ChargeOrigin_lesson_month_key")
+  @@unique([arenaId, lessonEnrollmentId, lessonSessionDate, lessonStartMinute], map: "ChargeOrigin_lesson_session_key")
   @@index([arenaId, kind, createdAt])
   @@unique([arenaId, reservationId])
 }

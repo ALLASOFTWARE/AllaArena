@@ -651,3 +651,15 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Cadastro de horário, exibição na agenda, cancelamento e restauração homologados pela Laura.
 - Testes automatizados HTTP, browser e concorrência específica entre aulas e reservas ainda pendentes.
 - Próximas etapas: cobrança por aula avulsa e remuneração de professores.
+
+### 24/12/2026 — Módulo 04: aulas avulsas
+
+- Lançamento manual de aulas realizadas, com valor contratado na matrícula.
+- Cobrança em aberto respeitando o limite de fiado.
+- Recebimento integral imediato integrado ao caixa em transação única.
+- Histórico, cancelamento, proteção contra duplicidade e retomada de operações incertas.
+- 156 testes automatizados e três testes PostgreSQL aprovados.
+- Build aprovado e migrations 009 e 010 aplicadas em teste e desenvolvimento.
+- Cobrança em aberto e recebimento imediato homologados pela Laura.
+- Remuneração dos professores adiada por decisão da Laura.
+- Próxima etapa: Day Use.

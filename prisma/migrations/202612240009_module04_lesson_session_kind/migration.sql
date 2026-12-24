@@ -1,0 +1,9 @@
+BEGIN;
+
+ALTER TYPE "ChargeOriginKind"
+  ADD VALUE 'LESSON_SESSION';
+
+ALTER TYPE "ChargeCategory"
+  ADD VALUE 'LESSON';
+
+COMMIT;

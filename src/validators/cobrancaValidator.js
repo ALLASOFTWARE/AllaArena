@@ -16,6 +16,7 @@ export const CHARGE_CATEGORIES = [
   'CONSUMPTION',
   'MEMBERSHIP',
   'TUITION',
+  'LESSON',
   'COURT_RENTAL',
   'DAY_USE',
   'OTHER',

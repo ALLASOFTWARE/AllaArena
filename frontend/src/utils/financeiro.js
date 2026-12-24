@@ -120,6 +120,7 @@ export const chargeCategoryLabel = {
   CONSUMPTION: 'Consumo',
   MEMBERSHIP: 'Associação',
   TUITION: 'Mensalidade de aluno',
+  LESSON: 'Aula avulsa',
   COURT_RENTAL: 'Aluguel de quadra',
   DAY_USE: 'Day Use',
   OTHER: 'Cobrança avulsa',

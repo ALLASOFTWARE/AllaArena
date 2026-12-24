@@ -441,3 +441,60 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Lançamento de aulas avulsas */
+
+.lessons-session-summary {
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+  border-radius: 10px;
+  background: #eef7f6;
+}
+
+.lessons-session-summary strong {
+  font-size: 26px;
+}
+
+.lessons-session-summary small {
+  color: #546871;
+}
+
+.lessons-session-mode {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.lessons-session-mode legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lessons-session-mode > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lessons-session-mode button {
+  white-space: normal;
+}
+
+.lessons-session-change {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  background: #eef7f6;
+  border-radius: 8px;
+}
+
+@media (max-width: 420px) {
+  .lessons-session-mode > div {
+    grid-template-columns: 1fr;
+  }
+}

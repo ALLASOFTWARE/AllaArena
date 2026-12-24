@@ -153,6 +153,17 @@ export function createLessonsRouter({ config, database }) {
     'enrollment'
   ));
 
+  router.post(
+    '/enrollments/:id/charges',
+    manage,
+    handle(r =>
+      lessons.createLessonSessionCharge(
+        database, r.actor, r.params.id, r.body
+      ),
+      'charge', 201
+    )
+  );
+
   router.get('/enrollments/:id/charges', handle(r =>
     lessons.listEnrollmentCharges(
       database, r.actor, r.params.id, r.query

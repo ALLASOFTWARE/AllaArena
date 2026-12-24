@@ -6,6 +6,9 @@ import {
 } from 'lucide-react';
 
 import Modal from '../components/Modal.jsx';
+import AulaAvulsaForm, {
+  readPendingLessonCharge, lessonTimeLabel,
+} from './AulaAvulsaForm.jsx';
 import ModalFinanceiro from '../components/financeiro/ModalFinanceiro.jsx';
 import ReceberCobranca, {
   readPendingPayment
@@ -600,6 +603,23 @@ function lessonChargeStatus(charge) {
 function EnrollmentCharges({
   row, user, csrf, canCancel, onBack
 }) {
+  const perClass = row.billingKind === 'PER_CLASS';
+
+  const [launching, setLaunching] = useState(false);
+
+  const [launchPending, setLaunchPending] = useState(
+    () => Boolean(readPendingLessonCharge(user, row.id))
+  );
+
+  const canLaunch = perClass &&
+    hasPermission(user, 'lessons.manage') &&
+    hasPermission(user, 'charges.create') &&
+    (
+      launchPending ||
+      (row.status !== 'CANCELED' &&
+       row.startDate.slice(0, 10) <= todayBrazil())
+    );
+
   const canReceive = hasPermission(user, 'charges.read') &&
     hasPermission(user, 'payments.receive');
 
@@ -683,7 +703,7 @@ function EnrollmentCharges({
       ) {
         refresh();
         setReceiptError(
-          'Esta mensalidade não possui saldo disponível.'
+          'Esta cobrança não possui saldo disponível.'
         );
         return;
       }
@@ -746,7 +766,7 @@ function EnrollmentCharges({
       );
 
       setCancellation(null);
-      setFeedback('Mensalidade cancelada com sucesso.');
+      setFeedback('Cobrança cancelada com sucesso.');
       refresh();
 
     } catch (err) {
@@ -760,7 +780,7 @@ function EnrollmentCharges({
   return <div className="lessons-page">
 
     <div className="lessons-toolbar">
-      <h2>Mensalidades</h2>
+      <h2>{perClass ? 'Aulas avulsas' : 'Mensalidades'}</h2>
 
       <div className="lessons-toolbar-actions">
         <button type="button" className="secondary"
@@ -773,6 +793,18 @@ function EnrollmentCharges({
           onClick={refresh}>
           <RefreshCw size={16}/> Atualizar
         </button>
+
+        {canLaunch && <button type="button"
+          disabled={busy || loading || receiving ||
+            receive !== null || !!cancellation ||
+            (pending && !launchPending)}
+          onClick={() => {
+            setFeedback('');
+            setLaunching(true);
+          }}>
+          <Plus size={16}/>
+          {launchPending ? 'Retomar lançamento' : 'Lançar aula'}
+        </button>}
       </div>
     </div>
 
@@ -797,8 +829,8 @@ function EnrollmentCharges({
         </div>
 
         <div>
-          <dt>Vencimento</dt>
-          <dd>Dia {row.dueDay}</dd>
+          <dt>{perClass ? 'Cobrança' : 'Vencimento'}</dt>
+          <dd>{perClass ? 'Por aula' : 'Dia ' + row.dueDay}</dd>
         </div>
 
         <div>
@@ -827,20 +859,25 @@ function EnrollmentCharges({
       </div>}
 
     {loading
-      ? <p className="lessons-empty">Carregando mensalidades...</p>
+      ? <p className="lessons-empty">Carregando cobranças...</p>
       : current.error
         ? <p className="financial-feedback error"
             role="alert">{current.error}</p>
         : !rows.length
           ? <p className="lessons-empty">
-              Nenhuma mensalidade gerada até o momento.
+              {perClass
+                ? 'Nenhuma aula avulsa lançada.'
+                : 'Nenhuma mensalidade gerada até o momento.'}
             </p>
           : <div className="lessons-grid">
 
             {rows.map(charge => {
               const [label, tone] = lessonChargeStatus(charge);
 
-              const competence = charge.competenceDate
+              const competence = perClass
+                ? formatDate(charge.competenceDate) + ' · ' +
+                    lessonTimeLabel(charge.origin?.lessonStartMinute)
+                : charge.competenceDate
                 ? charge.competenceDate.slice(0, 7)
                     .split('-').reverse().join('/')
                 : 'Não informada';
@@ -896,7 +933,7 @@ function EnrollmentCharges({
 
                 <div className="lessons-plan-value">
                   <strong>{formatMoney(charge.amount)}</strong>
-                  <span>Mensalidade</span>
+                  <span>{perClass ? 'Aula avulsa' : 'Mensalidade'}</span>
                 </div>
 
                 {charge.status === 'CANCELED' &&
@@ -918,7 +955,7 @@ function EnrollmentCharges({
                       className="secondary"
                       disabled={busy || receiving || receive !== null || !!cancellation}
                       onClick={() => openCancellation(charge)}>
-                      Cancelar mensalidade
+                      {perClass ? 'Cancelar cobrança' : 'Cancelar mensalidade'}
                     </button>}
 
                   </div>}
@@ -927,12 +964,13 @@ function EnrollmentCharges({
                   className="lessons-charge-cancel"
                   onSubmit={cancelCharge}>
 
-                  <strong>Cancelar esta mensalidade?</strong>
+                  <strong>Cancelar esta cobrança?</strong>
 
                   <p className="lessons-note">
-                    A matrícula continuará vigente conforme
-                    sua situação atual. Esta competência não
-                    será gerada novamente.
+                    A matrícula manterá sua situação atual.
+                    {perClass
+                      ? ' Esta aula não poderá ser cobrada novamente.'
+                      : ' Esta competência não será gerada novamente.'}
                   </p>
 
                   <label>
@@ -982,8 +1020,32 @@ function EnrollmentCharges({
         onPageChange={setPage}
       />}
 
+    {launching && canLaunch && <AulaAvulsaForm
+      row={row}
+      user={user}
+      csrf={csrf}
+      canReceive={canReceive && !pending}
+      canReadCash={canReadCash}
+      onClose={() => {
+        setLaunching(false);
+        setLaunchPending(Boolean(
+          readPendingLessonCharge(user, row.id)
+        ));
+        refresh();
+      }}
+      onSaved={(_, received) => {
+        setLaunching(false);
+        setLaunchPending(false);
+        setFeedback(received
+          ? 'Aula lançada e recebimento confirmado.'
+          : 'Aula lançada com sucesso.');
+        setPage(1);
+        refresh();
+      }}
+    />}
+
     {receive !== null && canReceive &&
-      <ModalFinanceiro label="Receber mensalidade"
+      <ModalFinanceiro label={perClass ? "Receber aula avulsa" : "Receber mensalidade"}
         locked onClose={() => {}}>
         <ReceberCobranca
           user={user}
@@ -1070,14 +1132,16 @@ function EnrollmentCard({
         Primeira mensalidade: {formatMoney(row.firstMonthAmount)}
       </p>}
 
-    {((canReadCharges && row.billingKind === 'MONTHLY') ||
+    {(canReadCharges ||
       (canManage && row.status === 'ACTIVE')) &&
       <div className="lessons-card-actions">
 
-        {canReadCharges && row.billingKind === 'MONTHLY' &&
+        {canReadCharges &&
           <button type="button" disabled={busy}
             onClick={() => onCharges(row)}>
-            <Wallet size={16}/> Mensalidades
+            <Wallet size={16}/>
+            {row.billingKind === 'PER_CLASS'
+              ? 'Aulas avulsas' : 'Mensalidades'}
           </button>}
 
         {canManage && row.status === 'ACTIVE' &&

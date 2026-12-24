@@ -77,6 +77,9 @@ export const chargeSelect = {
       id: true,
       kind: true,
       membershipId: true,
+      lessonEnrollmentId: true,
+      lessonSessionDate: true,
+      lessonStartMinute: true,
       createdAt: true,
 
       createdBy: {

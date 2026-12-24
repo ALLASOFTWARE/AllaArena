@@ -1,3 +1,14 @@
+import { createHash as lessonPaymentHash } from 'node:crypto';
+
+import {
+  moneyToCents as lessonMoneyToCents,
+  centsToMoney as lessonCentsToMoney,
+} from '../validators/caixaValidator.js';
+
+import {
+  receivePaymentInTransaction,
+} from './pagamentoService.js';
+
 import {
   assertLessonScheduleAvailable,
   assertSlotsAvailable,
@@ -23,6 +34,8 @@ import {
 import { requireOperationalSubscription } from './assinaturaService.js';
 import { isValidId } from '../validators/commonValidator.js';
 import { paginationOptions, paginatedResult } from '../utils/pagination.js';
+
+import { requireFiadoCapacity } from './fiadoService.js';
 
 import * as v from '../validators/aulaValidator.js';
 
@@ -873,6 +886,325 @@ export async function endEnrollment(db, actor, id, input) {
 
 // FINANCEIRO DAS MATRÍCULAS
 
+
+// COBRANÇA POR AULA AVULSA
+
+function requireRealizedLesson(date, startMinute) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+
+  const fields = Object.fromEntries(
+    parts.map(part => [part.type, part.value])
+  );
+
+  const today = new Date(
+    `${fields.year}-${fields.month}-${fields.day}T00:00:00.000Z`
+  );
+
+  const minute =
+    Number(fields.hour) * 60 + Number(fields.minute);
+
+  if (
+    date > today ||
+    (date.getTime() === today.getTime() && startMinute > minute)
+  ) {
+    fail(409, 'Não é possível cobrar uma aula futura');
+  }
+}
+
+async function receiveLessonSessionPayment(
+  tx, actor, charge, payment, paymentKey
+) {
+  const amount = charge.amount.toFixed(2);
+  const total = lessonMoneyToCents(amount);
+  const tendered = lessonMoneyToCents(payment.tenderedAmount);
+
+  if (tendered < total) {
+    fail(400, 'O recebimento imediato deve quitar o valor integral da aula');
+  }
+
+  if (payment.method !== 'CASH' && tendered !== total) {
+    fail(400, 'Troco permitido somente em dinheiro');
+  }
+
+  try {
+    await receivePaymentInTransaction(tx, actor, {
+      sessionId: payment.sessionId,
+      method: payment.method,
+      amount,
+      tenderedAmount: payment.tenderedAmount,
+      changeAmount: lessonCentsToMoney(tendered - total),
+      operationKey: paymentKey,
+      allocations: [
+        { chargeId: charge.id, amount },
+      ],
+    });
+  } catch (error) {
+    if (error.message === 'Acesso negado') {
+      fail(403, error.message);
+    }
+
+    if ([
+      'Caixa aberto não encontrado',
+      'Caixa pertence a outro operador',
+      'Chave de operação já utilizada',
+      'Cobrança cancelada',
+      'Valor excede saldo da cobrança',
+    ].includes(error.message)) {
+      fail(409, error.message);
+    }
+
+    throw error;
+  }
+
+  const updated = await tx.charge.findUniqueOrThrow({
+    where: scoped(actor, charge.id),
+    select: chargeSelect,
+  });
+
+  return serializeCharge(updated);
+}
+
+export async function createLessonSessionCharge(
+  db, actor, enrollmentId, input
+) {
+  requireId(enrollmentId);
+  enrollmentId = enrollmentId.toLowerCase();
+
+  const data = parse(v.parseLessonSessionCharge, input);
+
+  return write(db, actor, async (tx, context) => {
+    if (
+      !context.permissions.includes('charges.read') ||
+      !context.permissions.includes('charges.create')
+    ) {
+      fail(403, 'Acesso negado');
+    }
+
+    if (
+      data.payment &&
+      !context.permissions.includes('payments.receive')
+    ) {
+      fail(403, 'Acesso negado');
+    }
+
+    const paymentKey = 'lesson_session_' +
+      lessonPaymentHash('sha256')
+        .update(data.operationKey)
+        .digest('hex');
+
+    // Repetição segura da mesma operação.
+
+    const previous = await tx.chargeOrigin.findUnique({
+      where: {
+        arenaId_operationKey: {
+          arenaId: actor.arenaId,
+          operationKey: data.operationKey,
+        },
+      },
+
+      select: {
+        kind: true,
+        createdById: true,
+        lessonEnrollmentId: true,
+        lessonSessionDate: true,
+        lessonStartMinute: true,
+        charges: {
+          select: chargeSelect,
+        },
+      },
+    });
+
+    if (previous) {
+      const charge = previous.charges[0];
+
+      const sameOperation =
+        previous.kind === 'LESSON_SESSION' &&
+        previous.createdById === actor.userId &&
+        previous.lessonEnrollmentId === enrollmentId &&
+        previous.lessonSessionDate?.getTime() ===
+          data.lessonDate.getTime() &&
+        previous.lessonStartMinute === data.startMinute &&
+        previous.charges.length === 1 &&
+        charge.dueDate?.getTime() === data.dueDate.getTime();
+
+      if (!sameOperation) {
+        fail(409, 'Chave de operação já utilizada');
+      }
+
+      const recorded = await tx.payment.findFirst({
+        where: {
+          arenaId: actor.arenaId,
+          operationKey: paymentKey,
+          allocations: {
+            some: { chargeId: charge.id },
+          },
+        },
+        select: { id: true },
+      });
+
+      if (Boolean(recorded) !== Boolean(data.payment)) {
+        fail(409, 'Chave de operação já utilizada');
+      }
+
+      if (data.payment) {
+        return receiveLessonSessionPayment(
+          tx, actor, charge, data.payment, paymentKey
+        );
+      }
+
+      return serializeCharge(charge);
+    }
+
+    const enrollment = await tx.lessonEnrollment.findUnique({
+      where: scoped(actor, enrollmentId),
+
+      include: {
+        lessonClass: {
+          select: { name: true },
+        },
+      },
+    });
+
+    if (!enrollment) {
+      fail(404, 'Matrícula não encontrada');
+    }
+
+    if (enrollment.billingKind !== 'PER_CLASS') {
+      fail(409, 'A matrícula não possui cobrança por aula');
+    }
+
+    requireRealizedLesson(
+      data.lessonDate, data.startMinute
+    );
+
+    if (
+      enrollment.status === 'CANCELED' ||
+      data.lessonDate < enrollment.startDate ||
+      (
+        enrollment.endDate &&
+        data.lessonDate > enrollment.endDate
+      )
+    ) {
+      fail(409, 'Aula fora da vigência da matrícula');
+    }
+
+    const duplicate = await tx.chargeOrigin.findFirst({
+      where: {
+        arenaId: actor.arenaId,
+        kind: 'LESSON_SESSION',
+        lessonEnrollmentId: enrollmentId,
+        lessonSessionDate: data.lessonDate,
+        lessonStartMinute: data.startMinute,
+      },
+
+      select: { id: true },
+    });
+
+    if (duplicate) {
+      fail(409, 'Esta aula já possui cobrança cadastrada');
+    }
+
+    const amount = enrollment.amount.toFixed(2);
+
+    // Somente o pagamento integral e imediato dispensa
+    // a validação de limite de fiado.
+
+    if (data.payment) {
+      const [client] = await tx.$queryRaw`
+        SELECT "active"
+        FROM "Client"
+        WHERE "arenaId" = ${actor.arenaId}::uuid
+          AND "id" = ${enrollment.clientId}::uuid
+        FOR UPDATE
+      `;
+
+      if (!client) fail(404, 'Cliente não encontrado');
+      if (!client.active) fail(409, 'Cliente inativo');
+    } else {
+      try {
+        await requireFiadoCapacity(tx, {
+          arenaId: actor.arenaId,
+          clientId: enrollment.clientId,
+          amount,
+        });
+      } catch (error) {
+        if (error.message === 'Cliente não encontrado') {
+          fail(404, error.message);
+        }
+
+        if ([
+          'Cliente inativo',
+          'Limite de fiado excedido',
+        ].includes(error.message)) {
+          fail(409, error.message);
+        }
+
+        throw error;
+      }
+    }
+
+    const origin = await tx.chargeOrigin.create({
+      data: {
+        arenaId: actor.arenaId,
+        kind: 'LESSON_SESSION',
+        operationKey: data.operationKey,
+        createdById: actor.userId,
+        lessonEnrollmentId: enrollmentId,
+        lessonSessionDate: data.lessonDate,
+        lessonStartMinute: data.startMinute,
+      },
+    });
+
+    const time =
+      String(Math.floor(data.startMinute / 60)).padStart(2, '0') +
+      ':' +
+      String(data.startMinute % 60).padStart(2, '0');
+
+    const charge = await tx.charge.create({
+      data: {
+        arenaId: actor.arenaId,
+        originId: origin.id,
+        originKind: 'LESSON_SESSION',
+        category: 'LESSON',
+
+        clientId: enrollment.clientId,
+        debtorKey: enrollment.clientId,
+
+        installment: 1,
+        description:
+          'Aula avulsa - ' + enrollment.lessonClass.name +
+          ' - ' + time,
+
+        amount,
+        competenceDate: data.lessonDate,
+        dueDate: data.dueDate,
+      },
+
+      select: chargeSelect,
+    });
+
+    await auditFinancialOperation(
+      tx, actor, 'CREATE', 'Charge', charge.id
+    );
+
+    if (data.payment) {
+      return receiveLessonSessionPayment(
+        tx, actor, charge, data.payment, paymentKey
+      );
+    }
+
+    return serializeCharge(charge);
+  });
+}
+
 export async function listEnrollmentCharges(
   db,
   actor,
@@ -896,7 +1228,7 @@ export async function listEnrollmentCharges(
 
   const enrollment = await db.lessonEnrollment.findUnique({
     where: scoped(actor, enrollmentId),
-    select: { id: true },
+    select: { id: true, billingKind: true },
   });
 
   if (!enrollment) {
@@ -906,7 +1238,9 @@ export async function listEnrollmentCharges(
   const rows = await db.charge.findMany({
     where: {
       arenaId: actor.arenaId,
-      originKind: 'LESSON_ENROLLMENT',
+      originKind: enrollment.billingKind === 'PER_CLASS'
+        ? 'LESSON_SESSION'
+        : 'LESSON_ENROLLMENT',
 
       origin: {
         lessonEnrollmentId: enrollmentId,
@@ -955,7 +1289,9 @@ export async function cancelLessonCharge(
       where: {
         id: chargeId,
         arenaId: actor.arenaId,
-        originKind: 'LESSON_ENROLLMENT',
+        originKind: {
+          in: ['LESSON_ENROLLMENT', 'LESSON_SESSION'],
+        },
 
         origin: {
           lessonEnrollmentId: enrollmentId,
@@ -964,8 +1300,12 @@ export async function cancelLessonCharge(
     });
 
     if (!charge) {
-      fail(404, 'Mensalidade não encontrada');
+      fail(404, 'Cobrança de aula não encontrada');
     }
+
+    const label = charge.originKind === 'LESSON_ENROLLMENT'
+      ? 'Mensalidade'
+      : 'Cobrança de aula';
 
     const where = scoped(actor, chargeId);
 
@@ -983,11 +1323,11 @@ export async function cancelLessonCharge(
         );
       }
 
-      fail(409, 'Mensalidade já cancelada');
+      fail(409, label + ' já cancelada');
     }
 
     if (charge.version !== data.expectedVersion) {
-      fail(409, 'Mensalidade alterada. Atualize os dados');
+      fail(409, label + ' alterada. Atualize os dados');
     }
 
     if (
@@ -1014,7 +1354,7 @@ export async function cancelLessonCharge(
     ) {
       fail(
         409,
-        'Mensalidade com histórico de recebimentos não pode ser cancelada'
+        label + ' com histórico de recebimentos não pode ser cancelada'
       );
     }
 
