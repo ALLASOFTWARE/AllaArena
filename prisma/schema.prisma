@@ -98,6 +98,7 @@ model RolePermission {
 }
 
 model User {
+  lessonOccurrenceReleases LessonOccurrenceRelease[]
   createdCourtReservations CourtReservation[] @relation("CourtReservationCreator")
   canceledCourtReservations CourtReservation[] @relation("CourtReservationCanceler")
   updatedCourtGroupReleases CourtGroupRelease[]
@@ -1308,6 +1309,7 @@ model AssociationMember {
 // ============================================================
 
 model Court {
+  lessonSchedules LessonSchedule[]
   reservations CourtReservation[]
   groupReleases CourtGroupRelease[]
   id         String   @id @default(uuid()) @db.Uuid
@@ -1443,6 +1445,7 @@ model LessonPlan {
 }
 
 model LessonClass {
+  schedules LessonSchedule[]
   enrollments LessonEnrollment[]
   id          String          @id @default(uuid()) @db.Uuid
   arenaId     String          @db.Uuid
@@ -1505,4 +1508,46 @@ model LessonEnrollment {
   @@index([arenaId, clientId, status])
   @@index([arenaId, lessonClassId, status])
   @@index([arenaId, lessonPlanId])
+}
+
+model LessonSchedule {
+  id                  String   @id @default(uuid()) @db.Uuid
+  arenaId             String   @db.Uuid
+  lessonClassId       String   @db.Uuid
+  courtId             String   @db.Uuid
+  weekDay             Int
+  startMinute         Int
+  endMinute           Int
+  startsOn            DateTime @db.Date
+  endsOn              DateTime? @db.Date
+  canceledBeforeStart Boolean  @default(false)
+  version             Int      @default(1)
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+
+  lessonClass LessonClass @relation(fields: [arenaId, lessonClassId], references: [arenaId, id], onDelete: Restrict)
+  court Court @relation(fields: [arenaId, courtId], references: [arenaId, id], onDelete: Restrict)
+  releases LessonOccurrenceRelease[]
+
+  @@unique([arenaId, id])
+  @@index([arenaId, lessonClassId, weekDay])
+  @@index([arenaId, courtId, weekDay])
+}
+
+model LessonOccurrenceRelease {
+  id          String   @id @default(uuid()) @db.Uuid
+  arenaId     String   @db.Uuid
+  scheduleId  String   @db.Uuid
+  date        DateTime @db.Date
+  released    Boolean  @default(true)
+  updatedById String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  schedule LessonSchedule @relation(fields: [arenaId, scheduleId], references: [arenaId, id], onDelete: Restrict)
+  updatedBy User @relation(fields: [arenaId, updatedById], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, scheduleId, date])
+  @@index([arenaId, date])
 }

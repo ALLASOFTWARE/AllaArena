@@ -31,6 +31,7 @@ import {
 import {
   AgendaError, fail, groupEvents, requireActiveCourt,
   assertSlotsAvailable, assertGroupCourtAvailable,
+  loadLessonEvents,
 } from './agendaAvailability.js';
 
 export { AgendaError };
@@ -178,9 +179,17 @@ export async function listAgenda(db, actor, input = {}) {
       if (date >= today) dates.push(date);
     }
 
+    const lessons = await loadLessonEvents(
+      tx,
+      arenaId,
+      courts.map(c => c.id),
+      dates
+    );
+
     const events = [
       ...bookings.map(serialize),
       ...groupEvents(groups, releases, dates),
+      ...lessons,
     ].sort((a, b) =>
       a.date.localeCompare(b.date) ||
       a.startMinute - b.startMinute

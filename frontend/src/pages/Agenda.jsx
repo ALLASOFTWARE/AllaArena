@@ -22,6 +22,7 @@ export default function Agenda({user,csrf}) {
 
   const controls={
     reserve:readAgenda&&manage,
+    lessons:readAgenda&&can('courts.read')&&can('lessons.read')&&can('lessons.manage'),
     groups:canGroups&&manage&&can('associations.manage'),
     courts:can('courts.manage'),
     charges:can('charges.read'),
@@ -265,7 +266,7 @@ export default function Agenda({user,csrf}) {
       {...modalProps} group={modal.group}
       courts={activeCourts}/>}
 
-    {['release','cancel'].includes(modal?.kind)&&
+    {['release','cancel','lesson-release'].includes(modal?.kind)&&
       <ConfirmarOperacao {...modalProps}
         kind={modal.kind} event={modal.event}/>}
 

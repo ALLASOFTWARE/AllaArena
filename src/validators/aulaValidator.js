@@ -297,3 +297,119 @@ export function parseLessonChargeCancellation(input) {
     }),
   };
 }
+
+// HORÁRIOS DAS TURMAS
+
+function parseScheduleDate(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    value.startsWith('0000-')
+  ) {
+    throw new Error('Data inválida');
+  }
+
+  const date = new Date(value + 'T00:00:00.000Z');
+
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
+  ) {
+    throw new Error('Data inválida');
+  }
+
+  return date;
+}
+
+export function parseLessonSchedule(input) {
+  object(input, [
+    'courtId', 'weekDay',
+    'startMinute', 'endMinute',
+    'startsOn', 'endsOn',
+  ]);
+
+  const courtId = optionalId(input.courtId);
+
+  if (!courtId) throw new Error('Selecione uma quadra');
+
+  const weekDay = integer(input.weekDay, 0, 6);
+  const startMinute = integer(input.startMinute, 0, 1439);
+  const endMinute = integer(input.endMinute, 1, 1440);
+
+  if (startMinute >= endMinute) {
+    throw new Error('Horário final deve ser posterior ao inicial');
+  }
+
+  const startsOn = parseScheduleDate(input.startsOn);
+
+  const endsOn = input.endsOn == null
+    ? null
+    : parseScheduleDate(input.endsOn);
+
+  const first = new Date(startsOn);
+
+  first.setUTCDate(
+    first.getUTCDate() +
+    (weekDay - first.getUTCDay() + 7) % 7
+  );
+
+  if (endsOn && first > endsOn) {
+    throw new Error('Período não possui nenhuma aula');
+  }
+
+  return {
+    courtId, weekDay,
+    startMinute, endMinute,
+    startsOn, endsOn,
+  };
+}
+
+export function parseLessonScheduleQuery(input = {}) {
+  object(input, ['page', 'status']);
+
+  if (
+    input.page !== undefined &&
+    !['string', 'number'].includes(typeof input.page)
+  ) {
+    throw new Error('Consulta inválida');
+  }
+
+  const page = parsePage(input.page);
+  const status = input.status ?? 'ACTIVE';
+
+  if (
+    !page ||
+    !['ACTIVE', 'ENDED', 'CANCELED', 'ALL'].includes(status)
+  ) {
+    throw new Error('Filtro inválido');
+  }
+
+  return { page, status };
+}
+
+export function parseLessonScheduleEnding(input) {
+  object(input, [
+    'endsOn', 'expectedVersion', 'reason',
+  ]);
+
+  return {
+    endsOn: parseScheduleDate(input.endsOn),
+    expectedVersion: integer(
+      input.expectedVersion, 1, 2147483646
+    ),
+    reason: text(input.reason, 500, true),
+  };
+}
+
+export function parseLessonOccurrence(input) {
+  object(input, ['date', 'released']);
+
+  if (typeof input.released !== 'boolean') {
+    throw new Error('Situação inválida');
+  }
+
+  return {
+    date: parseScheduleDate(input.date),
+    released: input.released,
+  };
+}

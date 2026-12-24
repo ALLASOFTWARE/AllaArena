@@ -1,4 +1,4 @@
-import { overlaps, civilDate } from '../utils/agenda.js';
+import { overlaps, civilDate, addDays } from '../utils/agenda.js';
 import { todayBrazil } from '../utils/mensalidade.js';
 
 export class AgendaError extends Error {
@@ -50,6 +50,123 @@ export function groupEvents(groups, releases, dates) {
   return events;
 }
 
+
+// Horários recorrentes de aulas.
+
+export function lessonOccursOn(schedule, date) {
+  return (
+    !schedule.canceledBeforeStart &&
+    date.getUTCDay() === schedule.weekDay &&
+    date >= schedule.startsOn &&
+    (!schedule.endsOn || date <= schedule.endsOn)
+  );
+}
+
+export function weeklySlotsOverlap(a, b, from) {
+  if (
+    a.canceledBeforeStart ||
+    b.canceledBeforeStart ||
+    a.weekDay !== b.weekDay ||
+    !overlaps(a, b)
+  ) return false;
+
+  const start = [from, a.startsOn, b.startsOn]
+    .filter(Boolean)
+    .reduce((max, date) => date > max ? date : max);
+
+  const ends = [a.endsOn, b.endsOn].filter(Boolean);
+
+  const end = ends.length
+    ? ends.reduce((min, date) => date < min ? date : min)
+    : null;
+
+  const offset =
+    (a.weekDay - start.getUTCDay() + 7) % 7;
+
+  const first = addDays(start, offset);
+
+  return !end || first <= end;
+}
+
+export function lessonEvents(schedules, dates) {
+  const events = [];
+
+  for (const schedule of schedules) {
+    const released = new Set(
+      (schedule.releases ?? [])
+        .filter(r => r.released)
+        .map(r => civilDate(r.date))
+    );
+
+    for (const date of dates) {
+      if (!lessonOccursOn(schedule, date)) continue;
+
+      const day = civilDate(date);
+
+      events.push({
+        id: schedule.id + ':' + day,
+        kind: 'LESSON',
+        scheduleId: schedule.id,
+        lessonClassId: schedule.lessonClassId,
+        courtId: schedule.courtId,
+        name: schedule.lessonClass?.name ?? 'Aula',
+        date: day,
+        startMinute: schedule.startMinute,
+        endMinute: schedule.endMinute,
+        released: released.has(day),
+      });
+    }
+  }
+
+  return events;
+}
+
+export async function loadLessonEvents(
+  tx, arenaId, courtIds, dates, excludeId = null
+) {
+  if (!courtIds.length || !dates.length) return [];
+
+  const from = dates.reduce((a, b) => a < b ? a : b);
+  const to = dates.reduce((a, b) => a > b ? a : b);
+
+  const schedules = await tx.lessonSchedule.findMany({
+    where: {
+      arenaId,
+      courtId: { in: courtIds },
+      canceledBeforeStart: false,
+      lessonClass: { active: true },
+      startsOn: { lte: to },
+
+      OR: [
+        { endsOn: null },
+        { endsOn: { gte: from } },
+      ],
+
+      ...(excludeId ? {
+        id: { not: excludeId },
+      } : {}),
+    },
+
+    include: {
+      lessonClass: {
+        select: { name: true },
+      },
+      releases: {
+        where: {
+          date: { in: dates },
+          released: true,
+        },
+        select: {
+          date: true,
+          released: true,
+        },
+      },
+    },
+  });
+
+  return lessonEvents(schedules, dates);
+}
+
 export async function requireActiveCourt(tx, arenaId, courtId) {
   const court = await tx.court.findUnique({
     where: { arenaId_id: { arenaId, id: courtId } },
@@ -62,7 +179,8 @@ export async function requireActiveCourt(tx, arenaId, courtId) {
 }
 
 export async function assertSlotsAvailable(
-  tx, arenaId, courtId, slots, excludeId = null
+  tx, arenaId, courtId, slots,
+  excludeId = null, excludeLessonScheduleId = null
 ) {
   const dates = slots.map(s => s.date);
 
@@ -90,6 +208,10 @@ export async function assertSlotsAvailable(
 
   const fixed = groupEvents(groups, releases, dates);
 
+  const lessons = await loadLessonEvents(
+    tx, arenaId, [courtId], dates, excludeLessonScheduleId
+  );
+
   for (const slot of slots) {
     const date = civilDate(slot.date);
 
@@ -103,6 +225,14 @@ export async function assertSlotsAvailable(
       !b.released && b.date === date && overlaps(b, slot)
     )) {
       fail(409, 'Horário ocupado por associação: ' + date);
+    }
+
+    if (lessons.some(event =>
+      !event.released &&
+      event.date === date &&
+      overlaps(event, slot)
+    )) {
+      fail(409, 'Horário ocupado por aula: ' + date);
     }
   }
 }
@@ -130,6 +260,27 @@ export async function assertGroupCourtAvailable(
 
   const today = todayBrazil();
 
+  const lessonSchedules = await tx.lessonSchedule.findMany({
+    where: {
+      arenaId,
+      courtId,
+      canceledBeforeStart: false,
+      lessonClass: { active: true },
+      OR: [
+        { endsOn: null },
+        { endsOn: { gte: today } },
+      ],
+    },
+  });
+
+  if (lessonSchedules.some(existing =>
+    schedules.some(slot =>
+      weeklySlotsOverlap(existing, slot, today)
+    )
+  )) {
+    fail(409, 'Conflito com horário recorrente de aula');
+  }
+
   const bookings = await tx.courtReservation.findMany({
     where: { arenaId, courtId, canceledAt: null, date: { gte: today } },
   });
@@ -150,6 +301,137 @@ export async function assertGroupCourtAvailable(
       ) {
         fail(409, 'Conflito com reserva em ' + civilDate(booking.date));
       }
+    }
+  }
+}
+
+
+// O chamador deve manter o bloqueio transacional da arena.
+
+export async function assertLessonScheduleAvailable(
+  tx, arenaId, slot, teacherId, excludeId = null
+) {
+  await requireActiveCourt(tx, arenaId, slot.courtId);
+
+  const today = todayBrazil();
+
+  const from = slot.startsOn > today
+    ? slot.startsOn
+    : today;
+
+  if (slot.endsOn && slot.endsOn < from) return;
+
+  const others = await tx.lessonSchedule.findMany({
+    where: {
+      arenaId,
+      canceledBeforeStart: false,
+      lessonClass: { active: true },
+
+      ...(excludeId ? {
+        id: { not: excludeId },
+      } : {}),
+
+      ...(slot.endsOn ? {
+        startsOn: { lte: slot.endsOn },
+      } : {}),
+
+      AND: [
+        {
+          OR: [
+            { endsOn: null },
+            { endsOn: { gte: from } },
+          ],
+        },
+        {
+          OR: [
+            { courtId: slot.courtId },
+            { lessonClassId: slot.lessonClassId },
+
+            ...(teacherId ? [{
+              lessonClass: { teacherId },
+            }] : []),
+          ],
+        },
+      ],
+    },
+  });
+
+  for (const existing of others) {
+    if (!weeklySlotsOverlap(existing, slot, from)) {
+      continue;
+    }
+
+    if (existing.lessonClassId === slot.lessonClassId) {
+      fail(409, 'Turma possui horários sobrepostos');
+    }
+
+    if (existing.courtId === slot.courtId) {
+      fail(409, 'Quadra ocupada por outra turma');
+    }
+
+    fail(409, 'Professor possui outra turma nesse horário');
+  }
+
+  const groups = await tx.associationGroup.findMany({
+    where: {
+      arenaId,
+      courtId: slot.courtId,
+      active: true,
+    },
+    include: { schedules: true },
+  });
+
+  if (groups.some(group =>
+    group.schedules.some(existing =>
+      weeklySlotsOverlap(existing, slot, from)
+    )
+  )) {
+    fail(409, 'Conflito com horário de associação');
+  }
+
+  const bookings = await tx.courtReservation.findMany({
+    where: {
+      arenaId,
+      courtId: slot.courtId,
+      canceledAt: null,
+      startMinute: { lt: slot.endMinute },
+      endMinute: { gt: slot.startMinute },
+
+      date: {
+        gte: from,
+        ...(slot.endsOn ? { lte: slot.endsOn } : {}),
+      },
+    },
+  });
+
+  // Uma ocorrência já liberada não impede a manutenção
+  // do horário recorrente existente.
+
+  const releases = excludeId
+    ? await tx.lessonOccurrenceRelease.findMany({
+        where: {
+          arenaId,
+          scheduleId: excludeId,
+          released: true,
+          date: { gte: from },
+        },
+        select: { date: true },
+      })
+    : [];
+
+  const released = new Set(
+    releases.map(row => civilDate(row.date))
+  );
+
+  for (const booking of bookings) {
+    if (
+      lessonOccursOn(slot, booking.date) &&
+      !released.has(civilDate(booking.date))
+    ) {
+      fail(
+        409,
+        'Conflito com reserva em ' + civilDate(booking.date)
+      );
     }
   }
 }

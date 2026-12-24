@@ -637,3 +637,17 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Avisos de depreciação do pg e tamanho dos chunks do frontend permanecem pendentes.
 - Testes HTTP e browser automatizados específicos das mensalidades de aulas ainda pendentes.
 - Próximas etapas: horários das turmas, integração com agenda, cobrança por aula avulsa e remuneração dos professores.
+
+### 24/12/2026 — Módulo 04: horários das aulas
+
+- Horários semanais recorrentes por turma, com quadra e vigência individual.
+- Prevenção de conflitos de professores, turmas, associações e reservas.
+- Integração das aulas à agenda de quadras.
+- Encerramento de horários com preservação do histórico.
+- Cancelamento e restauração de ocorrências individuais, sem alteração das mensalidades.
+- Proteção contra inativação de quadras e turmas com horários vigentes.
+- Migration 202612240008 aplicada em teste e desenvolvimento.
+- 156 testes unitários, seis testes de integração PostgreSQL e build aprovados.
+- Cadastro de horário, exibição na agenda, cancelamento e restauração homologados pela Laura.
+- Testes automatizados HTTP, browser e concorrência específica entre aulas e reservas ainda pendentes.
+- Próximas etapas: cobrança por aula avulsa e remuneração de professores.

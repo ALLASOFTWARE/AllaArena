@@ -56,6 +56,41 @@ export default {
       'PATCH', data, csrf
     ),
 
+  schedules: (classId, params) =>
+    api(
+      base + '/classes/' +
+      encodeURIComponent(classId) +
+      '/schedules?' + query(params)
+    ),
+
+  createSchedule: (classId, data, csrf) =>
+    request(
+      '/classes/' +
+      encodeURIComponent(classId) +
+      '/schedules',
+      'POST', data, csrf
+    ),
+
+  endSchedule: (classId, scheduleId, data, csrf) =>
+    request(
+      '/classes/' +
+      encodeURIComponent(classId) +
+      '/schedules/' +
+      encodeURIComponent(scheduleId) +
+      '/end',
+      'PATCH', data, csrf
+    ),
+
+  releaseOccurrence: (classId, scheduleId, data, csrf) =>
+    request(
+      '/classes/' +
+      encodeURIComponent(classId) +
+      '/schedules/' +
+      encodeURIComponent(scheduleId) +
+      '/occurrence',
+      'PATCH', data, csrf
+    ),
+
   enrollments: params =>
     api(base + '/enrollments?' + query(params)),
 

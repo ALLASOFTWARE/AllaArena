@@ -10,15 +10,19 @@ const chargeStatus={
 
 function EventCard({event:e,court,controls,onAction}) {
   const group=e.kind==='ASSOCIATION';
+  const lesson=e.kind==='LESSON';
+  const reservation=e.kind==='RESERVATION';
   const canceled=e.status==='CANCELED';
   const billing=e.billing;
 
-  const status=group
-    ?(e.released?'Liberado':'Associação')
-    :(canceled?'Cancelada':'Reservado');
+  const status=lesson
+    ?(e.released?'Aula cancelada':'Aula')
+    :group
+      ?(e.released?'Liberado':'Associação')
+      :(canceled?'Cancelada':'Reservado');
 
   return <article className={
-    'agenda-event '+(group?'association':'reservation')+
+    'agenda-event '+(lesson?'lesson':group?'association':'reservation')+
     ((canceled||e.released)?' inactive':'')
   }>
     <div className="agenda-event-time">
@@ -30,14 +34,14 @@ function EventCard({event:e,court,controls,onAction}) {
       <div className="agenda-card-head">
         <strong>{e.name}</strong>
         <span className={'agenda-badge '+
-          (canceled?'red':e.released?'gray':group?'purple':'green')}>
+          (canceled?'red':e.released?'gray':lesson?'blue':group?'purple':'green')}>
           {status}
         </span>
       </div>
 
       <small>{court?.name||'Quadra'}</small>
 
-      {!group&&<strong>{formatCurrency(e.amount)}</strong>}
+      {reservation&&<strong>{formatCurrency(e.amount)}</strong>}
 
       {billing&&<p>
         Cobrança: {chargeStatus[billing.financialStatus]||
@@ -52,7 +56,13 @@ function EventCard({event:e,court,controls,onAction}) {
           {e.released?'Restaurar horário':'Liberar horário'}
         </button>}
 
-      {!group&&!canceled&&controls.reserve&&<>
+      {lesson&&controls.lessons&&
+        <button className="secondary"
+          onClick={()=>onAction('lesson-release',e)}>
+          {e.released?'Restaurar aula':'Cancelar aula'}
+        </button>}
+
+      {reservation&&!canceled&&controls.reserve&&<>
         {!billing&&!e.salesOrder&&<button className="secondary"
           onClick={()=>onAction('move',e)}>Reagendar</button>}
 
@@ -64,12 +74,12 @@ function EventCard({event:e,court,controls,onAction}) {
       </>}
 
 
-      {!group&&!canceled&&e.salesOrder&&controls.salesRead&&
+      {reservation&&!canceled&&e.salesOrder&&controls.salesRead&&
         <button onClick={()=>onAction('view-sale',e)}>
           Ver comanda
         </button>}
 
-      {!group&&!canceled&&!e.salesOrder&&controls.salesOpen&&
+      {reservation&&!canceled&&!e.salesOrder&&controls.salesOpen&&
         <button onClick={()=>onAction('open-sale',e)}>
           <Plus size={16}/> Abrir comanda
         </button>}
@@ -109,7 +119,7 @@ export default function AgendaEventos({
             </button>}
         </header>
         {!rows.length&&
-          <p className="agenda-empty">Nenhuma reserva registrada.</p>}
+          <p className="agenda-empty">Nenhum agendamento registrado.</p>}
         {rows.map(e=><EventCard
           key={e.kind+':'+e.id+':'+e.date+':'+e.startMinute}
           event={e}

@@ -423,3 +423,21 @@
   color: #fff;
   border-color: #b91c1c;
 }
+
+.lessons-schedule-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lessons-schedule-fields input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 480px) {
+  .lessons-schedule-fields {
+    grid-template-columns: 1fr;
+  }
+}

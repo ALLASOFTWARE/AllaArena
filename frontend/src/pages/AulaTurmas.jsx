@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import {
   Plus, Search, RefreshCw, Pencil,
-  Power, Users, SlidersHorizontal,
+  Power, Users, SlidersHorizontal, CalendarDays,
 } from 'lucide-react';
 
 import Modal from '../components/Modal.jsx';
+import AulaHorarios from './AulaHorarios.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import service from '../services/aulaService.js';
 
@@ -254,7 +255,10 @@ function ClassForm({ row, busy, error, onSave, onClose }) {
   </Modal>;
 }
 
-function ClassCard({ row, canManage, busy, onEdit, onStatus, onStudents }) {
+function ClassCard({
+  row, canManage, canReadCourts, busy,
+  onEdit, onStatus, onStudents, onSchedules
+}) {
   return <article className="lessons-card">
     <div className="lessons-card-header">
       <div className="lessons-avatar">
@@ -305,6 +309,13 @@ function ClassCard({ row, canManage, busy, onEdit, onStatus, onStudents }) {
         <Users size={16}/> Ver alunos
       </button>
 
+      {canReadCourts && <button type="button"
+        className="secondary"
+        disabled={busy}
+        onClick={() => onSchedules(row)}>
+        <CalendarDays size={16}/> Horários
+      </button>}
+
       {canManage && <>
         <button type="button" className="secondary"
           disabled={busy} onClick={() => onEdit(row)}>
@@ -323,6 +334,8 @@ function ClassCard({ row, canManage, busy, onEdit, onStatus, onStudents }) {
 
 export default function AulaTurmas({ user, csrf }) {
   const canManage = hasPermission(user, 'lessons.manage');
+  const canReadCourts = hasPermission(user, 'courts.read');
+  const [scheduleClass, setScheduleClass] = useState(null);
 
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
@@ -431,6 +444,16 @@ export default function AulaTurmas({ user, csrf }) {
     }
   }
 
+  if (scheduleClass && canReadCourts) {
+    return <AulaHorarios
+      key={scheduleClass.id}
+      row={scheduleClass}
+      canManage={canManage}
+      csrf={csrf}
+      onBack={() => setScheduleClass(null)}
+    />;
+  }
+
   return <div className="lessons-page">
     {feedback && <p className="financial-feedback success"
       role="status">{feedback}</p>}
@@ -525,6 +548,8 @@ export default function AulaTurmas({ user, csrf }) {
               row={row}
               busy={busy}
               canManage={canManage}
+              canReadCourts={canReadCourts}
+              onSchedules={setScheduleClass}
               onEdit={r => openModal('edit', r)}
               onStatus={r => openModal('status', r)}
               onStudents={r => setModal({ kind: 'students', row: r })}

@@ -114,3 +114,12 @@
   .agenda-page input,.agenda-page select,
   .agenda-form input,.agenda-form select {font-size:16px}
 }
+
+.agenda-event.lesson {
+  border-left: 4px solid #2563eb;
+}
+
+.agenda-badge.blue {
+  background: #dbeafe;
+  color: #1e40af;
+}

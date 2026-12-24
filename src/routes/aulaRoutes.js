@@ -1,3 +1,4 @@
+import { AgendaError } from '../services/agendaAvailability.js';
 import * as lessons from '../services/aulaService.js';
 import { Router } from 'express';
 
@@ -23,7 +24,8 @@ export function createLessonsRouter({ config, database }) {
         );
       } catch (error) {
         if (error instanceof teachers.TeacherError ||
-            error instanceof lessons.LessonError) {
+            error instanceof lessons.LessonError ||
+            error instanceof AgendaError) {
           return res.status(error.status).json({
             error: error.message,
           });
@@ -94,6 +96,39 @@ export function createLessonsRouter({ config, database }) {
     lessons.updateClass(database, r.actor, r.params.id, r.body),
     'class'
   ));
+
+  // HORÁRIOS
+
+  router.get('/classes/:id/schedules', handle(r =>
+    lessons.listLessonSchedules(
+      database, r.actor, r.params.id, r.query
+    )
+  ));
+
+  router.post('/classes/:id/schedules', manage, handle(r =>
+    lessons.createLessonSchedule(
+      database, r.actor, r.params.id, r.body
+    ),
+    'schedule', 201
+  ));
+
+  router.patch(
+    '/classes/:id/schedules/:scheduleId/end',
+    manage,
+    handle(r => lessons.endLessonSchedule(
+      database, r.actor,
+      r.params.id, r.params.scheduleId, r.body
+    ), 'schedule')
+  );
+
+  router.patch(
+    '/classes/:id/schedules/:scheduleId/occurrence',
+    manage,
+    handle(r => lessons.releaseLessonOccurrence(
+      database, r.actor,
+      r.params.id, r.params.scheduleId, r.body
+    ), 'release')
+  );
 
   // MATRÍCULAS
 

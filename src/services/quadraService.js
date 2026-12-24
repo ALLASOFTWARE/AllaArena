@@ -202,6 +202,22 @@ export async function updateCourt(db, actor, id, input) {
     }
 
     if (previous.active && !data.active) {
+      const lessons = await tx.lessonSchedule.count({
+        where: {
+          arenaId: actor.arenaId,
+          courtId: id,
+          canceledBeforeStart: false,
+          OR: [
+            { endsOn: null },
+            { endsOn: { gte: todayBrazil() } },
+          ],
+        },
+      });
+
+      if (lessons) {
+        fail(409, 'A quadra possui horários de aulas vigentes ou futuros');
+      }
+
       const reservations = await tx.courtReservation.count({
         where: {
           arenaId: actor.arenaId,

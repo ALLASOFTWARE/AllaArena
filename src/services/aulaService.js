@@ -1,4 +1,15 @@
 import {
+  assertLessonScheduleAvailable,
+  assertSlotsAvailable,
+  lessonOccursOn,
+  requireActiveCourt,
+} from './agendaAvailability.js';
+
+import {
+  todayBrazil as scheduleToday,
+} from '../utils/mensalidade.js';
+
+import {
   chargeSelect,
   serializeCharge,
 } from './cobrancaService.js';
@@ -63,7 +74,7 @@ async function write(db, actor, callback) {
 
       await requireOperationalSubscription(tx, actor.arenaId);
 
-      return callback(tx);
+      return callback(tx, context);
     }
   );
 }
@@ -291,6 +302,40 @@ export async function updateClass(db, actor, id, input) {
     );
 
     await assertClassCapacityChange(tx, actor, id, data);
+
+    if (
+      !data.active ||
+      !previous.active ||
+      data.teacherId !== previous.teacherId
+    ) {
+      const schedules = await tx.lessonSchedule.findMany({
+        where: {
+          arenaId: actor.arenaId,
+          lessonClassId: id,
+          canceledBeforeStart: false,
+          OR: [
+            { endsOn: null },
+            { endsOn: { gte: scheduleToday() } },
+          ],
+        },
+      });
+
+      if (!data.active && schedules.length) {
+        fail(409, 'Turma possui horários vigentes ou futuros');
+      }
+
+      if (data.active) {
+        for (const schedule of schedules) {
+          await assertLessonScheduleAvailable(
+            tx,
+            actor.arenaId,
+            schedule,
+            data.teacherId,
+            schedule.id
+          );
+        }
+      }
+    }
 
     const row = await tx.lessonClass.update({
       where: scoped(actor, id),
@@ -998,5 +1043,347 @@ export async function cancelLessonCharge(
     );
 
     return serializeCharge(row);
+  });
+}
+
+
+// HORÁRIOS
+
+const lessonScheduleInclude = {
+  court: {
+    select: {
+      id: true,
+      name: true,
+      active: true,
+    },
+  },
+};
+
+function requireScheduleCourtAccess(context) {
+  if (!context.permissions.includes('courts.read')) {
+    fail(403, 'Acesso negado');
+  }
+}
+
+function scheduleJSON(row) {
+  const today = scheduleToday();
+
+  const status = row.canceledBeforeStart
+    ? 'CANCELED'
+    : row.endsOn && row.endsOn < today
+      ? 'ENDED'
+      : 'ACTIVE';
+
+  return {
+    ...row,
+    status,
+    scheduledStart:
+      status === 'ACTIVE' && row.startsOn > today,
+    scheduledEnd:
+      status === 'ACTIVE' && !!row.endsOn,
+  };
+}
+
+async function getSchedule(tx, actor, classId, id) {
+  const row = await tx.lessonSchedule.findUnique({
+    where: scoped(actor, id),
+    include: lessonScheduleInclude,
+  });
+
+  if (!row || row.lessonClassId !== classId) {
+    fail(404, 'Horário não encontrado');
+  }
+
+  return row;
+}
+
+export async function listLessonSchedules(
+  db, actor, classId, input = {}
+) {
+  requireId(classId);
+
+  const context = await loadFinancialActor(
+    db, actor, ['lessons.read']
+  );
+
+  requireScheduleCourtAccess(context);
+
+  const q = parse(v.parseLessonScheduleQuery, input);
+
+  const lessonClass = await db.lessonClass.findUnique({
+    where: scoped(actor, classId),
+    select: { id: true },
+  });
+
+  if (!lessonClass) fail(404, 'Turma não encontrada');
+
+  const today = scheduleToday();
+
+  const filters = {
+    ALL: {},
+    ACTIVE: {
+      canceledBeforeStart: false,
+      OR: [
+        { endsOn: null },
+        { endsOn: { gte: today } },
+      ],
+    },
+    ENDED: {
+      canceledBeforeStart: false,
+      endsOn: { lt: today },
+    },
+    CANCELED: {
+      canceledBeforeStart: true,
+    },
+  };
+
+  const rows = await db.lessonSchedule.findMany({
+    where: {
+      arenaId: actor.arenaId,
+      lessonClassId: classId,
+      ...filters[q.status],
+    },
+
+    include: lessonScheduleInclude,
+
+    orderBy: [
+      { weekDay: 'asc' },
+      { startMinute: 'asc' },
+      { startsOn: 'desc' },
+      { id: 'asc' },
+    ],
+
+    ...paginationOptions(q.page),
+  });
+
+  return paginatedResult(
+    rows.map(scheduleJSON), q.page, 'schedules'
+  );
+}
+
+export async function createLessonSchedule(
+  db, actor, classId, input
+) {
+  requireId(classId);
+
+  const data = parse(v.parseLessonSchedule, input);
+
+  return write(db, actor, async (tx, context) => {
+    requireScheduleCourtAccess(context);
+
+    if (data.startsOn < scheduleToday()) {
+      fail(409, 'Início não pode ser retroativo');
+    }
+
+    const lessonClass = await tx.lessonClass.findUnique({
+      where: scoped(actor, classId),
+    });
+
+    if (!lessonClass) fail(404, 'Turma não encontrada');
+    if (!lessonClass.active) fail(409, 'Turma inativa');
+
+    await requireTeacher(tx, actor, lessonClass.teacherId);
+
+    const slot = {
+      ...data,
+      lessonClassId: classId,
+    };
+
+    await assertLessonScheduleAvailable(
+      tx,
+      actor.arenaId,
+      slot,
+      lessonClass.teacherId
+    );
+
+    const row = await tx.lessonSchedule.create({
+      data: {
+        ...slot,
+        arenaId: actor.arenaId,
+      },
+
+      include: lessonScheduleInclude,
+    });
+
+    await auditFinancialOperation(
+      tx, actor, 'CREATE', 'LessonSchedule', row.id
+    );
+
+    return scheduleJSON(row);
+  });
+}
+
+export async function endLessonSchedule(
+  db, actor, classId, id, input
+) {
+  requireId(classId);
+  requireId(id);
+
+  const data = parse(v.parseLessonScheduleEnding, input);
+
+  return write(db, actor, async (tx, context) => {
+    requireScheduleCourtAccess(context);
+
+    const previous = await getSchedule(
+      tx, actor, classId, id
+    );
+
+    checkVersion(previous, data.expectedVersion);
+
+    const today = scheduleToday();
+
+    if (
+      previous.canceledBeforeStart ||
+      (previous.endsOn && previous.endsOn < today)
+    ) {
+      fail(409, 'Horário encerrado');
+    }
+
+    if (data.endsOn < today) {
+      fail(409, 'Encerramento não pode ser retroativo');
+    }
+
+    const canceledBeforeStart =
+      data.endsOn < previous.startsOn;
+
+    // Estender uma vigência exige validar novamente
+    // a disponibilidade futura.
+
+    if (
+      !canceledBeforeStart &&
+      previous.endsOn &&
+      data.endsOn > previous.endsOn
+    ) {
+      const lessonClass =
+        await tx.lessonClass.findUniqueOrThrow({
+          where: scoped(actor, classId),
+        });
+
+      await assertLessonScheduleAvailable(
+        tx,
+        actor.arenaId,
+        {
+          ...previous,
+          endsOn: data.endsOn,
+        },
+        lessonClass.teacherId,
+        id
+      );
+    }
+
+    const row = await tx.lessonSchedule.update({
+      where: scoped(actor, id),
+
+      data: {
+        canceledBeforeStart,
+        endsOn: canceledBeforeStart
+          ? null
+          : data.endsOn,
+        version: { increment: 1 },
+      },
+
+      include: lessonScheduleInclude,
+    });
+
+    await auditFinancialOperation(
+      tx, actor, 'CANCEL',
+      'LessonSchedule', id, data.reason
+    );
+
+    return scheduleJSON(row);
+  });
+}
+
+export async function releaseLessonOccurrence(
+  db, actor, classId, id, input
+) {
+  requireId(classId);
+  requireId(id);
+
+  const data = parse(v.parseLessonOccurrence, input);
+
+  return write(db, actor, async (tx, context) => {
+    requireScheduleCourtAccess(context);
+
+    if (data.date < scheduleToday()) {
+      fail(409, 'Não é possível alterar aulas anteriores');
+    }
+
+    const schedule = await getSchedule(
+      tx, actor, classId, id
+    );
+
+    const lessonClass = await tx.lessonClass.findUnique({
+      where: scoped(actor, classId),
+    });
+
+    if (!lessonClass?.active) {
+      fail(409, 'Turma inativa');
+    }
+
+    if (!lessonOccursOn(schedule, data.date)) {
+      fail(404, 'Aula não encontrada nesta data');
+    }
+
+    await requireActiveCourt(
+      tx, actor.arenaId, schedule.courtId
+    );
+
+    const key = {
+      arenaId: actor.arenaId,
+      scheduleId: id,
+      date: data.date,
+    };
+
+    const previous =
+      await tx.lessonOccurrenceRelease.findFirst({
+        where: key,
+      });
+
+    if (previous?.released === data.released) {
+      return previous;
+    }
+
+    // Ao restaurar a aula, verificar se a quadra
+    // continua disponível.
+
+    if (!data.released) {
+      await assertSlotsAvailable(
+        tx,
+        actor.arenaId,
+        schedule.courtId,
+        [{
+          date: data.date,
+          startMinute: schedule.startMinute,
+          endMinute: schedule.endMinute,
+        }],
+        null,
+        id
+      );
+    }
+
+    const row = previous
+      ? await tx.lessonOccurrenceRelease.update({
+          where: scoped(actor, previous.id),
+          data: {
+            released: data.released,
+            updatedById: actor.userId,
+          },
+        })
+      : await tx.lessonOccurrenceRelease.create({
+          data: {
+            ...key,
+            released: data.released,
+            updatedById: actor.userId,
+          },
+        });
+
+    await auditFinancialOperation(
+      tx, actor,
+      previous ? 'UPDATE' : 'CREATE',
+      'LessonOccurrenceRelease', row.id
+    );
+
+    return row;
   });
 }

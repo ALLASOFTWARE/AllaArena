@@ -1,6 +1,7 @@
 import React from 'react';
 import AgendaModal from './AgendaModal.jsx';
 import service from '../../services/agendaService.js';
+import lessons from '../../services/aulaService.js';
 
 export function VincularGrupo({group,courts,csrf,...props}) {
   return <AgendaModal {...props} title="Vincular quadra"
@@ -25,14 +26,30 @@ export function VincularGrupo({group,courts,csrf,...props}) {
 
 export function ConfirmarOperacao({kind,event:e,csrf,...props}) {
   const cancel=kind==='cancel';
-  const title=cancel?'Cancelar reserva':
-    e.released?'Restaurar horário':'Liberar horário';
+  const lesson=kind==='lesson-release';
+
+  const title=lesson
+    ?(e.released?'Restaurar aula':'Cancelar aula')
+    :cancel?'Cancelar reserva':
+      e.released?'Restaurar horário':'Liberar horário';
 
   async function save() {
     if(cancel){
       return service.cancel(e.id,{
         expectedVersion:e.version,
       },csrf);
+    }
+
+    if(lesson){
+      return lessons.releaseOccurrence(
+        e.lessonClassId,
+        e.scheduleId,
+        {
+          date:e.date.slice(0,10),
+          released:!e.released,
+        },
+        csrf
+      );
     }
 
     return service.release(e.groupId,{
@@ -46,7 +63,11 @@ export function ConfirmarOperacao({kind,event:e,csrf,...props}) {
   return <AgendaModal {...props}
     title={title} action={save} label="Confirmar">
     <strong>{e.name}</strong>
-    <p>{cancel?
+    <p>{lesson?
+      e.released?
+        'Confirma a restauração desta aula? A quadra precisa estar livre.':
+        'A quadra ficará disponível somente nesta data. A turma e as mensalidades serão preservadas.':
+      cancel?
       'Confirma o cancelamento desta reserva?':
       e.released?
       'Confirma a restauração do horário do grupo?':
