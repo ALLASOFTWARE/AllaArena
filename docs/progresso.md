@@ -678,3 +678,15 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Validação: 156 testes unitários aprovados, build aprovado e fluxo de comandas (lançamento, quantidade fracionada, Pix, desconto, divisão, parcial com fiado e fechamento com aluguel de quadra) executado no navegador com backend e PostgreSQL isolados.
 - Pendente: homologação da Laura, teste em aparelho físico, suíte browser-smoke.
 - Próxima etapa de interface: agenda em grade por quadra e horário.
+
+### 24/12/2026 — Interface: agenda em grade por quadra e horário
+
+- Visão do dia com uma coluna por quadra e visão da semana com uma coluna por dia, uma quadra por vez. A lista anterior continua disponível.
+- Toque em horário livre abre a reserva com quadra, data e horário preenchidos. O término sugerido é de uma hora, ou menos quando a quadra é ocupada antes. O valor e a disponibilidade continuam validados pelo backend.
+- Toque em um agendamento abre os detalhes com as ações já existentes, conforme as permissões.
+- Reservas canceladas e horários liberados não bloqueiam a grade.
+- Grade das 6h às 24h, recuando quando houver evento de madrugada. Outros horários podem ser informados em Nova reserva. O horário de funcionamento da arena ainda não existe no sistema.
+- Em datas passadas a API retorna somente reservas; a tela informa essa limitação.
+- API, banco, permissões e dependências sem alteração.
+- Validação: testes unitários da grade, build e fluxo no navegador com backend e PostgreSQL isolados (reservar, conflito, reagendar, cancelar, reservar no lugar e abrir comanda).
+- Pendente: homologação da Laura e conferência com aulas e associações reais na grade.

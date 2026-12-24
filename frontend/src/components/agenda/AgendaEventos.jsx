@@ -3,23 +3,29 @@ import {Plus,CalendarClock} from 'lucide-react';
 import {dateLabel,timeLabel,addDays} from '../../utils/agenda.js';
 import {formatCurrency} from '../../utils/financeiro.js';
 
-const chargeStatus={
+export const chargeStatus={
   PAID:'Quitada',PARTIAL:'Pagamento parcial',
   PENDING:'Pendente',OVERDUE:'Vencida',CANCELED:'Cancelada',
 };
 
-function EventCard({event:e,court,controls,onAction}) {
+export function eventStatus(e) {
+  if(e.kind==='LESSON') return {type:'lesson',inactive:e.released,
+    label:e.released?'Aula cancelada':'Aula'};
+  if(e.kind==='ASSOCIATION') return {type:'association',inactive:e.released,
+    label:e.released?'Liberado':'Associação'};
+  const canceled=e.status==='CANCELED';
+  return {type:'reservation',inactive:canceled,
+    label:canceled?'Cancelada':'Reservado'};
+}
+
+export function EventCard({event:e,court,controls,onAction}) {
   const group=e.kind==='ASSOCIATION';
   const lesson=e.kind==='LESSON';
   const reservation=e.kind==='RESERVATION';
   const canceled=e.status==='CANCELED';
   const billing=e.billing;
 
-  const status=lesson
-    ?(e.released?'Aula cancelada':'Aula')
-    :group
-      ?(e.released?'Liberado':'Associação')
-      :(canceled?'Cancelada':'Reservado');
+  const status=eventStatus(e).label;
 
   return <article className={
     'agenda-event '+(lesson?'lesson':group?'association':'reservation')+
@@ -34,7 +40,7 @@ function EventCard({event:e,court,controls,onAction}) {
       <div className="agenda-card-head">
         <strong>{e.name}</strong>
         <span className={'agenda-badge '+
-          (canceled?'red':e.released?'gray':lesson?'blue':group?'purple':'green')}>
+          (canceled?'red':e.released?'gray':lesson?'teal':group?'purple':'green')}>
           {status}
         </span>
       </div>

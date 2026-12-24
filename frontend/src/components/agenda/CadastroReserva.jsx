@@ -5,7 +5,7 @@ import service from '../../services/agendaService.js';
 import {timeLabel,timeMinute} from '../../utils/agenda.js';
 
 export default function CadastroReserva({
-  reservation:r, courts, date, courtId, csrf,
+  reservation:r, courts, date, courtId, start=1080, end=1140, csrf,
   canReadClients, ...props
 }) {
   const [client,setClient] = useState(null);
@@ -62,11 +62,11 @@ export default function CadastroReserva({
     <div className="agenda-grid">
       <label>Início
         <input name="start" required placeholder="18:00"
-          defaultValue={timeLabel(r?.startMinute??1080)}/>
+          defaultValue={timeLabel(r?.startMinute??start)}/>
       </label>
       <label>Término
         <input name="end" required placeholder="19:00"
-          defaultValue={timeLabel(r?.endMinute??1140)}/>
+          defaultValue={timeLabel(r?.endMinute??end)}/>
       </label>
     </div>
     {!r&&<>
