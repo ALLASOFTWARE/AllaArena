@@ -10,6 +10,20 @@ export function createSalesRouter({config,database}) {
   router.get('/tables',c.tables);
   router.post('/tables',permitirPermissao('tables.manage'),c.createTable);
   router.patch('/tables/:id',permitirPermissao('tables.manage'),c.updateTable);
+  router.get('/day-use/settings',c.dayUseSettings);
+
+  router.patch(
+    '/day-use/settings',
+    permitirPermissao('arena.edit'),
+    c.updateDayUseSettings
+  );
+
+  router.post(
+    '/:id/day-use',
+    permitirPermissao('sales.edit'),
+    c.addDayUse
+  );
+
   router.get('/products',permitirPermissao('products.read'),c.products);
   router.get('/clients',c.clients); // O serviço exige sales.read e sales.open ou sales.close.
   router.get('/cash',permitirPermissao('sales.close'),c.cash);

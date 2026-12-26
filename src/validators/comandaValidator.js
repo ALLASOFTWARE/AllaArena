@@ -1,3 +1,4 @@
+import { parseChargeDate } from './cobrancaValidator.js';
 import { parseMoney, moneyToCents, centsToMoney, CASH_PAYMENT_METHODS } from './caixaValidator.js';
 import { parseQuantity, quantityMilli, decimalMilli } from './produtoValidator.js';
 import { isValidId } from './commonValidator.js';
@@ -237,4 +238,67 @@ export function calculateTransferAmounts(price,before,quantity) {
   if(moved>original) throw new Error('Quantidade superior à disponível no item');
   const remaining=original-moved;
   return {remaining:decimalMilli(remaining),sourceAmountBefore:calculateItemAmount(price,before),sourceAmountAfter:remaining?calculateItemAmount(price,decimalMilli(remaining)):'0.00',destinationAmount:calculateItemAmount(price,quantity)};
+}
+
+
+export function parseDayUseSettings(input) {
+  object(input, ['price', 'expectedVersion']);
+
+  return {
+    price: input.price === null
+      ? null
+      : parseMoney(input.price, { allowZero: false }),
+
+    expectedVersion: version(input.expectedVersion),
+  };
+}
+
+export function parseDayUseAdd(input) {
+  object(input, [
+    'quantity',
+    'date',
+    'startMinute',
+    'endMinute',
+    'unitPriceOverride',
+    'expectedVersion',
+    'expectedSettingsVersion',
+    'operationKey',
+  ]);
+
+  const quantity = parseQuantity(input.quantity);
+
+  if (quantityMilli(quantity) % 1000n !== 0n) {
+    throw new Error('Informe uma quantidade inteira de participantes');
+  }
+
+  const startMinute = input.startMinute ?? null;
+  const endMinute = input.endMinute ?? null;
+
+  if (startMinute !== null || endMinute !== null) {
+    if (
+      !Number.isInteger(startMinute) ||
+      !Number.isInteger(endMinute) ||
+      startMinute < 0 ||
+      startMinute > 1439 ||
+      endMinute > 1440 ||
+      endMinute <= startMinute
+    ) {
+      throw new Error('Horário de Day Use inválido');
+    }
+  }
+
+  return {
+    quantity,
+    date: parseChargeDate(input.date),
+    startMinute,
+    endMinute,
+
+    unitPriceOverride: input.unitPriceOverride == null
+      ? null
+      : parseMoney(input.unitPriceOverride, { allowZero: false }),
+
+    expectedVersion: version(input.expectedVersion),
+    expectedSettingsVersion: version(input.expectedSettingsVersion),
+    operationKey: key(input.operationKey),
+  };
 }

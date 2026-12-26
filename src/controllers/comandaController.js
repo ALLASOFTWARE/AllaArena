@@ -36,6 +36,27 @@ export function createComandaController({ database }) {
     clients:handle(req=>service.listSaleClients(database,req.actor,validate(req.query,v.parseSalesSearch))),
     cash:handle(req=>service.getOwnCashSession(database,req.actor),'session'),
     open:handle(req=>service.openOrder(database,req.actor,validate(req.body,v.parseSaleOpen)),'order',201),
+    dayUseSettings:handle(
+      req=>service.getDayUseSettings(database,req.actor),
+      'settings'
+    ),
+
+    updateDayUseSettings:handle(
+      req=>service.updateDayUseSettings(
+        database,req.actor,
+        validate(req.body,v.parseDayUseSettings)
+      ),
+      'settings'
+    ),
+
+    addDayUse:handle(
+      req=>service.addDayUseItem(
+        database,req.actor,id(req.params.id),
+        validate(req.body,v.parseDayUseAdd)
+      ),
+      'order',201
+    ),
+
     addItem:handle(req=>service.addItem(database,req.actor,id(req.params.id),validate(req.body,v.parseSaleAddItem)),'order',201),
     updateItem:handle(req=>service.updateItem(database,req.actor,id(req.params.id),id(req.params.itemId),validate(req.body,v.parseSaleItemUpdate)),'order'),
     transfer:handle(req=>service.transferItem(database,req.actor,id(req.params.id),validate(req.body,v.parseSaleTransfer)),'order'),

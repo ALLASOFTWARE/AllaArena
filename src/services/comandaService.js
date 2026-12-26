@@ -107,6 +107,7 @@ async function detail(db,actor,id) {
   const policy=await db.arena.findUniqueOrThrow({where:{id:actor.arenaId},select:{allowNegativeStock:true}});
   const quantities=new Map();
   for(const item of order.items) {
+    if(item.itemKind==='DAY_USE') continue;
     const previous=quantities.get(item.productId)??{name:item.productName,quantity:0n};
     previous.quantity+=quantityMilli(item.quantity.toString());
     quantities.set(item.productId,previous);
@@ -243,6 +244,161 @@ export async function openOrder(db,actor,input) {
     return detail(tx,actor,order.id);
   });
 }
+function serializeDayUseSettings(arena) {
+  return {
+    price: arena.dayUsePrice?.toFixed(2) ?? null,
+    version: arena.dayUseVersion,
+  };
+}
+
+const dayUseSettingsSelect = {
+  dayUsePrice: true,
+  dayUseVersion: true,
+};
+
+export async function getDayUseSettings(db, actor) {
+  await loadFinancialActor(db, actor, ['sales.read']);
+
+  const arena = await db.arena.findUniqueOrThrow({
+    where: { id: actor.arenaId },
+    select: dayUseSettingsSelect,
+  });
+
+  return serializeDayUseSettings(arena);
+}
+
+export async function updateDayUseSettings(db, actor, input) {
+  const data = v.parseDayUseSettings(input);
+
+  return write(db, actor, 'arena.edit', async tx => {
+    await subscription(tx, actor);
+
+    const arena = await tx.arena.findUniqueOrThrow({
+      where: { id: actor.arenaId },
+      select: dayUseSettingsSelect,
+    });
+
+    if (arena.dayUseVersion !== data.expectedVersion) {
+      fail(409, 'Preço do Day Use alterado. Atualize os dados');
+    }
+
+    const updated = await tx.arena.update({
+      where: { id: actor.arenaId },
+      data: {
+        dayUsePrice: data.price,
+        dayUseVersion: { increment: 1 },
+      },
+      select: dayUseSettingsSelect,
+    });
+
+    await auditFinancialOperation(
+      tx, actor, 'UPDATE', 'Arena', actor.arenaId,
+      'Preço padrão do Day Use: ' + (data.price ?? 'Desativado')
+    );
+
+    return serializeDayUseSettings(updated);
+  });
+}
+
+export async function addDayUseItem(db, actor, id, input) {
+  id = v.saleId(id);
+
+  const data = v.parseDayUseAdd(input);
+
+  const requestHash = hash({
+    kind: 'DAY_USE',
+    ...data,
+    orderId: id,
+    actorId: actor.userId,
+  });
+
+  return write(db, actor, 'sales.edit', async (tx, ctx) => {
+    if (
+      data.unitPriceOverride !== null &&
+      !ctx.permissions.includes('sales.discount')
+    ) {
+      fail(403, 'Alteração de preço não autorizada');
+    }
+
+    const previous = await tx.salesOrderItem.findUnique({
+      where: {
+        arenaId_operationKey: {
+          arenaId: actor.arenaId,
+          operationKey: data.operationKey,
+        },
+      },
+    });
+
+    if (previous) {
+      if (previous.requestHash !== requestHash) {
+        fail(409, 'Chave de operação já utilizada');
+      }
+
+      return detail(tx, actor, id);
+    }
+
+    await subscription(tx, actor);
+
+    const order = await row(tx, actor, id);
+    ensureOpen(order, data.expectedVersion);
+
+    const settings = await getDayUseSettings(tx, actor);
+
+    if (settings.version !== data.expectedSettingsVersion) {
+      fail(409, 'Preço do Day Use alterado. Atualize os dados');
+    }
+
+    if (settings.price === null) {
+      fail(409, 'Configure o preço padrão do Day Use');
+    }
+
+    if (await tx.salesOrderItem.count({
+      where: { arenaId: actor.arenaId, orderId: id },
+    }) >= 200) {
+      fail(409, 'Limite de itens da comanda atingido');
+    }
+
+    const unitPrice = data.unitPriceOverride ?? settings.price;
+
+    const amount = v.calculateItemAmount(
+      unitPrice, data.quantity
+    );
+
+    const total = centsToMoney(
+      moneyToCents(order.total.toString()) +
+      moneyToCents(amount)
+    );
+
+    const item = await tx.salesOrderItem.create({
+      data: {
+        arenaId: actor.arenaId,
+        orderId: id,
+        itemKind: 'DAY_USE',
+        productName: 'Day Use',
+        unit: 'pessoa',
+        dayUseDate: data.date,
+        dayUseStartMinute: data.startMinute,
+        dayUseEndMinute: data.endMinute,
+        unitPrice,
+        quantity: data.quantity,
+        amount,
+        operationKey: data.operationKey,
+        requestHash,
+      },
+    });
+
+    await setOrderTotal(tx, actor, id, total);
+
+    await auditFinancialOperation(
+      tx, actor, 'CREATE', 'SalesOrderItem', item.id,
+      'Day Use · ' + data.quantity + ' participante(s)'
+        + ' · R$ ' + unitPrice + ' por pessoa'
+    );
+
+    return detail(tx, actor, id);
+  });
+}
+
 async function setOrderTotal(tx,actor,orderId,total) {
   await tx.salesOrder.update({where:scoped(actor,orderId),data:{total,version:{increment:1}}});
 }
@@ -280,6 +436,13 @@ export async function updateItem(db,actor,id,itemId,input) {
     ensureOpen(order,data.expectedVersion);
     const item=order.items.find(i=>i.id===itemId);
     if(!item) fail(404,'Item não encontrado');
+    if (
+      item.itemKind === 'DAY_USE' &&
+      quantityMilli(data.quantity) % 1000n !== 0n
+    ) {
+      fail(400, 'Informe uma quantidade inteira de participantes');
+    }
+
     const remove=quantityMilli(data.quantity)===0n;
     const amount=remove?item.amount.toFixed(2):v.calculateItemAmount(item.unitPrice.toFixed(2),data.quantity);
     const total=centsToMoney(moneyToCents(order.total.toString())-moneyToCents(item.amount.toString())+(remove?0n:moneyToCents(amount)));
@@ -296,6 +459,7 @@ function todayBrazil() {
 async function validateStock(tx,actor,order) {
   const byProduct=new Map();
   for(const item of order.items) {
+    if(item.itemKind==='DAY_USE') continue;
     const group=byProduct.get(item.productId)??{quantity:0n,unit:item.unit,name:item.productName};
     if(group.unit!==item.unit) fail(409,'Unidade de produto incompatível');
     group.quantity+=quantityMilli(item.quantity.toString());
@@ -347,7 +511,7 @@ export async function closeOrder(db,actor,id,input) {
     const result=await checkFinish(tx,actor,id,data,'CLOSE');
     if(result.replay) return detail(tx,actor,id);
     const {order,fingerprint}=result;
-    if(!order.items.length&&!order.reservationId) fail(409,'Adicione produtos antes de fechar');
+    if(!order.items.length&&!order.reservationId) fail(409,'Adicione itens antes de fechar');
     let price;
     try{price=v.calculateSaleDiscount(order.total.toFixed(2),data.discount);}catch(error){fail(409,error.message);}
     const total=moneyToCents(price.total);
@@ -378,12 +542,16 @@ export async function closeOrder(db,actor,id,input) {
       names.push(name);
     }
     const competenceDate=todayBrazil();
-    const description=(order.kind==='DIRECT'?'Venda':'Comanda')+' #'+order.number+' - '+order.name;
+    const dayUseOnly =
+      order.items.length > 0 &&
+      order.items.every(item => item.itemKind === 'DAY_USE');
+
+    const description=(dayUseOnly?'Day Use - ':'')+(order.kind==='DIRECT'?'Venda':'Comanda')+' #'+order.number+' - '+order.name;
     for(let i=0;i<data.shares.length;i++) {
       const share=data.shares[i];
       const origin=await tx.chargeOrigin.create({data:{arenaId:actor.arenaId,kind:'SALE',operationKey:'sale_'+randomUUID(),createdById:actor.userId}});
       const charge=await tx.charge.create({data:{
-        arenaId:actor.arenaId,originId:origin.id,originKind:'SALE',clientId:share.clientId,debtorKey:share.clientId??'ANONYMOUS',category:'CONSUMPTION',description,amount:share.amount,competenceDate,
+        arenaId:actor.arenaId,originId:origin.id,originKind:'SALE',clientId:share.clientId,debtorKey:share.clientId??'ANONYMOUS',category:dayUseOnly?'DAY_USE':'CONSUMPTION',description,amount:share.amount,competenceDate,
       }});
       await tx.salesOrderShare.create({data:{arenaId:actor.arenaId,orderId:id,originId:origin.id,clientId:share.clientId,name:names[i],amount:share.amount,paidAtClose:share.paidAtClose}});
       await auditFinancialOperation(tx,actor,'CREATE','Charge',charge.id);
@@ -531,6 +699,10 @@ export async function correctOrder(db,actor,id,input) {
       replacementId=replacement.id;
       if(order.items.length) await tx.salesOrderItem.createMany({data:order.items.map(item=>({
         arenaId:actor.arenaId,orderId:replacementId,productId:item.productId,productName:item.productName,unit:item.unit,
+        itemKind:item.itemKind,
+        dayUseDate:item.dayUseDate,
+        dayUseStartMinute:item.dayUseStartMinute,
+        dayUseEndMinute:item.dayUseEndMinute,
         unitPrice:item.unitPrice,quantity:item.quantity,amount:item.amount,operationKey:'reopen_'+randomUUID(),requestHash:hash({source:item.id,replacementId}),
       }))});
       await auditFinancialOperation(tx,actor,'CREATE','SalesOrder',replacementId,'Reabertura da venda #'+order.number);
@@ -583,6 +755,13 @@ export async function transferItem(db,actor,id,input) {
     const item=source.items.find(i=>i.id===data.itemId);
     if(!item) fail(404,'Item não encontrado');
     if(await tx.salesOrderItem.count({where:{arenaId:actor.arenaId,orderId:destination.id}})>=200) fail(409,'Limite de itens da comanda de destino atingido');
+    if (
+      item.itemKind === 'DAY_USE' &&
+      quantityMilli(data.quantity) % 1000n !== 0n
+    ) {
+      fail(400, 'Informe uma quantidade inteira de participantes');
+    }
+
     let split,sourceTotal,destinationTotal;
     try {
       split=v.calculateTransferAmounts(item.unitPrice.toFixed(2),item.quantity.toFixed(3),data.quantity);
@@ -592,7 +771,11 @@ export async function transferItem(db,actor,id,input) {
     if(split.sourceAmountBefore!==item.amount.toFixed(2)) fail(409,'Valor do item inconsistente');
     const full=quantityMilli(split.remaining)===0n;
     await tx.salesOrderItem.update({where:scoped(actor,item.id),data:full?{active:false}:{quantity:split.remaining,amount:split.sourceAmountAfter}});
-    const moved=await tx.salesOrderItem.create({data:{arenaId:actor.arenaId,orderId:destination.id,productId:item.productId,productName:item.productName,unit:item.unit,unitPrice:item.unitPrice,quantity:data.quantity,amount:split.destinationAmount,operationKey:'transfer_'+randomUUID(),requestHash:fingerprint}});
+    const moved=await tx.salesOrderItem.create({data:{arenaId:actor.arenaId,orderId:destination.id,productId:item.productId,productName:item.productName,unit:item.unit,
+        itemKind:item.itemKind,
+        dayUseDate:item.dayUseDate,
+        dayUseStartMinute:item.dayUseStartMinute,
+        dayUseEndMinute:item.dayUseEndMinute,unitPrice:item.unitPrice,quantity:data.quantity,amount:split.destinationAmount,operationKey:'transfer_'+randomUUID(),requestHash:fingerprint}});
     await setOrderTotal(tx,actor,id,sourceTotal);
     await setOrderTotal(tx,actor,destination.id,destinationTotal);
     const transfer=await tx.salesItemTransfer.create({data:{arenaId:actor.arenaId,sourceOrderId:id,destinationOrderId:destination.id,sourceItemId:item.id,destinationItemId:moved.id,actorId:actor.userId,quantity:data.quantity,sourceQuantityBefore:item.quantity,sourceAmountBefore:split.sourceAmountBefore,sourceAmountAfter:split.sourceAmountAfter,destinationAmount:split.destinationAmount,operationKey:data.operationKey,requestHash:fingerprint}});
