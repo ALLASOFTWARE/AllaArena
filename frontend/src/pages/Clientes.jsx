@@ -1,306 +1,96 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ChevronRight, Plus, Search, X } from 'lucide-react';
+
 import { clientPath } from '../routes/paths.js';
-
-import Modal from '../components/Modal.jsx';
-import { Plus, Search, MoreHorizontal, UserRound } from 'lucide-react';
 import clienteService from '../services/clienteService.js';
+import { hasPermission } from '../utils/permissoes.js';
+import { financialError } from '../utils/financeiro.js';
+import { clientSearchTerm, formatPhone } from '../utils/clientes.js';
 
-import CampoInput from '../components/CampoInput.jsx';
-import CampoTextarea from '../components/CampoTextarea.jsx';
+import FormCliente from '../components/clientes/FormCliente.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 
-const initialForm = {
-  name: '',
-  phone: '',
-  cpf: '',
-  birthDate: '',
-  notes: '',
-  creditLimit: '',
-};
+import '../components/financeiro/financeiro.css';
+import '../components/financeiro/contas.css';
+import './Clientes.css';
 
-function ClienteForm({
-  title,
-  values,
-  onChange,
-  onSubmit,
-  onCancel,
-  loading,
-  editing = false,
-}) {
-  function updateField(event) {
-    const { name, value } = event.target;
-
-    onChange((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  }
-
-  return (
-    <form onSubmit={onSubmit}>
-      <h2>{title}</h2>
-
-      <CampoInput
-        label="Nome"
-        name="name"
-        value={values.name}
-        onChange={updateField}
-        required
-        maxLength={200}
-      />
-
-      <CampoInput
-        label="Telefone (opcional)"
-        name="phone"
-        type="tel"
-        value={values.phone}
-        onChange={updateField}
-      />
-
-      <CampoInput
-        label="CPF (opcional)"
-        name="cpf"
-        value={values.cpf}
-        onChange={updateField}
-      />
-
-      <CampoInput
-        label="Data de nascimento (opcional)"
-        name="birthDate"
-        type="date"
-        value={values.birthDate}
-        onChange={updateField}
-      />
-
-      <CampoInput
-        label="Limite de fiado em reais (opcional)"
-        name="creditLimit"
-        inputMode="decimal"
-        placeholder="Ex.: 50.00"
-        value={values.creditLimit}
-        onChange={updateField}
-      />
-
-      <CampoTextarea
-        label="Observações (opcional)"
-        name="notes"
-        value={values.notes}
-        onChange={updateField}
-        maxLength={4000}
-        rows={3}
-      />
-
-      <button type="submit" disabled={loading}>
-        {loading
-          ? 'Salvando...'
-          : editing
-            ? 'Salvar alterações'
-            : 'Salvar cliente'}
-      </button>
-
-      {onCancel && (
-        <button
-          type="button"
-          className="secondary"
-          disabled={loading}
-          onClick={onCancel}
-        >
-          Cancelar
-        </button>
-      )}
-    </form>
-  );
+function initials(name) {
+  const words = name.trim().split(/\s+/);
+  const last = words.length > 1 ? words.at(-1) : '';
+  return ([...words[0]][0] + ([...last][0] ?? '')).toUpperCase();
 }
 
 export default function Clientes({ user, csrf }) {
-  // Permissões
-
-  const canRead = user.permissions.includes('clients.read');
-  const canWrite = user.permissions.includes('clients.write');
-
-  // Listagem
+  const canRead = hasPermission(user, 'clients.read');
+  const canWrite = hasPermission(user, 'clients.write');
 
   const [clients, setClients] = useState([]);
   const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState({ term: '', page: 1, revision: 0 });
   const [hasMore, setHasMore] = useState(false);
-
-  // Cadastro e edição
-
-  const [form, setForm] = useState({ ...initialForm });
-  const [creating, setCreating] = useState(false);
-  const [details, setDetails] = useState(null);
-  const [editing, setEditing] = useState(null);
-  const [editForm, setEditForm] = useState({ ...initialForm });
-
-  // Controle da interface
-
   const [loading, setLoading] = useState(canRead);
+  const [failed, setFailed] = useState(false);
+
+  const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
-
-  // Carregar clientes
-
-  async function loadClients(
-    targetPage = page,
-    term = appliedSearch
-  ) {
-    if (!canRead) return;
-
-    setLoading(true);
-
-    try {
-      const result = await clienteService.list(
-        targetPage,
-        term
-      );
-
-      setClients(result.clients);
-      setPage(result.page);
-      setHasMore(result.hasMore);
-      setAppliedSearch(term);
-    } catch {
-      setMessage('Não foi possível carregar os clientes.');
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [formError, setFormError] = useState('');
+  const [saved, setSaved] = useState(null);
+  const savingRef = useRef(false);
 
   useEffect(() => {
-    if (canRead) {
-      loadClients(1, '');
-    }
-  }, [user.id, user.arena.id, canRead]);
+    if (!canRead) return;
 
-  // Buscar clientes
+    let active = true;
+    setLoading(true);
+    setFailed(false);
 
-  function handleSearch(event) {
-    event.preventDefault();
+    clienteService.list(query.page, query.term)
+      .then(result => {
+        if (!active) return;
+        setClients(result.clients);
+        setHasMore(result.hasMore);
+      })
+      .catch(() => {
+        if (!active) return;
+        setClients([]);
+        setHasMore(false);
+        setFailed(true);
+      })
+      .finally(() => { if (active) setLoading(false); });
 
-    setMessage('');
-    loadClients(1, search);
+    return () => { active = false; };
+  }, [canRead, user.id, user.arena.id, query]);
+
+  function searchFor(term) {
+    setSaved(null);
+    setQuery(previous => ({ term: clientSearchTerm(term), page: 1, revision: previous.revision + 1 }));
   }
 
-  // Cadastrar cliente
+  function clearSearch() {
+    setSearch('');
+    searchFor('');
+  }
 
-  async function add(event) {
-    event.preventDefault();
+  async function create(data) {
+    if (!canWrite || savingRef.current) return;
 
-    if (!canWrite || saving) return;
-
+    savingRef.current = true;
     setSaving(true);
-    setMessage('');
-
+    setFormError('');
     try {
-      const response = await clienteService.create(
-        form,
-        csrf
-      );
-
-      setForm({ ...initialForm });
+      const result = await clienteService.create(data, csrf);
       setCreating(false);
-
-      setMessage(
-        response.possibleDuplicate
-          ? 'Cliente salvo. Há outro cliente com este telefone.'
-          : 'Cliente salvo.'
-      );
-
-      await loadClients();
-    } catch {
-      setMessage('Não foi possível salvar o cliente.');
+      setSearch('');
+      searchFor('');
+      setSaved(result);
+    } catch (error) {
+      setFormError(error.detail === 'Dados inválidos'
+        ? 'Confira os dados. O CPF e a data de nascimento precisam ser válidos.'
+        : financialError(error, 'Não foi possível salvar o cliente. Confira a lista antes de tentar de novo.'));
     } finally {
-      setSaving(false);
-    }
-  }
-
-  // Ativar ou inativar cliente
-
-  async function toggle(client) {
-    if (!canWrite || saving) return;
-
-    setSaving(true);
-    setMessage('');
-
-    try {
-      await clienteService.changeStatus(
-        client.id,
-        !client.active,
-        csrf
-      );
-
-      setMessage(
-        client.active
-          ? 'Cliente inativado.'
-          : 'Cliente ativado.'
-      );
-
-      await loadClients();
-    } catch {
-      setMessage(
-        'Não foi possível alterar a situação do cliente.'
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // Iniciar edição
-
-  function startEditingClient(client) {
-    if (!canWrite) return;
-
-    setEditing(client.id);
-
-    setEditForm({
-      name: client.name,
-      phone: client.phone || '',
-      cpf: client.cpf || '',
-      birthDate: client.birthDate?.slice(0, 10) || '',
-      notes: client.notes || '',
-      creditLimit: client.creditLimit ?? '',
-    });
-
-    setMessage('');
-  }
-
-  // Cancelar edição
-
-  function cancelEditing() {
-    setEditing(null);
-    setEditForm({ ...initialForm });
-  }
-
-  // Salvar edição
-
-  async function saveEdit(event) {
-    event.preventDefault();
-
-    if (!canWrite || !editing || saving) return;
-
-    setSaving(true);
-    setMessage('');
-
-    try {
-      await clienteService.update(
-        editing,
-        editForm,
-        csrf
-      );
-
-      cancelEditing();
-
-      setMessage('Cliente atualizado.');
-
-      await loadClients();
-    } catch {
-      setMessage(
-        'Não foi possível atualizar o cliente. Confira os dados.'
-      );
-    } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -309,76 +99,86 @@ export default function Clientes({ user, csrf }) {
     return (
       <section>
         <h2>Acesso negado</h2>
-        <p>
-          Você não possui permissão para acessar os clientes.
-        </p>
+        <p>Você não possui permissão para acessar os clientes.</p>
       </section>
     );
   }
 
   return (
-    <>
-      <div className="directory-page">
-        {canWrite && <button className="directory-primary" type="button" onClick={() => { setMessage(''); setCreating(true); }}><Plus size={18}/> Novo cliente</button>}
-        {canRead && <>
-          <form className="directory-filter" onSubmit={handleSearch}>
-            <div className="directory-search"><Search size={18} className="directory-search-icon"/><input aria-label="Buscar por nome, telefone ou CPF" placeholder="Buscar por nome, telefone ou CPF" value={search} maxLength={100} onChange={event => setSearch(event.target.value)}/><button type="submit" className="directory-inline-search" aria-label="Buscar clientes" disabled={loading || saving}><Search size={19}/></button></div>
-            <button type="submit" disabled={loading || saving}>Buscar</button>
-          </form>
-          <section className="directory-list" aria-label="Lista de clientes">
-            <div className="directory-list-heading"><div><h2>Clientes cadastrados</h2><p>Consulte e gerencie os cadastros da arena.</p></div><UserRound size={20}/></div>
-            {loading ? <p className="directory-empty">Carregando clientes...</p> : clients.length === 0 ? <div className="directory-empty"><UserRound size={24}/><strong>Nenhum cliente encontrado</strong><span>Experimente outra busca ou cadastre um cliente.</span></div> : <>
-              <div className="directory-columns"><span>Cliente</span><span>Telefone</span><span>Situação</span><span>Ações</span></div>
-              <ul className="directory-rows">{clients.map(client => <li key={client.id} className="directory-row">
-                <div className="directory-person"><span className="directory-avatar"><UserRound size={19}/></span><div><Link className="directory-client-link" to={clientPath(client.id)}>{client.name}</Link><small>{client.cpf ? 'CPF cadastrado' : 'CPF não informado'}</small></div></div>
-                <span className="directory-meta" data-label="Telefone">{client.phone || 'Não informado'}</span>
-                <div className="directory-status"><StatusBadge status={client.active}/></div>
-                <details className="directory-menu"><summary aria-label={`Ações para ${client.name}`}><MoreHorizontal size={20}/></summary><div>
-                  <Link className="directory-client-menu-link" to={clientPath(client.id)}>Ver ficha</Link>
-                  <button type="button" onClick={event => { event.currentTarget.closest('details').open = false; setDetails(client); }}>Dados cadastrais</button>
-                  {canWrite && <><button type="button" disabled={saving} onClick={event => { event.currentTarget.closest('details').open = false; startEditingClient(client); }}>Editar</button><button type="button" disabled={saving} onClick={event => { event.currentTarget.closest('details').open = false; toggle(client); }}>{client.active ? 'Inativar' : 'Ativar'}</button></>}
-                </div></details>
-              </li>)}</ul>
-            </>}
-            <PaginacaoLista page={page} hasMore={hasMore} loading={loading || saving} onPageChange={targetPage => loadClients(targetPage)}/>
-          </section>
-        </>}
-      </div>
-
-      {/* Edição de clientes */}
-
-      {canWrite && editing && (
-        <Modal title="Editar cliente" busy={saving} onClose={cancelEditing}>
-        {message && <p role="status">{message}</p>}
-        <ClienteForm
-          title="Editar cliente"
-          values={editForm}
-          onChange={setEditForm}
-          onSubmit={saveEdit}
-          onCancel={cancelEditing}
-          loading={saving}
-          editing
-        />
-        </Modal>
+    <div className="directory-page">
+      {canWrite && (
+        <button className="directory-primary" type="button" onClick={() => { setFormError(''); setCreating(true); }}>
+          <Plus size={18} aria-hidden="true" /> Novo cliente
+        </button>
       )}
 
-      {/* Cadastro de clientes */}
+      {saved && (
+        <div className="financial-feedback success client-saved" role="status">
+          <span>
+            {saved.client.name} foi cadastrado na arena.
+            {saved.possibleDuplicate && ' Atenção: há outro cliente com este telefone.'}
+          </span>
+          {canRead && <Link to={clientPath(saved.client.id)}>Abrir ficha</Link>}
+        </div>
+      )}
+
+      {canRead && (
+        <>
+          <form className="bill-search" role="search" onSubmit={event => { event.preventDefault(); searchFor(search); }}>
+            <div className="bill-search-field">
+              <input
+                aria-label="Buscar por nome, telefone ou CPF"
+                placeholder="Buscar por nome, telefone ou CPF"
+                value={search}
+                maxLength={100}
+                onChange={event => setSearch(event.target.value)}
+              />
+              {(search || query.term) && (
+                <button type="button" aria-label="Limpar busca" onClick={clearSearch}><X size={18} /></button>
+              )}
+              <button type="submit" aria-label="Buscar" disabled={loading}><Search size={18} /></button>
+            </div>
+          </form>
+
+          <section className="bill-card" aria-label="Lista de clientes" aria-busy={loading}>
+            {loading ? (
+              <p className="financial-empty" role="status">Carregando...</p>
+            ) : failed ? (
+              <div className="financial-empty">
+                <strong>A lista não carregou</strong>
+                <p>Verifique a conexão.</p>
+                <button type="button" className="secondary" onClick={() => setQuery(previous => ({ ...previous, revision: previous.revision + 1 }))}>Tentar de novo</button>
+              </div>
+            ) : clients.length === 0 ? (
+              <div className="financial-empty">
+                <strong>{query.term ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}</strong>
+                <p>{query.term ? 'Confira a busca ou cadastre um novo cliente.' : 'O primeiro cadastro aparece aqui.'}</p>
+              </div>
+            ) : (
+              <ul className="client-list">
+                {clients.map(client => (
+                  <li key={client.id}>
+                    <Link className="client-row" to={clientPath(client.id)}>
+                      <span className="client-initials" aria-hidden="true">{initials(client.name)}</span>
+                      <strong>{client.name}</strong>
+                      <span className="client-phone">{formatPhone(client.phone)}</span>
+                      {!client.active && <StatusBadge status={false} />}
+                      <ChevronRight size={18} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!failed && (query.page > 1 || hasMore) && (
+              <PaginacaoLista page={query.page} hasMore={hasMore} loading={loading} onPageChange={page => setQuery(previous => ({ ...previous, page }))} />
+            )}
+          </section>
+        </>
+      )}
 
       {canWrite && creating && (
-        <Modal title="Cadastrar cliente" busy={saving} onClose={() => setCreating(false)}>
-        {message && <p role="status">{message}</p>}
-        <ClienteForm
-          title="Cadastrar cliente"
-          values={form}
-          onChange={setForm}
-          onSubmit={add}
-          loading={saving}
-          onCancel={() => setCreating(false)}
-        />
-        </Modal>
+        <FormCliente busy={saving} error={formError} onSave={create} onClose={() => setCreating(false)} />
       )}
-      {details && <Modal title="Detalhes do cliente" onClose={() => setDetails(null)}><dl className="shared-details">{[['Nome', details.name], ['Telefone', details.phone || '—'], ['CPF', details.cpf || '—'], ['Nascimento', details.birthDate ? details.birthDate.slice(0, 10).split('-').reverse().join('/') : '—'], ['Observações', details.notes || '—']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></Modal>}
-      <p role="status">{message}</p>
-    </>
+    </div>
   );
 }
