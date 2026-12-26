@@ -690,3 +690,13 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - API, banco, permissões e dependências sem alteração.
 - Validação: testes unitários da grade, build e fluxo no navegador com backend e PostgreSQL isolados (reservar, conflito, reagendar, cancelar, reservar no lugar e abrir comanda).
 - Pendente: homologação da Laura e conferência com aulas e associações reais na grade.
+
+### 24/12/2026 — Interface: painel do dia e menu lateral
+
+- Tela inicial começa por "Precisa de atenção" (caixa fechado, contas vencidas e estoque baixo) e pelos próximos horários das quadras. Em seguida: comandas, mesas e caixas do momento, resultados, financeiro em aberto e cadastros ativos.
+- Resultados abrem em "Hoje", conforme os indicadores do dia da SPEC. Os períodos anteriores continuam disponíveis. Trocar o período não esconde mais o restante do painel.
+- Cada bloco respeita as permissões existentes. Dados do resumo, da agenda e das mesas vêm de endpoints que já existiam.
+- Menu com três grupos: Atendimento, Financeiro e Administração, este recolhido até ser aberto. Nomes curtos iguais aos dos atalhos do celular. O botão de sair fica sempre visível.
+- API, banco, permissões e dependências sem alteração.
+- Indicadores da SPEC ainda sem dados na API do painel: alunos cadastrados e aniversariantes do dia.
+- Pendente: homologação da Laura.

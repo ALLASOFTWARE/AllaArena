@@ -8,13 +8,13 @@ const MAX_SHORTCUTS = 4;
 // Atalhos fixos no rodapé. Mostra somente itens que o usuário já pode acessar.
 export default function MobileTabbar({
   menuItems,
-  labels,
+  ids,
   activePage,
   menuOpen,
   onNavigate,
   onOpenMenu,
 }) {
-  const shortcuts = Object.keys(labels)
+  const shortcuts = ids
     .map((id) => menuItems.find((item) => item.id === id))
     .filter(Boolean)
     .slice(0, MAX_SHORTCUTS);
@@ -34,7 +34,7 @@ export default function MobileTabbar({
             onClick={() => onNavigate(item.id)}
           >
             <Icon size={21} strokeWidth={1.9} aria-hidden="true" />
-            {labels[item.id]}
+            {item.shortLabel || item.label}
           </button>
         );
       })}

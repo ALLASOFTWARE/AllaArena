@@ -38,24 +38,36 @@ const Agenda = React.lazy(() => import('./pages/Agenda.jsx'));
 import { hasPermission } from './utils/permissoes.js';
 
 // Organização do menu. Itens sem permissão já foram removidos da lista.
+// Grupos com collapsible ficam recolhidos até serem abertos ou visitados.
 const menuGroups = [
   { label: null, ids: ['overview'] },
-  { label: 'Operação', ids: ['sales', 'agenda', 'associations', 'lessons'] },
+  {
+    label: 'Atendimento',
+    ids: ['sales', 'agenda', 'clients', 'products', 'associations', 'lessons'],
+  },
   { label: 'Financeiro', ids: ['cash', 'receivables', 'payables'] },
-  { label: 'Cadastros', ids: ['clients', 'products'] },
-  { label: 'Administração', ids: ['users', 'permissions', 'audit', 'settings'] },
+  {
+    label: 'Administração',
+    ids: ['users', 'permissions', 'audit', 'settings'],
+    collapsible: true,
+  },
 ];
 
-// Atalhos do rodapé no celular, por ordem de uso no atendimento.
-const quickLabels = {
-  overview: 'Início',
+// Nomes curtos do menu e dos atalhos. O título da página continua completo.
+const shortLabels = {
   sales: 'Comandas',
   agenda: 'Agenda',
-  cash: 'Caixa',
-  clients: 'Clientes',
   products: 'Estoque',
+  lessons: 'Aulas',
+  cash: 'Caixa',
   receivables: 'A receber',
+  payables: 'A pagar',
 };
+
+// Atalhos do rodapé no celular, por ordem de uso no atendimento.
+const quickAccess = [
+  'overview', 'sales', 'agenda', 'cash', 'clients', 'products', 'receivables',
+];
 
 const Aulas = React.lazy(() => import('./pages/Aulas.jsx'));
 
@@ -115,8 +127,7 @@ export function ArenaPanel({
   const menuItems = [
     {
       id: 'overview',
-      label: 'Visão geral',
-      description: 'Acompanhe e organize sua arena.',
+      label: 'Início',
     },
 
     ...(canRead || canWrite
@@ -292,9 +303,12 @@ export function ArenaPanel({
       title={user.arena.name}
       subtitle="Painel operacional"
       userName={user.name}
-      menuItems={menuItems}
+      menuItems={menuItems.map(item => ({
+        ...item,
+        shortLabel: shortLabels[item.id],
+      }))}
       menuGroups={menuGroups}
-      quickLabels={quickLabels}
+      quickAccess={quickAccess}
       activePage={currentPage}
       onNavigate={handleNavigation}
       onLogout={onLogout}
@@ -303,6 +317,7 @@ export function ArenaPanel({
 
       {currentPage === 'overview' && (
         <Dashboard
+          key={sessionKey}
           user={user}
           menuItems={menuItems}
           onNavigate={handleNavigation}
