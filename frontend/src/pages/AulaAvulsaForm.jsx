@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import Modal from '../components/Modal.jsx';
+import FormasPagamento, { EscolhaOpcoes } from '../components/financeiro/FormasPagamento.jsx';
 import service from '../services/aulaService.js';
 import caixaService from '../services/caixaService.js';
 
@@ -326,26 +327,16 @@ export default function AulaAvulsaForm({
           </label>
         </div>
 
-        <fieldset className="lessons-session-mode">
-          <legend>Como deseja cobrar?</legend>
-
-          <div>
-            <button type="button"
-              className={mode === 'OPEN' ? '' : 'secondary'}
-              aria-pressed={mode === 'OPEN'}
-              onClick={() => setMode('OPEN')}>
-              Deixar em aberto
-            </button>
-
-            {canReceive && canReadCash &&
-              <button type="button"
-                className={immediate ? '' : 'secondary'}
-                aria-pressed={immediate}
-                onClick={() => setMode('RECEIVE')}>
-                Receber agora
-              </button>}
-          </div>
-        </fieldset>
+        <EscolhaOpcoes
+          label="Como deseja cobrar?"
+          options={[
+            { value: 'OPEN', label: 'Deixar em aberto' },
+            ...(canReceive && canReadCash
+              ? [{ value: 'RECEIVE', label: 'Receber agora' }] : []),
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
 
         {!immediate ? <>
           <label>
@@ -379,19 +370,13 @@ export default function AulaAvulsaForm({
                   </button>
                 </div>}
 
-          <label>
-            Forma de pagamento
-            <select value={method}
-              onChange={e => {
-                setMethod(e.target.value);
-                setTendered(row.amount);
-              }}>
-              {Object.entries(paymentMethodLabel).map(
-                ([value, label]) =>
-                  <option key={value} value={value}>{label}</option>
-              )}
-            </select>
-          </label>
+          <FormasPagamento
+            value={method}
+            onChange={value => {
+              setMethod(value);
+              setTendered(row.amount);
+            }}
+          />
 
           {method === 'CASH' && <>
             <label>

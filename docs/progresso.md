@@ -724,3 +724,14 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Falha de consulta em Clientes não aparece mais como lista vazia.
 - Regras, API, banco, permissões e dependências sem alteração. `TabelaCobrancas.jsx` ficou sem uso e foi mantido até a branch do Day Use ser integrada.
 - Pendente: homologação da Laura e teste em aparelho físico.
+
+### 26/12/2026 — Interface: Associações e Aulas
+
+- As duas telas seguem a organização de Clientes, Estoque e Contas a receber: abas e ação principal no topo, situação em botões, uma linha por registro e detalhes ao tocar. A estrutura comum fica em `components/cadastros`.
+- As listas abrem no que está ativo, e as mensalidades de associação em "Em aberto". As demais situações ficam a um toque. O aviso de situação só aparece quando foge do normal, como "Começa em" ou "Termina em".
+- Associações: quatro abas (Associados, Mensalidades, Grupos e Planos). Mensalidades mostra o total a receber e o valor vencido, do resumo que a API já devolvia. Um associado que começa no futuro aparece na lista logo após o cadastro.
+- Aulas: abre em Matrículas. Mensalidades e aulas avulsas do aluno usam a mesma lista de Contas a receber. Cancelar cobrança virou uma janela própria. Alunos fica na linha da turma, e Horários nos detalhes.
+- Editar, inativar e encerrar ficam nos detalhes. Tipo de aula, forma de cobrança e forma de pagamento em botões.
+- A retomada de operação não confirmada continua igual (mesma chave, sem duplicar).
+- Regras, API, banco, permissões e dependências sem alteração.
+- Pendente: homologação da Laura e teste em aparelho físico.

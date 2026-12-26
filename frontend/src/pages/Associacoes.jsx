@@ -1,13 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Plus, Search, SlidersHorizontal, RefreshCw,
-  Users, Pencil, Wallet, CalendarDays, Trash2, ArrowLeft
+  ArrowLeft, Pencil, Plus, RefreshCw, Search, Trash2, Wallet
 } from 'lucide-react';
 
 import service from '../services/associacaoService.js';
 import cobrancas from '../services/cobrancaService.js';
 import Modal from '../components/Modal.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import CampoInput from '../components/CampoInput.jsx';
+import ListaCadastros, {
+  Abas, DetalhesCadastro
+} from '../components/cadastros/ListaCadastros.jsx';
+import DetalhesCobranca from '../components/financeiro/DetalhesCobranca.jsx';
+import ListaContas, {
+  BuscaContas, FiltroSituacao, ResumoContas
+} from '../components/financeiro/ListaContas.jsx';
 import ModalFinanceiro from '../components/financeiro/ModalFinanceiro.jsx';
 import ReceberCobranca, {
   readPendingPayment
@@ -16,10 +23,9 @@ import ReceberCobranca, {
 import { hasPermission } from '../utils/permissoes.js';
 import {
   moneyToDecimal, formatCurrency, formatDateOnly,
-  todayCivil, chargeStatusLabel
+  todayCivil
 } from '../utils/financeiro.js';
 
-import '../components/financeiro/financeiro.css';
 import './Associacoes.css';
 
 const days = [
@@ -51,15 +57,16 @@ function Feedback({ children }) {
   return <div className="assoc-error" role="alert">{children}</div>;
 }
 
-function Badge({ children, tone = 'neutral' }) {
-  return <span className={`assoc-badge ${tone}`}>{children}</span>;
-}
+const shortDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const hours = s => `${clock(s.startMinute)} às ${clock(s.endMinute)}`;
 
-function Info({ label, children }) {
-  return <div className="assoc-info">
-    <small>{label}</small>
-    <strong>{children}</strong>
-  </div>;
+// "Seg e Qua, 19:00 às 21:00" quando todos os dias têm o mesmo horário.
+function scheduleText(schedules = []) {
+  const same = schedules.every(s => hours(s) === hours(schedules[0]));
+  if (!schedules.length) return 'Sem horários';
+  if (!same) return schedules.map(s => `${shortDays[s.weekDay]} ${hours(s)}`).join(' · ');
+  const names = schedules.map(s => shortDays[s.weekDay]);
+  return `${names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0]}, ${hours(schedules[0])}`;
 }
 
 function Lookup({ kind, label, value, onChange }) {
@@ -281,8 +288,14 @@ function Editor({ type, row, csrf, onClose, onDone }) {
         }, csrf);
       }
 
-      onDone(type === 'end' || type === 'cancel'
-        ? 'Operação concluída.' : 'Registro salvo com sucesso.');
+      onDone({
+        plan: 'Plano salvo.',
+        group: 'Grupo salvo.',
+        member: isEdit ? 'Associado atualizado.' : `${client?.name} agora é associado.`,
+        end: 'Associação encerrada.',
+        cancel: 'Mensalidade cancelada.',
+      }[type], type === 'member' && !isEdit
+        ? (starts > todayCivil() ? 'SCHEDULED' : 'ACTIVE') : null);
 
     } catch (error) {
       setError(error.detail || (
@@ -448,7 +461,7 @@ function Editor({ type, row, csrf, onClose, onDone }) {
         <button type="button" className="secondary" disabled={busy}
           onClick={onClose}>Voltar</button>
         <button type="submit" disabled={busy}
-          className={['end', 'cancel'].includes(type) ? 'assoc-danger' : 'assoc-primary'}>
+          className={['end', 'cancel'].includes(type) ? 'assoc-danger' : undefined}>
           {busy ? 'Processando...' :
             type === 'end' ? 'Confirmar encerramento' :
             type === 'cancel' ? 'Confirmar cancelamento' : 'Salvar'}
@@ -458,25 +471,64 @@ function Editor({ type, row, csrf, onClose, onDone }) {
   </Modal>;
 }
 
+const tabs = [
+  { value: 'members', label: 'Associados' },
+  { value: 'charges', label: 'Mensalidades' },
+  { value: 'groups', label: 'Grupos' },
+  { value: 'plans', label: 'Planos' },
+];
+
+const recordStatus = [
+  { value: 'ACTIVE', label: 'Ativos' },
+  { value: 'INACTIVE', label: 'Inativos' },
+  { value: 'ALL', label: 'Todos' },
+];
+
 const statusOptions = {
   members: [
-    ['ALL', 'Todas'], ['ACTIVE', 'Ativas'],
-    ['SCHEDULED', 'Agendadas'], ['ENDED', 'Encerradas']
+    { value: 'ACTIVE', label: 'Ativos' },
+    { value: 'SCHEDULED', label: 'Vão começar' },
+    { value: 'ENDED', label: 'Encerrados' },
+    { value: 'ALL', label: 'Todos' },
   ],
-  groups: [
-    ['ALL', 'Todos'], ['ACTIVE', 'Ativos'], ['INACTIVE', 'Inativos']
-  ],
-  plans: [
-    ['ALL', 'Todos'], ['ACTIVE', 'Ativos'], ['INACTIVE', 'Inativos']
-  ],
+  groups: recordStatus,
+  plans: recordStatus,
   charges: [
-    ['ALL', 'Todas'], ['OPEN', 'Em aberto'],
-    ['OVERDUE', 'Vencidas'], ['PARTIAL', 'Pagamento parcial'],
-    ['PAID', 'Quitadas'], ['CANCELED', 'Canceladas']
-  ]
+    { value: 'OPEN', label: 'Em aberto', countKey: 'openCount' },
+    { value: 'OVERDUE', label: 'Vencidas', countKey: 'overdueCount' },
+    { value: 'PARTIAL', label: 'Parciais', countKey: 'partialCount' },
+    { value: 'PAID', label: 'Quitadas', countKey: 'paidCount' },
+    { value: 'CANCELED', label: 'Canceladas', countKey: 'canceledCount' },
+    { value: 'ALL', label: 'Todas', countKey: 'totalCount' },
+  ],
 };
 
-const emptyFilter = { search: '', status: 'ALL', from: '', to: '' };
+const addLabels = {
+  members: ['Novo associado', 'member'],
+  groups: ['Novo grupo', 'group'],
+  plans: ['Novo plano', 'plan'],
+};
+
+const emptyTexts = {
+  members: ['Nenhum associado encontrado', 'Troque a situação ou cadastre um associado.'],
+  groups: ['Nenhum grupo encontrado', 'Cada grupo tem um plano e os dias de uso.'],
+  plans: ['Nenhum plano encontrado', 'O plano define a mensalidade e o vencimento.'],
+};
+
+// Cada tela abre no que está em andamento; as outras situações ficam a um toque.
+const initialFilter = screen => ({
+  search: '', status: screen === 'charges' ? 'OPEN' : 'ACTIVE', from: '', to: ''
+});
+
+const competence = charge => formatDateOnly(charge.competenceDate).slice(3);
+
+function memberBadge(row) {
+  if (row.canceledBeforeStart) return { label: 'Adesão cancelada' };
+  if (row.status === 'ENDED') return { label: 'Encerrado' };
+  if (row.status === 'SCHEDULED') return { label: `Começa em ${formatDateOnly(row.startsOn)}`, tone: 'info' };
+  if (row.endsOn) return { label: `Termina em ${formatDateOnly(row.endsOn)}`, tone: 'warning' };
+  return null;
+}
 
 export default function Associacoes({ user, csrf }) {
   const canManage = hasPermission(user, 'associations.manage');
@@ -488,8 +540,8 @@ export default function Associacoes({ user, csrf }) {
   const [screen, setScreen] = useState('members');
   const [scope, setScope] = useState(null);
   const [filtersVisible, setFiltersVisible] = useState(false);
-  const [draft, setDraft] = useState(emptyFilter);
-  const [filters, setFilters] = useState(emptyFilter);
+  const [draft, setDraft] = useState(() => initialFilter('members'));
+  const [filters, setFilters] = useState(() => initialFilter('members'));
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
@@ -497,6 +549,7 @@ export default function Associacoes({ user, csrf }) {
   const [message, setMessage] = useState('');
   const [actionError, setActionError] = useState('');
   const [modal, setModal] = useState(null);
+  const [details, setDetails] = useState(null);
   const [receiving, setReceiving] = useState(false);
   const [receive, setReceive] = useState(null);
   const [pending, setPending] = useState(() => Boolean(readPendingPayment(user)));
@@ -558,9 +611,10 @@ export default function Associacoes({ user, csrf }) {
   function navigate(next, member = null) {
     setScreen(next);
     setScope(member);
-    setDraft(emptyFilter);
-    setFilters(emptyFilter);
+    setDraft(initialFilter(next));
+    setFilters(initialFilter(next));
     setFiltersVisible(false);
+    setDetails(null);
     setPage(1);
     setMessage('');
     setActionError('');
@@ -570,17 +624,38 @@ export default function Associacoes({ user, csrf }) {
     event.preventDefault();
     setPage(1);
     setFilters({ ...draft, search: draft.search.trim() });
+    setFiltersVisible(false);
     refresh();
   }
 
   function clearFilters() {
     setPage(1);
-    setDraft(emptyFilter);
-    setFilters(emptyFilter);
+    setDraft(initialFilter(screen));
+    setFilters(initialFilter(screen));
+    setFiltersVisible(false);
     refresh();
   }
 
-  function done(text) {
+  // Os botões de situação valem na hora e não descartam o texto digitado.
+  function changeStatus(status) {
+    setPage(1);
+    setDraft(current => ({ ...current, status }));
+    setFilters(current => ({ ...current, status }));
+  }
+
+  function changeDraft(event) {
+    const { name, value } = event.target;
+    setDraft(current => ({ ...current, [name]: value }));
+  }
+
+  function done(text, nextStatus) {
+    // O novo associado precisa aparecer na lista, mesmo que comece depois.
+    if (nextStatus) {
+      const next = { ...initialFilter('members'), status: nextStatus };
+      setDraft(next);
+      setFilters(next);
+      setPage(1);
+    }
     setModal(null);
     setMessage(text);
     setActionError('');
@@ -622,273 +697,234 @@ export default function Associacoes({ user, csrf }) {
     refresh();
   }
 
-  const add = {
-    members: ['Novo associado', 'member'],
-    groups: ['Novo grupo', 'group'],
-    plans: ['Novo plano', 'plan'],
+  const summaryReady = summary?.key === summaryKey;
+  const indicators = summaryReady ? summary.data : null;
+  const showsSummary = screen === 'charges' && !scope;
+  const add = addLabels[screen];
+
+  const canEdit = member => canManage && member.status !== 'ENDED' &&
+    (!member.endsOn || dateInput(member.endsOn) > todayCivil());
+
+  const canAct = charge => canReceive && charge.status === 'ACTIVE' &&
+    charge.outstandingAmount !== '0.00';
+
+  const canCancelCharge = charge => canCancel && charge.status === 'ACTIVE' &&
+    !charge.hasPaymentHistory && charge.paidAmount === '0.00' &&
+    Boolean(scope?.id || charge.origin?.membershipId);
+
+  function edit(type, row) {
+    setDetails(null);
+    setMessage('');
+    setModal({ type, row });
+  }
+
+  const describe = {
+    members: row => ({
+      title: row.client?.name,
+      subtitle: row.group?.name,
+      badge: memberBadge(row),
+      value: formatCurrency(row.monthlyAmount),
+      note: `vence dia ${row.dueDay}`,
+      action: canCharges ? {
+        label: 'Mensalidades', icon: Wallet, onClick: () => navigate('charges', row)
+      } : null,
+    }),
+    groups: row => ({
+      title: row.name,
+      subtitle: scheduleText(row.schedules),
+      badge: row.active ? null : { label: 'Inativo' },
+      value: formatCurrency(row.plan?.amount),
+      note: row.plan?.name,
+    }),
+    plans: row => ({
+      title: row.name,
+      subtitle: row.description || 'Mensalidade',
+      badge: row.active ? null : { label: 'Inativo' },
+      value: formatCurrency(row.amount),
+      note: `vence dia ${row.dueDay}`,
+    }),
   }[screen];
 
-  const filtered = Boolean(filters.status !== 'ALL' || filters.from || filters.to);
-  const indicators = summary?.key === summaryKey ? summary.data : null;
+  return <div className="record-page assoc-page">
 
-  return <div className="assoc-page">
-
-    <div className="assoc-tabs" aria-label="Associações">
-      <button type="button" className={screen === 'members' ? 'active' : ''}
-        onClick={() => navigate('members')}>Associados</button>
-
-      <button type="button" className={['groups', 'plans'].includes(screen) ? 'active' : ''}
-        onClick={() => navigate('groups')}>Grupos e planos</button>
-
-      {canCharges && <button type="button" className={screen === 'charges' ? 'active' : ''}
-        onClick={() => navigate('charges')}>Mensalidades</button>}
-    </div>
-
-    {['groups', 'plans'].includes(screen) &&
-      <div className="assoc-subtabs">
-        <button type="button" className={screen === 'groups' ? 'assoc-primary' : 'secondary'}
-          onClick={() => navigate('groups')}>Grupos</button>
-        <button type="button" className={screen === 'plans' ? 'assoc-primary' : 'secondary'}
-          onClick={() => navigate('plans')}>Planos mensais</button>
+    {scope ? <>
+      <div className="record-back">
+        <button type="button" onClick={() => navigate('members')}>
+          <ArrowLeft size={18} aria-hidden="true"/> Todos os associados
+        </button>
+        <div>
+          <button type="button" className="secondary bill-icon-button"
+            aria-label="Atualizar" onClick={refresh}>
+            <RefreshCw size={17}/>
+          </button>
+        </div>
+      </div>
+      <div className="record-heading">
+        <h2>{scope.client?.name}</h2>
+        <p>{scope.group?.name} · {formatCurrency(scope.monthlyAmount)} por mês, vence dia {scope.dueDay}</p>
+      </div>
+    </> : <div className="bill-toolbar">
+      <Abas label="Associações" value={screen} onChange={next => navigate(next)}
+        tabs={canCharges ? tabs : tabs.filter(tab => tab.value !== 'charges')}/>
+      {canManage && add && <div className="bill-toolbar-actions">
+        <button type="button" onClick={() => edit(add[1])}>
+          <Plus size={18} aria-hidden="true"/> {add[0]}
+        </button>
       </div>}
+    </div>}
 
-    {message && <div className="assoc-success" role="status">{message}</div>}
-    {actionError && <Feedback>{actionError}</Feedback>}
+    {message && <div className="financial-feedback success" role="status">{message}</div>}
+    {actionError && <div className="financial-feedback error" role="alert">{actionError}</div>}
 
     {pending && canReceive &&
-      <div className="assoc-note">
-        Existe um recebimento pendente de confirmação.
+      <div className="record-pending">
+        <span>Existe um recebimento pendente de confirmação.</span>
         <button type="button" className="secondary" onClick={() => setReceive([])}>
           Retomar recebimento
         </button>
       </div>}
 
-    <div className="assoc-toolbar">
+    {showsSummary && <ResumoContas
+      label="Mensalidades a receber"
+      amount={indicators?.outstandingAmount}
+      overdueAmount={indicators?.overdueAmount}
+      loading={!summaryReady}
+      error={summaryReady && summary.error ? 'O resumo não carregou.' : ''}
+    />}
 
-      {scope && <button type="button" className="secondary"
-        onClick={() => navigate('members')}>
-        <ArrowLeft size={17}/> Associados
-      </button>}
-
-      <button type="button" className="secondary" onClick={refresh}>
-        <RefreshCw size={17}/> Atualizar
-      </button>
-
-      {canManage && add && <button type="button" className="assoc-primary"
-        onClick={() => setModal({ type: add[1] })}>
-        <Plus size={19}/> {add[0]}
-      </button>}
-    </div>
-
-    {scope ? <div className="assoc-selected">
-      <div><strong>{scope.client?.name}</strong><div>{scope.group?.name}</div></div>
-      <button type="button" className="secondary"
-        onClick={() => navigate('charges')}>Ver todas</button>
-    </div> :
-
-      <form className="assoc-filter-card" onSubmit={applyFilters}>
-
-        <div className="assoc-filter-bar">
-
-          <input aria-label="Buscar registro" placeholder={
-            screen === 'members' || screen === 'charges'
-              ? 'Buscar cliente...' : 'Buscar pelo nome...'
-          } value={draft.search}
-            onChange={e => setDraft({ ...draft, search: e.target.value })}/>
-
-          <button type="submit" className="assoc-primary">
-            <Search size={18}/> Buscar
-          </button>
-
-          <button type="button" className="secondary"
-            aria-expanded={filtersVisible}
-            onClick={() => setFiltersVisible(v => !v)}>
-            <SlidersHorizontal size={18}/> Filtros{filtered ? ' •' : ''}
-          </button>
-
+    {!scope && <>
+      <BuscaContas
+        placeholder={['members', 'charges'].includes(screen) ? 'Buscar cliente' : 'Buscar pelo nome'}
+        value={draft.search}
+        onChange={changeDraft}
+        onSubmit={applyFilters}
+        onClear={clearFilters}
+        onRefresh={refresh}
+        open={filtersVisible}
+        onToggle={screen === 'charges' ? () => setFiltersVisible(v => !v) : undefined}
+        activeCount={[filters.from, filters.to].filter(Boolean).length}
+      >
+        <div className="financial-fields-grid">
+          <CampoInput label="Competência inicial" name="from" type="date" value={draft.from} onChange={changeDraft}/>
+          <CampoInput label="Competência final" name="to" type="date" value={draft.to} onChange={changeDraft}/>
         </div>
-
-        {filtersVisible && <div className="assoc-filters">
-          <Field label="Situação">
-            <select value={draft.status}
-              onChange={e => setDraft({ ...draft, status: e.target.value })}>
-              {statusOptions[screen].map(([value, label]) =>
-                <option key={value} value={value}>{label}</option>)}
-            </select>
-          </Field>
-
-          {screen === 'charges' && <>
-            <Field label="Competência inicial">
-              <input type="date" value={draft.from}
-                onChange={e => setDraft({ ...draft, from: e.target.value })}/>
-            </Field>
-            <Field label="Competência final">
-              <input type="date" value={draft.to}
-                onChange={e => setDraft({ ...draft, to: e.target.value })}/>
-            </Field>
-          </>}
-
-          <div className="assoc-actions">
-            <button type="button" className="secondary" onClick={clearFilters}>Limpar</button>
-            <button type="submit" className="assoc-primary">Aplicar filtros</button>
-          </div>
-        </div>}
-      </form>}
-
-    {screen === 'charges' && !scope && <>
-      {indicators ? <>
-        <small className="assoc-muted">Resumo do período, independentemente da situação selecionada.</small>
-        <div className="assoc-indicators">
-          <Info label="Em aberto">{indicators.openCount}</Info>
-          <Info label="Vencidas">{indicators.overdueCount}</Info>
-          <Info label="Total a receber">{formatCurrency(indicators.outstandingAmount)}</Info>
-          <Info label="Valor recebido">{formatCurrency(indicators.paidAmount)}</Info>
-        </div>
-      </> : summary?.key === summaryKey && summary.error &&
-        <Feedback>Não foi possível consultar o resumo financeiro.</Feedback>}
+      </BuscaContas>
+      <FiltroSituacao
+        options={statusOptions[screen].map(({ countKey, ...option }) => ({
+          ...option, count: countKey ? indicators?.[countKey] : undefined
+        }))}
+        value={filters.status}
+        onChange={changeStatus}
+      />
     </>}
 
-    {loading ? <div className="assoc-empty">Carregando...</div> :
-      current.error ? <Feedback>{current.error}</Feedback> :
-      !rows.length ? <div className="assoc-empty">
-        Nenhum registro encontrado.
-      </div> :
+    {screen === 'charges' ? <ListaContas
+      label="Lista de mensalidades"
+      items={rows}
+      loading={loading}
+      error={Boolean(current?.error)}
+      emptyTitle={scope ? 'Nenhuma mensalidade gerada' : 'Nenhuma mensalidade encontrada'}
+      emptyText={scope ? 'As mensalidades aparecem aqui quando são geradas.' : 'Troque a situação ou ajuste os filtros.'}
+      describe={charge => scope
+        ? { title: `Mensalidade de ${competence(charge)}`, subtitle: charge.cancelReason || charge.description }
+        : { title: charge.client?.name || 'Sem cliente', subtitle: `${charge.description} · ${competence(charge)}` }}
+      settledLabel="recebido"
+      actionLabel="Receber"
+      canAct={canAct}
+      onAction={openReceipt}
+      onDetails={setDetails}
+      disabled={receiving || receive !== null}
+      page={page}
+      hasMore={Boolean(current?.data?.hasMore)}
+      onPage={setPage}
+    /> : <ListaCadastros
+      label={`Lista de ${tabs.find(tab => tab.value === screen).label.toLowerCase()}`}
+      items={rows}
+      loading={loading}
+      error={current?.error}
+      onRetry={refresh}
+      emptyTitle={emptyTexts[screen][0]}
+      emptyText={emptyTexts[screen][1]}
+      describe={describe}
+      onOpen={setDetails}
+      page={page}
+      hasMore={Boolean(current?.data?.hasMore)}
+      onPage={setPage}
+    />}
 
-      <div className="assoc-list">
-        {rows.map(row => <article className="assoc-card" key={row.id}>
+    {details && screen === 'charges' &&
+      <ModalFinanceiro label="Detalhes da mensalidade" onClose={() => setDetails(null)}>
+        <DetalhesCobranca
+          charge={{ ...details, client: details.client || scope?.client }}
+          onClose={() => setDetails(null)}
+          onCancel={canCancelCharge(details) ? () => edit('cancel', {
+            ...details,
+            client: details.client || scope?.client,
+            membershipId: scope?.id || details.origin.membershipId
+          }) : undefined}
+          onReceive={canAct(details) && !receiving ? () => {
+            setDetails(null);
+            openReceipt(details);
+          } : undefined}
+        />
+      </ModalFinanceiro>}
 
-          {screen === 'members' && <>
-            <header>
-              <div>
-                <h3>{row.client?.name}</h3>
-                <small>{row.group?.name} · {row.plan?.name}</small>
-              </div>
-              <Badge tone={row.status === 'ACTIVE' ? 'green' :
-                row.status === 'SCHEDULED' ? 'yellow' : 'neutral'}>
-                {row.canceledBeforeStart ? 'Adesão cancelada' :
-                  { ACTIVE: 'Ativa', SCHEDULED: 'Agendada', ENDED: 'Encerrada' }[row.status]}
-              </Badge>
-            </header>
+    {details && screen === 'members' && <DetalhesCadastro
+      title={details.client?.name}
+      onClose={() => setDetails(null)}
+      fields={[
+        ['Grupo', details.group?.name],
+        ['Plano', details.plan?.name],
+        ['Mensalidade', formatCurrency(details.monthlyAmount)],
+        ['Vencimento', `Dia ${details.dueDay}`],
+        ['Primeiro mês', details.firstMonthAmount && formatCurrency(details.firstMonthAmount)],
+        ['Início', formatDateOnly(details.startsOn)],
+        ['Término', details.endsOn && formatDateOnly(details.endsOn)],
+        ['Situação', memberBadge(details)?.label ?? 'Ativo'],
+      ]}
+    >
+      {canManage && details.status !== 'ENDED' && <button type="button" className="record-danger"
+        onClick={() => edit('end', details)}>Encerrar</button>}
+      {canEdit(details) && <button type="button" className="secondary"
+        onClick={() => edit('member', details)}><Pencil size={16} aria-hidden="true"/> Editar</button>}
+      {canCharges && <button type="button" onClick={() => navigate('charges', details)}>
+        <Wallet size={16} aria-hidden="true"/> Mensalidades
+      </button>}
+    </DetalhesCadastro>}
 
-            <div className="assoc-details">
-              <Info label="Mensalidade">{formatCurrency(row.monthlyAmount)}</Info>
-              <Info label="Vencimento">Dia {row.dueDay}</Info>
-              <Info label="Início">{formatDateOnly(row.startsOn)}</Info>
-              {row.endsOn && <Info label="Término">{formatDateOnly(row.endsOn)}</Info>}
-            </div>
+    {details && screen === 'groups' && <DetalhesCadastro
+      title={details.name}
+      onClose={() => setDetails(null)}
+      fields={[
+        ['Plano', details.plan?.name],
+        ['Mensalidade', formatCurrency(details.plan?.amount)],
+        ['Vencimento', `Dia ${details.plan?.dueDay}`],
+        ['Situação', details.active ? 'Ativo' : 'Inativo'],
+        ['Horários', <ul className="assoc-hours">
+          {(details.schedules || []).map((s, i) => <li key={i}>{days[s.weekDay]}, {hours(s)}</li>)}
+        </ul>],
+        ['Descrição', details.description],
+      ]}
+    >
+      {canManage && <button type="button" onClick={() => edit('group', details)}>
+        <Pencil size={16} aria-hidden="true"/> Editar
+      </button>}
+    </DetalhesCadastro>}
 
-            <div className="assoc-actions">
-              {canCharges && <button type="button" className="assoc-primary"
-                onClick={() => navigate('charges', row)}>
-                <Wallet size={16}/> Mensalidades
-              </button>}
-
-              {canManage && row.status !== 'ENDED' &&
-                (!row.endsOn || dateInput(row.endsOn) > todayCivil()) &&
-                <button type="button" className="secondary"
-                  onClick={() => setModal({ type: 'member', row })}>
-                  <Pencil size={15}/> Editar
-                </button>}
-
-              {canManage && row.status !== 'ENDED' &&
-                <button type="button" className="assoc-danger-outline"
-                  onClick={() => setModal({ type: 'end', row })}>Encerrar</button>}
-            </div>
-          </>}
-
-          {screen === 'plans' && <>
-            <header>
-              <div>
-                <h3>{row.name}</h3>
-                {row.description && <small>{row.description}</small>}
-              </div>
-              <Badge tone={row.active ? 'green' : 'neutral'}>{row.active ? 'Ativo' : 'Inativo'}</Badge>
-            </header>
-            <div className="assoc-details">
-              <Info label="Mensalidade">{formatCurrency(row.amount)}</Info>
-              <Info label="Vencimento">Dia {row.dueDay}</Info>
-            </div>
-
-            {canManage && <div className="assoc-actions">
-              <button type="button" className="secondary"
-                onClick={() => setModal({ type: 'plan', row })}>
-                <Pencil size={16}/> Editar
-              </button>
-            </div>}
-          </>}
-
-          {screen === 'groups' && <>
-            <header>
-              <div><h3>{row.name}</h3><small>{row.plan?.name}</small></div>
-              <Badge tone={row.active ? 'green' : 'neutral'}>{row.active ? 'Ativo' : 'Inativo'}</Badge>
-            </header>
-
-            <div className="assoc-details">
-              <Info label="Mensalidade">{formatCurrency(row.plan?.amount)}</Info>
-              <Info label="Vencimento">Dia {row.plan?.dueDay}</Info>
-            </div>
-
-            <div className="assoc-hours">
-              {(row.schedules || []).map((s, i) =>
-                <div key={i}><CalendarDays size={15}/>
-                  {days[s.weekDay]} · {clock(s.startMinute)}–{clock(s.endMinute)}
-                </div>)}
-            </div>
-
-            {canManage && <div className="assoc-actions">
-              <button type="button" className="secondary"
-                onClick={() => setModal({ type: 'group', row })}>
-                <Pencil size={16}/> Editar
-              </button>
-            </div>}
-          </>}
-
-          {screen === 'charges' && <>
-            <header>
-              <div>
-                <h3>{row.client?.name}</h3>
-                <small>{row.description}</small>
-              </div>
-              <Badge tone={row.financialStatus === 'PAID' ? 'green' :
-                row.financialStatus === 'CANCELED' || row.isOverdue ? 'red' : 'yellow'}>
-                {chargeStatusLabel[row.financialStatus] || row.financialStatus}
-              </Badge>
-            </header>
-
-            <div className="assoc-details">
-              <Info label="Competência">{formatDateOnly(row.competenceDate).slice(3)}</Info>
-              <Info label="Vencimento">{formatDateOnly(row.dueDate)}</Info>
-              <Info label="Valor">{formatCurrency(row.amount)}</Info>
-              <Info label="Recebido">{formatCurrency(row.paidAmount)}</Info>
-              <Info label="Saldo">{formatCurrency(row.outstandingAmount)}</Info>
-            </div>
-
-            <div className="assoc-actions">
-              {canReceive && row.status === 'ACTIVE' &&
-                row.outstandingAmount !== '0.00' &&
-                <button type="button" className="assoc-primary"
-                  disabled={receiving}
-                  onClick={() => openReceipt(row)}>
-                  <Wallet size={17}/> Receber
-                </button>}
-
-              {canCancel && row.status === 'ACTIVE' &&
-                !row.hasPaymentHistory && row.paidAmount === '0.00' &&
-                (scope?.id || row.origin?.membershipId) &&
-                <button type="button" className="assoc-danger-outline"
-                  onClick={() => setModal({
-                    type: 'cancel',
-                    row: { ...row, membershipId: scope?.id || row.origin.membershipId }
-                  })}>Cancelar mensalidade</button>}
-            </div>
-          </>}
-
-        </article>)}
-      </div>}
-
-    {current?.data && (page > 1 || current.data.hasMore) &&
-      <PaginacaoLista page={page} hasMore={current.data.hasMore}
-        loading={loading} onPageChange={setPage}/>}
+    {details && screen === 'plans' && <DetalhesCadastro
+      title={details.name}
+      onClose={() => setDetails(null)}
+      fields={[
+        ['Mensalidade', formatCurrency(details.amount)],
+        ['Vencimento', `Dia ${details.dueDay}`],
+        ['Situação', details.active ? 'Ativo' : 'Inativo'],
+        ['Descrição', details.description],
+      ]}
+    >
+      {canManage && <button type="button" onClick={() => edit('plan', details)}>
+        <Pencil size={16} aria-hidden="true"/> Editar
+      </button>}
+    </DetalhesCadastro>}
 
     {modal && canManage && <Editor
       key={`${modal.type}-${modal.row?.id || 'new'}`}
