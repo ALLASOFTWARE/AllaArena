@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-import {
-  Plus, Search, RefreshCw, GraduationCap,
-  CalendarDays, SlidersHorizontal, Wallet, ArrowLeft,
-} from 'lucide-react';
+import { ArrowLeft, Plus, RefreshCw, Wallet } from 'lucide-react';
 
 import Modal from '../components/Modal.jsx';
 import AulaAvulsaForm, {
@@ -14,13 +11,15 @@ import ReceberCobranca, {
   readPendingPayment
 } from '../components/financeiro/ReceberCobranca.jsx';
 import cobrancas from '../services/cobrancaService.js';
-import '../components/financeiro/financeiro.css';
-import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import ListaCadastros, { DetalhesCadastro } from '../components/cadastros/ListaCadastros.jsx';
+import DetalhesCobranca from '../components/financeiro/DetalhesCobranca.jsx';
+import ListaContas, { BuscaContas, FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
 import service from '../services/aulaService.js';
 import clienteService from '../services/clienteService.js';
 
 import { hasPermission } from '../utils/permissoes.js';
-import { financialError } from '../utils/financeiro.js';
+import { formatPhone } from '../utils/clientes.js';
+import { financialError, formatCurrency } from '../utils/financeiro.js';
 
 function todayBrazil() {
   const p = Object.fromEntries(
@@ -44,14 +43,6 @@ function formatDate(value) {
   return `${day}/${month}/${year}`;
 }
 
-function formatMoney(value) {
-  const [whole, decimal = '00'] = String(value).split('.');
-
-  return 'R$ ' +
-    whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') +
-    ',' + decimal.padEnd(2, '0');
-}
-
 function normalizeMoney(value) {
   const clean = value.trim().replace(',', '.');
 
@@ -64,6 +55,20 @@ function normalizeMoney(value) {
   if (!/[1-9]/.test(integer + decimal)) return null;
 
   return integer + '.' + decimal;
+}
+
+const statusOptions = [
+  { value: 'ACTIVE', label: 'Ativas' },
+  { value: 'ENDED', label: 'Encerradas' },
+  { value: 'CANCELED', label: 'Canceladas' },
+  { value: 'ALL', label: 'Todas' },
+];
+
+function enrollmentBadge(row) {
+  if (row.scheduledStart) return { label: `Começa em ${formatDate(row.startDate)}`, tone: 'info' };
+  if (row.scheduledEnd) return { label: `Termina em ${formatDate(row.endDate)}`, tone: 'warning' };
+  const label = enrollmentLabel(row);
+  return label === 'Ativa' ? null : { label };
 }
 
 function enrollmentLabel(row) {
@@ -287,7 +292,7 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
             <strong>{selectedClient.name}</strong>
 
             {selectedClient.phone &&
-              <p className="lessons-note">{selectedClient.phone}</p>}
+              <p className="lessons-note">{formatPhone(selectedClient.phone)}</p>}
           </div>
 
           <button type="button" className="secondary"
@@ -353,7 +358,7 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
                       <strong>{client.name}</strong>
 
                       {client.phone &&
-                        <span>{client.phone}</span>}
+                        <span>{formatPhone(client.phone)}</span>}
                     </button>)}
 
                     {(clientPage > 1 || clientsMore) &&
@@ -390,7 +395,7 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
 
           {classes.map(row => <option
             key={row.id} value={row.id}>
-            {row.name} — {row.modality}
+            {row.name} ({row.modality})
           </option>)}
         </select>
       </label>
@@ -407,7 +412,7 @@ function EnrollmentForm({ busy, error, onSave, onClose }) {
 
           {plans.map(plan => <option
             key={plan.id} value={plan.id}>
-            {plan.name} — {formatMoney(plan.amount)}
+            {plan.name} ({formatCurrency(plan.amount)})
           </option>)}
         </select>
       </label>
@@ -573,33 +578,6 @@ function EndForm({ row, busy, error, onSave, onClose }) {
 }
 
 
-function lessonChargeStatus(charge) {
-  if (charge.status === 'CANCELED') {
-    return ['Cancelada', 'inactive'];
-  }
-
-  if (charge.outstandingAmount === '0.00') {
-    return ['Quitada', 'active'];
-  }
-
-  const partial = charge.outstandingAmount !== charge.amount;
-
-  if (
-    charge.dueDate &&
-    charge.dueDate.slice(0, 10) < todayBrazil()
-  ) {
-    return [
-      partial ? 'Vencida · parcial' : 'Vencida',
-      'overdue',
-    ];
-  }
-
-  return [
-    partial ? 'Pagamento parcial' : 'Em aberto',
-    'pending',
-  ];
-}
-
 function EnrollmentCharges({
   row, user, csrf, canCancel, onBack
 }) {
@@ -640,6 +618,7 @@ function EnrollmentCharges({
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [cancellation, setCancellation] = useState(null);
+  const [details, setDetails] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -777,67 +756,59 @@ function EnrollmentCharges({
     }
   }
 
-  return <div className="lessons-page">
+  const locked = busy || receiving || receive !== null || Boolean(cancellation);
 
-    <div className="lessons-toolbar">
-      <h2>{perClass ? 'Aulas avulsas' : 'Mensalidades'}</h2>
+  const canAct = charge => canReceive &&
+    charge.status === 'ACTIVE' &&
+    charge.outstandingAmount !== '0.00';
 
-      <div className="lessons-toolbar-actions">
-        <button type="button" className="secondary"
-          disabled={busy || receiving || receive !== null} onClick={onBack}>
-          <ArrowLeft size={16}/> Matrículas
-        </button>
+  const canCancelCharge = charge => canCancel &&
+    charge.status === 'ACTIVE' &&
+    charge.paidAmount === '0.00' &&
+    !charge.hasPaymentHistory;
 
-        <button type="button" className="secondary"
-          disabled={busy || loading || receiving || receive !== null || !!cancellation}
-          onClick={refresh}>
-          <RefreshCw size={16}/> Atualizar
+  function chargeTitle(charge) {
+    if (perClass) {
+      return `Aula de ${formatDate(charge.competenceDate)}, ` +
+        lessonTimeLabel(charge.origin?.lessonStartMinute);
+    }
+    return charge.competenceDate
+      ? `Mensalidade de ${formatDate(charge.competenceDate).slice(3)}`
+      : 'Mensalidade';
+  }
+
+  return <div className="record-page lessons-page">
+    <div className="record-back">
+      <button type="button"
+        disabled={busy || receiving || receive !== null} onClick={onBack}>
+        <ArrowLeft size={18} aria-hidden="true"/> Todas as matrículas
+      </button>
+
+      <div>
+        <button type="button" className="secondary bill-icon-button"
+          aria-label="Atualizar" disabled={loading || locked} onClick={refresh}>
+          <RefreshCw size={17}/>
         </button>
 
         {canLaunch && <button type="button"
-          disabled={busy || loading || receiving ||
-            receive !== null || !!cancellation ||
-            (pending && !launchPending)}
+          disabled={loading || locked || (pending && !launchPending)}
           onClick={() => {
             setFeedback('');
             setLaunching(true);
           }}>
-          <Plus size={16}/>
+          <Plus size={18} aria-hidden="true"/>
           {launchPending ? 'Retomar lançamento' : 'Lançar aula'}
         </button>}
       </div>
     </div>
 
-    <div className="lessons-card lessons-charge-student">
-      <div className="lessons-card-header">
-        <div className="lessons-avatar">
-          <GraduationCap size={22}/>
-        </div>
-
-        <div className="lessons-card-name">
-          <h3>{row.client.name}</h3>
-          <p className="lessons-note">
-            {row.lessonClass.name} · {row.lessonPlan.name}
-          </p>
-        </div>
-      </div>
-
-      <dl className="lessons-class-details">
-        <div>
-          <dt>Valor contratado</dt>
-          <dd>{formatMoney(row.amount)}</dd>
-        </div>
-
-        <div>
-          <dt>{perClass ? 'Cobrança' : 'Vencimento'}</dt>
-          <dd>{perClass ? 'Por aula' : 'Dia ' + row.dueDay}</dd>
-        </div>
-
-        <div>
-          <dt>Situação da matrícula</dt>
-          <dd>{enrollmentLabel(row)}</dd>
-        </div>
-      </dl>
+    <div className="record-heading">
+      <h2>{row.client.name}</h2>
+      <p>
+        {row.lessonClass.name} · {formatCurrency(row.amount)}
+        {perClass ? ' por aula' : ` por mês, vence dia ${row.dueDay}`}
+        {enrollmentLabel(row) !== 'Ativa' && ` · ${enrollmentLabel(row)}`}
+      </p>
     </div>
 
     {feedback && <p className="financial-feedback success"
@@ -848,177 +819,108 @@ function EnrollmentCharges({
         role="alert">{receiptError}</p>}
 
     {pending && canReceive &&
-      <div className="lessons-card lessons-charge-student">
-        <p>Existe um recebimento pendente de confirmação.</p>
+      <div className="record-pending">
+        <span>Existe um recebimento pendente de confirmação.</span>
 
         <button type="button" className="secondary"
-          disabled={busy || receiving || !!cancellation || receive !== null}
+          disabled={locked}
           onClick={() => setReceive([])}>
           Retomar recebimento
         </button>
       </div>}
 
-    {loading
-      ? <p className="lessons-empty">Carregando cobranças...</p>
-      : current.error
-        ? <p className="financial-feedback error"
-            role="alert">{current.error}</p>
-        : !rows.length
-          ? <p className="lessons-empty">
-              {perClass
-                ? 'Nenhuma aula avulsa lançada.'
-                : 'Nenhuma mensalidade gerada até o momento.'}
-            </p>
-          : <div className="lessons-grid">
+    <ListaContas
+      label={perClass ? 'Lista de aulas avulsas' : 'Lista de mensalidades'}
+      items={rows}
+      loading={loading}
+      error={Boolean(current?.error)}
+      emptyTitle={perClass ? 'Nenhuma aula lançada' : 'Nenhuma mensalidade gerada'}
+      emptyText={perClass
+        ? 'Use Lançar aula para registrar a primeira.'
+        : 'As mensalidades aparecem aqui quando são geradas.'}
+      describe={charge => ({
+        title: chargeTitle(charge),
+        subtitle: charge.cancelReason ||
+          (perClass ? row.lessonClass.name : charge.description),
+      })}
+      settledLabel="recebido"
+      actionLabel="Receber"
+      canAct={canAct}
+      onAction={openReceipt}
+      onDetails={setDetails}
+      disabled={locked}
+      page={page}
+      hasMore={Boolean(current?.data?.hasMore)}
+      onPage={setPage}
+    />
 
-            {rows.map(charge => {
-              const [label, tone] = lessonChargeStatus(charge);
+    {details &&
+      <ModalFinanceiro label={chargeTitle(details)} onClose={() => setDetails(null)}>
+        <DetalhesCobranca
+          charge={details}
+          onClose={() => setDetails(null)}
+          onCancel={canCancelCharge(details) && !locked ? () => {
+            setDetails(null);
+            openCancellation(details);
+          } : undefined}
+          onReceive={canAct(details) && !locked ? () => {
+            setDetails(null);
+            openReceipt(details);
+          } : undefined}
+        />
+      </ModalFinanceiro>}
 
-              const competence = perClass
-                ? formatDate(charge.competenceDate) + ' · ' +
-                    lessonTimeLabel(charge.origin?.lessonStartMinute)
-                : charge.competenceDate
-                ? charge.competenceDate.slice(0, 7)
-                    .split('-').reverse().join('/')
-                : 'Não informada';
+    {cancellation && <Modal
+      title={perClass ? 'Cancelar cobrança' : 'Cancelar mensalidade'}
+      busy={busy}
+      onClose={() => { setCancellation(null); setActionError(''); }}
+    >
+      <form className="lessons-form" onSubmit={cancelCharge}>
+        <div className="lessons-selected-student">
+          <strong>{chargeTitle(cancellation.charge)}</strong>
+          <strong>{formatCurrency(cancellation.charge.amount)}</strong>
+        </div>
 
-              const canceling =
-                cancellation?.charge.id === charge.id;
+        <p className="lessons-note">
+          A matrícula manterá sua situação atual.
+          {perClass
+            ? ' Esta aula não poderá ser cobrada novamente.'
+            : ' Esta competência não será gerada novamente.'}
+        </p>
 
-              const allowCancel =
-                canCancel &&
-                charge.status === 'ACTIVE' &&
-                charge.paidAmount === '0.00' &&
-                !charge.hasPaymentHistory;
+        <label>
+          Motivo (opcional)
+          <textarea
+            value={cancellation.cancelReason}
+            maxLength={1000}
+            rows={3}
+            disabled={busy}
+            onChange={e => {
+              const { value } = e.target;
+              setCancellation(prev => ({ ...prev, cancelReason: value }));
+            }}
+          />
+        </label>
 
-              const allowReceive =
-                canReceive &&
-                charge.status === 'ACTIVE' &&
-                charge.outstandingAmount !== '0.00';
+        {actionError &&
+          <p className="financial-feedback error"
+            role="alert">{actionError}</p>}
 
-              return <article className="lessons-card"
-                key={charge.id}>
+        <div className="lessons-actions">
+          <button type="button" className="secondary"
+            disabled={busy} onClick={() => {
+              setCancellation(null);
+              setActionError('');
+            }}>
+            Voltar
+          </button>
 
-                <div className="lessons-card-header">
-                  <div className="lessons-avatar">
-                    <Wallet size={20}/>
-                  </div>
-
-                  <div className="lessons-card-name">
-                    <h3>{competence}</h3>
-                    <span className={'lessons-status ' + tone}>
-                      {label}
-                    </span>
-                  </div>
-                </div>
-
-                <dl className="lessons-class-details">
-                  <div>
-                    <dt>Vencimento</dt>
-                    <dd>{formatDate(charge.dueDate)}</dd>
-                  </div>
-
-                  <div>
-                    <dt>Recebido</dt>
-                    <dd>{formatMoney(charge.paidAmount)}</dd>
-                  </div>
-
-                  {charge.status !== 'CANCELED' && <div>
-                    <dt>Saldo em aberto</dt>
-                    <dd>
-                      {formatMoney(charge.outstandingAmount)}
-                    </dd>
-                  </div>}
-                </dl>
-
-                <div className="lessons-plan-value">
-                  <strong>{formatMoney(charge.amount)}</strong>
-                  <span>{perClass ? 'Aula avulsa' : 'Mensalidade'}</span>
-                </div>
-
-                {charge.status === 'CANCELED' &&
-                  charge.cancelReason &&
-                  <p className="lessons-note">
-                    {charge.cancelReason}
-                  </p>}
-
-                {(allowReceive || allowCancel) && !canceling &&
-                  <div className="lessons-card-actions">
-
-                    {allowReceive && <button type="button"
-                      disabled={busy || receiving || receive !== null || !!cancellation}
-                      onClick={() => openReceipt(charge)}>
-                      <Wallet size={16}/> Receber
-                    </button>}
-
-                    {allowCancel && <button type="button"
-                      className="secondary"
-                      disabled={busy || receiving || receive !== null || !!cancellation}
-                      onClick={() => openCancellation(charge)}>
-                      {perClass ? 'Cancelar cobrança' : 'Cancelar mensalidade'}
-                    </button>}
-
-                  </div>}
-
-                {canceling && <form
-                  className="lessons-charge-cancel"
-                  onSubmit={cancelCharge}>
-
-                  <strong>Cancelar esta cobrança?</strong>
-
-                  <p className="lessons-note">
-                    A matrícula manterá sua situação atual.
-                    {perClass
-                      ? ' Esta aula não poderá ser cobrada novamente.'
-                      : ' Esta competência não será gerada novamente.'}
-                  </p>
-
-                  <label>
-                    Motivo (opcional)
-                    <textarea
-                      value={cancellation.cancelReason}
-                      maxLength={1000}
-                      disabled={busy}
-                      onChange={e => setCancellation(prev => ({
-                        ...prev,
-                        cancelReason: e.target.value,
-                      }))}
-                    />
-                  </label>
-
-                  {actionError &&
-                    <p className="financial-feedback error"
-                      role="alert">{actionError}</p>}
-
-                  <div className="lessons-card-actions">
-                    <button type="button" className="secondary"
-                      disabled={busy} onClick={() => {
-                        setCancellation(null);
-                        setActionError('');
-                      }}>
-                      Voltar
-                    </button>
-
-                    <button type="submit"
-                      className="lessons-danger-button"
-                      disabled={busy}>
-                      {busy ? 'Cancelando...' : 'Confirmar'}
-                    </button>
-                  </div>
-                </form>}
-
-              </article>;
-            })}
-
-          </div>}
-
-    {(page > 1 || current?.data?.hasMore) &&
-      <PaginacaoLista
-        page={page}
-        hasMore={!!current?.data?.hasMore}
-        loading={loading || busy || receiving || receive !== null || !!cancellation}
-        onPageChange={setPage}
-      />}
+          <button type="submit" className="lessons-danger-button" disabled={busy}>
+            {busy ? 'Cancelando...' : 'Confirmar cancelamento'}
+          </button>
+        </div>
+      </form>
+    </Modal>}
 
     {launching && canLaunch && <AulaAvulsaForm
       row={row}
@@ -1068,98 +970,7 @@ function EnrollmentCharges({
   </div>;
 }
 
-function EnrollmentCard({
-  row, canManage, canReadCharges,
-  busy, onEnd, onCharges
-}) {
-  return <article className="lessons-card">
-    <div className="lessons-card-header">
-      <div className="lessons-avatar">
-        <GraduationCap size={21}/>
-      </div>
-
-      <div className="lessons-card-name">
-        <h3>{row.client.name}</h3>
-
-        <span className={
-          'lessons-status ' +
-          (row.status === 'ACTIVE' ? 'active' : 'inactive')
-        }>
-          {enrollmentLabel(row)}
-        </span>
-      </div>
-    </div>
-
-    <dl className="lessons-class-details">
-      <div>
-        <dt>Turma</dt>
-        <dd>{row.lessonClass.name}</dd>
-      </div>
-
-      <div>
-        <dt>Plano</dt>
-        <dd>{row.lessonPlan.name}</dd>
-      </div>
-
-      <div>
-        <dt>Início</dt>
-        <dd>{formatDate(row.startDate)}</dd>
-      </div>
-
-      <div>
-        <dt>Encerramento</dt>
-        <dd>{formatDate(row.endDate)}</dd>
-      </div>
-    </dl>
-
-    <div className="lessons-plan-value">
-      <strong>{formatMoney(row.amount)}</strong>
-
-      <span>
-        {row.billingKind === 'MONTHLY'
-          ? 'Por mês'
-          : 'Por aula'}
-      </span>
-    </div>
-
-    {row.billingKind === 'MONTHLY' &&
-      <p className="lessons-note">
-        Vencimento: dia {row.dueDay}
-      </p>}
-
-    {row.firstMonthAmount != null &&
-      <p className="lessons-note">
-        Primeira mensalidade: {formatMoney(row.firstMonthAmount)}
-      </p>}
-
-    {(canReadCharges ||
-      (canManage && row.status === 'ACTIVE')) &&
-      <div className="lessons-card-actions">
-
-        {canReadCharges &&
-          <button type="button" disabled={busy}
-            onClick={() => onCharges(row)}>
-            <Wallet size={16}/>
-            {row.billingKind === 'PER_CLASS'
-              ? 'Aulas avulsas' : 'Mensalidades'}
-          </button>}
-
-        {canManage && row.status === 'ACTIVE' &&
-        <button type="button" className="secondary"
-          disabled={busy}
-          onClick={() => onEnd(row)}>
-          <CalendarDays size={16}/>
-          {row.scheduledEnd
-            ? 'Alterar encerramento'
-            : row.scheduledStart
-              ? 'Encerrar ou cancelar'
-              : 'Encerrar'}
-        </button>}
-      </div>}
-  </article>;
-}
-
-export default function AulaMatriculas({ user, csrf }) {
+export default function AulaMatriculas({ user, csrf, abas }) {
   const canManage = hasPermission(user, 'lessons.manage');
   const canReadCharges = hasPermission(user, 'charges.read');
   const canCancelCharges =
@@ -1174,7 +985,6 @@ export default function AulaMatriculas({ user, csrf }) {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ACTIVE');
-  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(1);
@@ -1183,6 +993,7 @@ export default function AulaMatriculas({ user, csrf }) {
   const [loading, setLoading] = useState(true);
 
   const [modal, setModal] = useState(null);
+  const [details, setDetails] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [modalError, setModalError] = useState('');
@@ -1277,6 +1088,12 @@ export default function AulaMatriculas({ user, csrf }) {
     }
   }
 
+  function showCharges(row) {
+    setDetails(null);
+    setFeedback('');
+    setChargesEnrollment(row);
+  }
+
   if (chargesEnrollment && canReadCharges) {
     return <EnrollmentCharges
       key={chargesEnrollment.id}
@@ -1291,106 +1108,97 @@ export default function AulaMatriculas({ user, csrf }) {
     />;
   }
 
-  return <div className="lessons-page">
+  return <div className="record-page lessons-page">
+    <div className="bill-toolbar">
+      {abas}
+      {canManage && canReadClients && <div className="bill-toolbar-actions">
+        <button type="button" disabled={busy}
+          onClick={() => openModal('create')}>
+          <Plus size={18} aria-hidden="true"/> Nova matrícula
+        </button>
+      </div>}
+    </div>
+
     {feedback && <p className="financial-feedback success"
       role="status">{feedback}</p>}
-
-    {error && <p className="financial-feedback error"
-      role="alert">{error}</p>}
-
-    <div className="lessons-toolbar">
-      <h2>Matrículas</h2>
-
-      <div className="lessons-toolbar-actions">
-        <button type="button" className="secondary"
-          disabled={busy || loading} onClick={refresh}>
-          <RefreshCw size={16}/> Atualizar
-        </button>
-
-        {canManage && canReadClients && <button type="button"
-          disabled={busy} onClick={() => openModal('create')}>
-          <Plus size={16}/> Nova matrícula
-        </button>}
-      </div>
-    </div>
 
     {canManage && !canReadClients &&
       <p className="lessons-note">
         A consulta de clientes é necessária para novas matrículas.
       </p>}
 
-    <section className="lessons-filter">
-      <form className="lessons-search" onSubmit={e => {
+    <BuscaContas
+      placeholder="Buscar aluno, turma ou plano"
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onSubmit={e => {
         e.preventDefault();
         setSearch(draft.trim());
         setPage(1);
         refresh();
-      }}>
-        <input
-          aria-label="Buscar matrícula"
-          placeholder="Aluno, turma ou plano"
-          value={draft} maxLength={120}
-          onChange={e => setDraft(e.target.value)}
-        />
+      }}
+      onClear={clearFilters}
+      onRefresh={refresh}
+      busy={busy}
+    />
 
-        <button type="submit">
-          <Search size={16}/> Buscar
-        </button>
+    <FiltroSituacao
+      options={statusOptions}
+      value={status}
+      onChange={value => { setStatus(value); setPage(1); }}
+    />
 
-        <button type="button" className="secondary"
-          aria-expanded={filtersOpen}
-          aria-controls="lesson-enrollments-filter-options"
-          onClick={() => setFiltersOpen(v => !v)}>
-          <SlidersHorizontal size={16}/> Filtros
-        </button>
-      </form>
-
-      <div id="lesson-enrollments-filter-options"
-        className="lessons-filter-options"
-        hidden={!filtersOpen}>
-
-        <label>
-          Situação
-          <select value={status} onChange={e => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}>
-            <option value="ACTIVE">Ativas e agendadas</option>
-            <option value="ENDED">Encerradas</option>
-            <option value="CANCELED">Canceladas</option>
-            <option value="ALL">Todas</option>
-          </select>
-        </label>
-
-        <button type="button" className="secondary"
-          onClick={clearFilters}>Limpar</button>
-      </div>
-    </section>
-
-    {loading
-      ? <p className="lessons-empty">Carregando...</p>
-      : !error && !rows.length
-        ? <p className="lessons-empty">
-            Nenhuma matrícula encontrada.
-          </p>
-        : <div className="lessons-grid">
-            {rows.map(row => <EnrollmentCard
-              key={row.id}
-              row={row}
-              busy={busy}
-              canManage={canManage}
-              canReadCharges={canReadCharges}
-              onCharges={setChargesEnrollment}
-              onEnd={r => openModal('end', r)}
-            />)}
-          </div>}
-
-    {(page > 1 || hasMore) && <PaginacaoLista
+    <ListaCadastros
+      label="Lista de matrículas"
+      items={rows}
+      loading={loading}
+      error={error}
+      onRetry={refresh}
+      emptyTitle="Nenhuma matrícula encontrada"
+      emptyText="Confira a busca ou troque a situação."
+      describe={row => ({
+        title: row.client.name,
+        subtitle: row.lessonClass.name,
+        badge: enrollmentBadge(row),
+        value: formatCurrency(row.amount),
+        note: row.billingKind === 'MONTHLY' ? `vence dia ${row.dueDay}` : 'por aula',
+        action: canReadCharges ? {
+          label: row.billingKind === 'PER_CLASS' ? 'Aulas avulsas' : 'Mensalidades',
+          icon: Wallet, disabled: busy, onClick: () => showCharges(row),
+        } : null,
+      })}
+      onOpen={setDetails}
       page={page}
       hasMore={hasMore}
-      loading={loading || busy}
-      onPageChange={setPage}
-    />}
+      onPage={setPage}
+    />
+
+    {details && <DetalhesCadastro
+      title={details.client.name}
+      onClose={() => setDetails(null)}
+      fields={[
+        ['Turma', details.lessonClass.name],
+        ['Plano', details.lessonPlan.name],
+        ['Valor', `${formatCurrency(details.amount)} ${details.billingKind === 'MONTHLY' ? 'por mês' : 'por aula'}`],
+        ['Vencimento', details.billingKind === 'MONTHLY' && `Dia ${details.dueDay}`],
+        ['Primeira mensalidade', details.firstMonthAmount && formatCurrency(details.firstMonthAmount)],
+        ['Início', formatDate(details.startDate)],
+        ['Encerramento', details.endDate && formatDate(details.endDate)],
+        ['Situação', enrollmentLabel(details)],
+      ]}
+    >
+      {canManage && details.status === 'ACTIVE' && <button type="button"
+        className="record-danger"
+        onClick={() => { setDetails(null); openModal('end', details); }}>
+        {details.scheduledEnd
+          ? 'Alterar encerramento'
+          : details.scheduledStart ? 'Encerrar ou cancelar' : 'Encerrar'}
+      </button>}
+      {canReadCharges && <button type="button" onClick={() => showCharges(details)}>
+        <Wallet size={16} aria-hidden="true"/>
+        {details.billingKind === 'PER_CLASS' ? 'Aulas avulsas' : 'Mensalidades'}
+      </button>}
+    </DetalhesCadastro>}
 
     {modal?.kind === 'create' && <EnrollmentForm
       busy={busy}

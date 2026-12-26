@@ -1,17 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-import {
-  Plus, Search, RefreshCw, Pencil,
-  Power, Users, SlidersHorizontal, CalendarDays,
-} from 'lucide-react';
+import { CalendarDays, Pencil, Plus, Users } from 'lucide-react';
 
 import Modal from '../components/Modal.jsx';
 import AulaHorarios from './AulaHorarios.jsx';
+import CampoSelect from '../components/CampoSelect.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import ListaCadastros, { DetalhesCadastro } from '../components/cadastros/ListaCadastros.jsx';
+import { BuscaContas, FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
+import { EscolhaOpcoes } from '../components/financeiro/FormasPagamento.jsx';
 import service from '../services/aulaService.js';
 
 import { hasPermission } from '../utils/permissoes.js';
-import { financialError } from '../utils/financeiro.js';
+import { financialError, formatDateOnly } from '../utils/financeiro.js';
+
+const statusOptions = [
+  { value: 'ACTIVE', label: 'Ativas' },
+  { value: 'INACTIVE', label: 'Inativas' },
+  { value: 'ALL', label: 'Todas' },
+];
+
+const kindOptions = [
+  { value: 'COLLECTIVE', label: 'Coletiva' },
+  { value: 'INDIVIDUAL', label: 'Individual' },
+];
+
+const studentOptions = [
+  { value: 'ACTIVE', label: 'Ativos' },
+  { value: 'ENDED', label: 'Encerrados' },
+  { value: 'CANCELED', label: 'Cancelados' },
+  { value: 'ALL', label: 'Todos' },
+];
 
 function kindLabel(kind) {
   return kind === 'INDIVIDUAL' ? 'Individual' : 'Coletiva';
@@ -158,17 +177,13 @@ function ClassForm({ row, busy, error, onSave, onClose }) {
         />
       </label>
 
-      <label>
-        Tipo de aula
-        <select
-          value={kind}
-          disabled={busy}
-          onChange={e => setKind(e.target.value)}
-        >
-          <option value="COLLECTIVE">Coletiva</option>
-          <option value="INDIVIDUAL">Individual</option>
-        </select>
-      </label>
+      <EscolhaOpcoes
+        label="Tipo de aula"
+        options={kindOptions}
+        value={kind}
+        disabled={busy}
+        onChange={setKind}
+      />
 
       <label>
         Professor (opcional)
@@ -255,84 +270,7 @@ function ClassForm({ row, busy, error, onSave, onClose }) {
   </Modal>;
 }
 
-function ClassCard({
-  row, canManage, canReadCourts, busy,
-  onEdit, onStatus, onStudents, onSchedules
-}) {
-  return <article className="lessons-card">
-    <div className="lessons-card-header">
-      <div className="lessons-avatar">
-        <Users size={21}/>
-      </div>
-
-      <div className="lessons-card-name">
-        <h3>{row.name}</h3>
-
-        <span className={
-          'lessons-status ' + (row.active ? 'active' : 'inactive')
-        }>
-          {row.active ? 'Ativa' : 'Inativa'}
-        </span>
-      </div>
-    </div>
-
-    <dl className="lessons-class-details">
-      <div>
-        <dt>Modalidade</dt>
-        <dd>{row.modality}</dd>
-      </div>
-
-      <div>
-        <dt>Tipo</dt>
-        <dd>{kindLabel(row.kind)}</dd>
-      </div>
-
-      <div>
-        <dt>Professor</dt>
-        <dd>{row.teacher?.name ?? 'Não definido'}</dd>
-      </div>
-
-      <div>
-        <dt>Capacidade</dt>
-        <dd>{row.capacity ?? 'Não definida'}</dd>
-      </div>
-    </dl>
-
-    {row.description &&
-      <p className="lessons-note">{row.description}</p>}
-
-    <div className="lessons-card-actions">
-      <button type="button"
-        className="secondary lessons-view-students"
-        disabled={busy}
-        onClick={() => onStudents(row)}>
-        <Users size={16}/> Ver alunos
-      </button>
-
-      {canReadCourts && <button type="button"
-        className="secondary"
-        disabled={busy}
-        onClick={() => onSchedules(row)}>
-        <CalendarDays size={16}/> Horários
-      </button>}
-
-      {canManage && <>
-        <button type="button" className="secondary"
-          disabled={busy} onClick={() => onEdit(row)}>
-          <Pencil size={16}/> Editar
-        </button>
-
-        <button type="button" className="secondary"
-          disabled={busy} onClick={() => onStatus(row)}>
-          <Power size={16}/>
-          {row.active ? 'Inativar' : 'Reativar'}
-        </button>
-      </>}
-    </div>
-  </article>;
-}
-
-export default function AulaTurmas({ user, csrf }) {
+export default function AulaTurmas({ user, csrf, abas }) {
   const canManage = hasPermission(user, 'lessons.manage');
   const canReadCourts = hasPermission(user, 'courts.read');
   const [scheduleClass, setScheduleClass] = useState(null);
@@ -350,6 +288,7 @@ export default function AulaTurmas({ user, csrf }) {
   const [loading, setLoading] = useState(true);
 
   const [modal, setModal] = useState(null);
+  const [details, setDetails] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [modalError, setModalError] = useState('');
@@ -400,6 +339,7 @@ export default function AulaTurmas({ user, csrf }) {
     setSearch('');
     setStatus('ACTIVE');
     setKind('ALL');
+    setFiltersOpen(false);
     setPage(1);
     refresh();
   }
@@ -434,7 +374,7 @@ export default function AulaTurmas({ user, csrf }) {
 
       setModal(null);
       setPage(1);
-      setFeedback('Turma salva com sucesso.');
+      setFeedback(row ? 'Turma atualizada.' : 'Turma cadastrada.');
       refresh();
     } catch (err) {
       setModalError(financialError(err));
@@ -442,6 +382,12 @@ export default function AulaTurmas({ user, csrf }) {
       executing.current = false;
       setBusy(false);
     }
+  }
+
+  function showStudents(row) {
+    setDetails(null);
+    setFeedback('');
+    setModal({ kind: 'students', row });
   }
 
   if (scheduleClass && canReadCourts) {
@@ -454,114 +400,107 @@ export default function AulaTurmas({ user, csrf }) {
     />;
   }
 
-  return <div className="lessons-page">
+  return <div className="record-page lessons-page">
+    <div className="bill-toolbar">
+      {abas}
+      {canManage && <div className="bill-toolbar-actions">
+        <button type="button" disabled={busy}
+          onClick={() => openModal('create')}>
+          <Plus size={18} aria-hidden="true"/> Nova turma
+        </button>
+      </div>}
+    </div>
+
     {feedback && <p className="financial-feedback success"
       role="status">{feedback}</p>}
 
-    {error && <p className="financial-feedback error"
-      role="alert">{error}</p>}
-
-    <div className="lessons-toolbar">
-      <h2>Turmas</h2>
-
-      <div className="lessons-toolbar-actions">
-        <button type="button" className="secondary"
-          disabled={busy || loading} onClick={refresh}>
-          <RefreshCw size={16}/> Atualizar
-        </button>
-
-        {canManage && <button type="button"
-          disabled={busy} onClick={() => openModal('create')}>
-          <Plus size={16}/> Nova turma
-        </button>}
-      </div>
-    </div>
-
-    <section className="lessons-filter">
-      <form className="lessons-search" onSubmit={e => {
+    <BuscaContas
+      placeholder="Buscar turma ou modalidade"
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onSubmit={e => {
         e.preventDefault();
         setSearch(draft.trim());
         setPage(1);
+        setFiltersOpen(false);
         refresh();
-      }}>
-        <input
-          aria-label="Buscar turma"
-          placeholder="Nome ou modalidade"
-          value={draft} maxLength={120}
-          onChange={e => setDraft(e.target.value)}
+      }}
+      onClear={clearFilters}
+      onRefresh={refresh}
+      busy={busy}
+      open={filtersOpen}
+      onToggle={() => setFiltersOpen(v => !v)}
+      activeCount={kind === 'ALL' ? 0 : 1}
+    >
+      <div className="financial-fields-grid">
+        <CampoSelect
+          label="Tipo de aula"
+          placeholder=""
+          value={kind}
+          onChange={e => { setKind(e.target.value); setPage(1); }}
+          options={[{ value: 'ALL', label: 'Todos' }, ...kindOptions]}
         />
-
-        <button type="submit">
-          <Search size={16}/> Buscar
-        </button>
-
-        <button type="button" className="secondary"
-          aria-expanded={filtersOpen}
-          aria-controls="lesson-classes-filter-options"
-          onClick={() => setFiltersOpen(v => !v)}>
-          <SlidersHorizontal size={16}/> Filtros
-        </button>
-      </form>
-
-      <div id="lesson-classes-filter-options"
-        className="lessons-filter-options"
-        hidden={!filtersOpen}>
-
-        <label>
-          Situação
-          <select value={status} onChange={e => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}>
-            <option value="ACTIVE">Ativas</option>
-            <option value="INACTIVE">Inativas</option>
-            <option value="ALL">Todas</option>
-          </select>
-        </label>
-
-        <label>
-          Tipo de aula
-          <select value={kind} onChange={e => {
-            setKind(e.target.value);
-            setPage(1);
-          }}>
-            <option value="ALL">Todos</option>
-            <option value="INDIVIDUAL">Individual</option>
-            <option value="COLLECTIVE">Coletiva</option>
-          </select>
-        </label>
-
-        <button type="button" className="secondary"
-          onClick={clearFilters}>Limpar</button>
       </div>
-    </section>
+    </BuscaContas>
 
-    {loading
-      ? <p className="lessons-empty">Carregando...</p>
-      : !error && !rows.length
-        ? <p className="lessons-empty">
-            Nenhuma turma encontrada.
-          </p>
-        : <div className="lessons-grid">
-            {rows.map(row => <ClassCard
-              key={row.id}
-              row={row}
-              busy={busy}
-              canManage={canManage}
-              canReadCourts={canReadCourts}
-              onSchedules={setScheduleClass}
-              onEdit={r => openModal('edit', r)}
-              onStatus={r => openModal('status', r)}
-              onStudents={r => setModal({ kind: 'students', row: r })}
-            />)}
-          </div>}
+    <FiltroSituacao
+      options={statusOptions}
+      value={status}
+      onChange={value => { setStatus(value); setPage(1); }}
+    />
 
-    {(page > 1 || hasMore) && <PaginacaoLista
+    <ListaCadastros
+      label="Lista de turmas"
+      items={rows}
+      loading={loading}
+      error={error}
+      onRetry={refresh}
+      emptyTitle="Nenhuma turma encontrada"
+      emptyText="Confira a busca ou troque a situação."
+      describe={row => ({
+        title: row.name,
+        subtitle: `${row.modality} · ${row.teacher?.name ?? 'Sem professor'}`,
+        badge: row.active ? null : { label: 'Inativa' },
+        value: row.kind === 'INDIVIDUAL' ? 'Individual' : 'Coletiva',
+        note: row.kind === 'COLLECTIVE' && row.capacity ? `até ${row.capacity} alunos` : null,
+        action: { label: 'Ver alunos', icon: Users, disabled: busy, onClick: () => showStudents(row) },
+      })}
+      onOpen={setDetails}
       page={page}
       hasMore={hasMore}
-      loading={loading || busy}
-      onPageChange={setPage}
-    />}
+      onPage={setPage}
+    />
+
+    {details && <DetalhesCadastro
+      title={details.name}
+      onClose={() => setDetails(null)}
+      fields={[
+        ['Modalidade', details.modality],
+        ['Tipo', kindLabel(details.kind)],
+        ['Professor', details.teacher?.name ?? 'Não definido'],
+        ['Capacidade', details.capacity ?? 'Não definida'],
+        ['Situação', details.active ? 'Ativa' : 'Inativa'],
+        ['Descrição', details.description],
+      ]}
+    >
+      {canManage && <>
+        <button type="button" className="secondary"
+          onClick={() => { setDetails(null); openModal('status', details); }}>
+          {details.active ? 'Inativar' : 'Reativar'}
+        </button>
+        <button type="button" className="secondary"
+          onClick={() => { setDetails(null); openModal('edit', details); }}>
+          <Pencil size={16} aria-hidden="true"/> Editar
+        </button>
+      </>}
+      <button type="button" className="secondary" onClick={() => showStudents(details)}>
+        <Users size={16} aria-hidden="true"/> Alunos
+      </button>
+      {canReadCourts && <button type="button"
+        onClick={() => { setScheduleClass(details); setDetails(null); }}>
+        <CalendarDays size={16} aria-hidden="true"/> Horários
+      </button>}
+    </DetalhesCadastro>}
 
     {modal && ['create', 'edit'].includes(modal.kind) && <ClassForm
       row={modal.row}
@@ -583,7 +522,7 @@ export default function AulaTurmas({ user, csrf }) {
     >
       <div className="lessons-form">
         <p>
-          Confirma a alteração de situação de
+          {modal.row.active ? 'Inativar' : 'Reativar'}
           {' '}<strong>{modal.row.name}</strong>?
         </p>
 
@@ -644,14 +583,6 @@ function ClassStudentsModal({ row, onClose }) {
     return () => { active = false; };
   }, [row.id, status, page]);
 
-  function formatDate(value) {
-    if (!value) return '';
-
-    const [year, month, day] = value.split('T')[0].split('-');
-
-    return `${day}/${month}/${year}`;
-  }
-
   function studentStatus(student) {
     if (student.status === 'CANCELED') return 'Cancelada';
     if (student.status === 'ENDED') return 'Encerrada';
@@ -661,27 +592,20 @@ function ClassStudentsModal({ row, onClose }) {
   }
 
   return <Modal
-    title={'Alunos — ' + row.name}
+    title={`Alunos de ${row.name}`}
     busy={false}
     onClose={onClose}
   >
     <div className="lessons-form">
-      <p className="lessons-note">
-        Capacidade da turma: {row.capacity ?? 'Não definida'}
-      </p>
+      {row.capacity && <p className="lessons-note">
+        Capacidade da turma: {row.capacity} {row.capacity === 1 ? 'aluno' : 'alunos'}
+      </p>}
 
-      <label>
-        Situação das matrículas
-        <select value={status} onChange={e => {
-          setStatus(e.target.value);
-          setPage(1);
-        }}>
-          <option value="ACTIVE">Ativas e agendadas</option>
-          <option value="ENDED">Encerradas</option>
-          <option value="CANCELED">Canceladas</option>
-          <option value="ALL">Todas</option>
-        </select>
-      </label>
+      <FiltroSituacao
+        options={studentOptions}
+        value={status}
+        onChange={value => { setStatus(value); setPage(1); }}
+      />
 
       {error && <p className="financial-feedback error"
         role="alert">{error}</p>}
@@ -699,28 +623,16 @@ function ClassStudentsModal({ row, onClose }) {
 
                   <div>
                     <strong>{student.client.name}</strong>
-
-                    <p className="lessons-note">
-                      {student.lessonPlan.name}
-                    </p>
-
-                    <p className="lessons-note">
-                      Início: {formatDate(student.startDate)}
-                    </p>
-
-                    {student.endDate &&
-                      <p className="lessons-note">
-                        Encerramento: {formatDate(student.endDate)}
-                      </p>}
+                    <span>
+                      {student.lessonPlan.name} · desde {formatDateOnly(student.startDate)}
+                      {student.endDate && ` até ${formatDateOnly(student.endDate)}`}
+                    </span>
                   </div>
 
-                  <span className={
-                    'lessons-status ' +
-                    (student.status === 'ACTIVE'
-                      ? 'active' : 'inactive')
-                  }>
-                    {studentStatus(student)}
-                  </span>
+                  {studentStatus(student) !== 'Ativa' &&
+                    <span className="status-badge status-badge--neutral">
+                      {studentStatus(student)}
+                    </span>}
                 </article>
               )}
             </div>}
