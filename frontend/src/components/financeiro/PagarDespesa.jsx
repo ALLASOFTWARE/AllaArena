@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Wallet } from 'lucide-react';
 
 import Modal from '../Modal.jsx';
+import FormasPagamento, { EscolhaOpcoes } from './FormasPagamento.jsx';
 import caixaService from '../../services/caixaService.js';
 import contaPagarService from '../../services/contaPagarService.js';
 
@@ -9,7 +10,6 @@ import { hasPermission } from '../../utils/permissoes.js';
 
 import {
   formatCurrency,
-  paymentMethodLabel,
   todayCivil,
   financialError,
 } from '../../utils/financeiro.js';
@@ -267,27 +267,15 @@ export default function PagarDespesa({
           </p>
         ) : (
           <fieldset disabled={busy}>
-            <label>
-              Origem do pagamento
-
-              <select
-                value={source}
-                onChange={event => setSource(event.target.value)}
-                required
-              >
-                <option value="">Selecione</option>
-
-                {canReadCash && (
-                  <option value="CASH_SESSION">
-                    Pelo caixa
-                  </option>
-                )}
-
-                <option value="EXTERNAL">
-                  Pagamento externo
-                </option>
-              </select>
-            </label>
+            <EscolhaOpcoes
+              label="De onde sai o dinheiro?"
+              value={source}
+              onChange={setSource}
+              options={[
+                ...(canReadCash ? [{ value: 'CASH_SESSION', label: 'Pelo meu caixa' }] : []),
+                { value: 'EXTERNAL', label: 'Fora do caixa' },
+              ]}
+            />
 
             {source === 'CASH_SESSION' && (
               <p className="expense-history-notice">
@@ -313,43 +301,17 @@ export default function PagarDespesa({
               </label>
             )}
 
-            <label>
-              Forma de pagamento
+            <FormasPagamento value={method} onChange={setMethod} />
 
-              <select
-                value={method}
-                onChange={event => setMethod(event.target.value)}
-                required
-              >
-                <option value="">Selecione</option>
-
-                {Object.entries(paymentMethodLabel).map(
-                  ([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  )
-                )}
-              </select>
-            </label>
-
-            <div className="reversal-modes">
-              <button
-                type="button"
-                className={mode === 'FULL' ? '' : 'secondary'}
-                onClick={() => setMode('FULL')}
-              >
-                Integral
-              </button>
-
-              <button
-                type="button"
-                className={mode === 'PARTIAL' ? '' : 'secondary'}
-                onClick={() => setMode('PARTIAL')}
-              >
-                Parcial
-              </button>
-            </div>
+            <EscolhaOpcoes
+              label="Quanto pagar agora?"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'FULL', label: 'Integral' },
+                { value: 'PARTIAL', label: 'Parcial' },
+              ]}
+            />
 
             {payables.map(payable => (
               <div

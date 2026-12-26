@@ -214,19 +214,10 @@
 .payment-lookup button { margin: 0; }
 
 /* Contas a receber */
-.dashboard-content:has(> .receivables-page) { position: relative; }
-.dashboard-content:has(> .receivables-page) > .page-heading { padding-right: 190px; }
-.receivables-new { position: absolute; right: 30px; top: 30px; margin: 0; }
-.receivables-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border); margin: 0 0 18px; }
-.receivables-tabs button { background: transparent; color: var(--text-muted); border-radius: 0; border-bottom: 2px solid transparent; padding: 12px 2px; margin: 0 0 -1px; }
-.receivables-tabs button:hover:not(:disabled) { background: transparent; color: var(--primary); }
-.receivables-tabs button.active { color: var(--primary); border-color: var(--primary-hover); }
-.receivables-filterbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 0; margin: 0 0 16px; background: transparent; border: 0; box-shadow: none; }
-.receivables-filterbar button { margin: 0; white-space: nowrap; }
-.receivables-filterbar > select { width: auto; min-width: 165px; margin: 0; }
-.filter-search { display: flex; flex: 1; min-width: 220px; align-items: center; gap: 8px; padding-left: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); }
-.filter-search input { border: 0; background: transparent; margin: 0; box-shadow: none; }
-.receivables-advanced { flex: 1 0 100%; padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.receivables-tabs { display: flex; gap: 4px; width: fit-content; max-width: 100%; margin: 0 0 16px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.receivables-tabs button { min-height: 44px; margin: 0; padding: 8px 16px; border-radius: 7px; background: transparent; color: var(--text-muted); }
+.receivables-tabs button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary); }
+.receivables-tabs button.active { background: var(--primary-light); color: var(--primary); }
 .receivables-selection { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding: 13px 16px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--primary-soft); }
 .receivables-selection > div:first-child { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; }
 .receivables-selection span { color: var(--text-muted); font-size: 13px; }
@@ -262,27 +253,13 @@
   .receivables-table td[data-label="Ações"]::before, .receivables-table td[data-label="Selecionar"]::before { display: none; }
 }
 @media (max-width: 640px) {
-  .dashboard-content:has(> .receivables-page) > .page-heading { padding-right: 145px; }
-  .receivables-new { top: 20px; right: 14px; padding: 9px; font-size: 13px; }
-  .receivables-filterbar > select { flex: 1; }
   .receivables-selection-actions { width: 100%; }
   .receivables-selection-actions button { flex: 1; }
 }
-.receivables-inline-search, .receivables-mobile-receive { display: none; }
-.financial-fields-grid > .campo-formulario:has(.receivables-mobile-status) { display: none; }
+.receivables-mobile-receive { display: none; }
 @media (max-width: 700px) {
-  .dashboard-content:has(> .receivables-page) > .page-heading { margin-bottom: 16px; }
-  .receivables-tabs { display: flex; gap: 3px; padding: 4px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-  .receivables-tabs button { flex: 1; min-height: 44px; padding: 7px; margin: 0; border: 0; border-radius: 7px; font-size: 13px; }
-  .receivables-tabs button.active { color: var(--primary); background: var(--primary-light); }
-  .receivables-filterbar { gap: 6px; }
-  .receivables-filterbar .filter-search { flex: 1 1 120px; min-width: 0; gap: 0; padding-left: 10px; }
-  .filter-search-icon, .receivables-desktop-status, .receivables-desktop-search { display: none; }
-  .receivables-filterbar .receivables-inline-search { display: grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; background: transparent; color: var(--primary); }
-  .receivables-filterbar > button[type="button"] { min-width: 44px; padding: 8px; }
-  .receivables-filterbar > button[type="button"] span { display: none; }
-  .receivables-filterbar > button[type="button"][aria-expanded]::after { content: ''; }
-  .financial-fields-grid > .campo-formulario:has(.receivables-mobile-status) { display: block; }
+  .receivables-tabs { width: 100%; }
+  .receivables-tabs button { flex: 1; padding: 7px; font-size: 13px; }
   .receivables-table tr { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 5px 8px; padding: 10px 12px; }
   .receivables-table td[data-label="Selecionar"] { grid-column: 1; grid-row: 1; align-self: center; }
   .receivables-table td[data-label="Selecionar"] input { width: 20px; height: 20px; margin: 12px; }
@@ -569,135 +546,5 @@
 
 /* Indicadores do contas a receber */
 
-.receivables-indicators {
-  margin: 0 0 16px;
-  min-width: 0;
-}
-
-.receivables-indicator-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.receivables-indicator {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 2px 6px rgba(13, 50, 52, 0.04);
-}
-
-.receivables-indicator-info {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 6px;
-}
-
-.receivables-indicator-info > span {
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.receivables-indicator-info > strong {
-  color: var(--text);
-  font-size: clamp(17px, 1.45vw, 22px);
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.receivables-indicator-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: #e1edf7;
-  color: #375e9b;
-}
-
-.receivables-indicator--open .receivables-indicator-icon {
-  background: #fff4d5;
-  color: #98640e;
-}
-
-.receivables-indicator--overdue .receivables-indicator-icon {
-  background: #fce4e4;
-  color: #b42324;
-}
-
-.receivables-indicator--balance .receivables-indicator-icon {
-  background: var(--primary-light);
-  color: var(--primary);
-}
-
-.receivables-indicator--balance .receivables-indicator-info > strong {
-  color: var(--primary);
-}
-
-.receivables-indicator-note {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--text-muted);
-}
-
-.receivables-indicator-note.error {
-  color: #991b1b;
-}
-
-@media (max-width: 1120px) {
-  .receivables-indicator-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .receivables-indicator-grid {
-    gap: 8px;
-  }
-
-  .receivables-indicator {
-    gap: 5px;
-    padding: 10px;
-    border-radius: 9px;
-  }
-
-  .receivables-indicator-info {
-    gap: 5px;
-  }
-
-  .receivables-indicator-info > span {
-    font-size: 12px;
-  }
-
-  .receivables-indicator-info > strong {
-    font-size: 16px;
-  }
-
-  .receivables-indicator-icon {
-    flex-basis: 26px;
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-  }
-
-  .receivables-indicator-icon svg {
-    width: 15px;
-    height: 15px;
-  }
-
-  .receivables-indicators {
-    margin-bottom: 12px;
-  }
-}
+.simplified-payment .payment-mode { padding: 0; border: 0; box-shadow: none; background: transparent; }
+.app-modal__body .charge-details { margin: 0; }

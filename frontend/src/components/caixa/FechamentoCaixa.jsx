@@ -18,6 +18,7 @@ import {
   formatCurrency,
   formatDateTime,
   paymentMethodLabel,
+  differenceText,
 } from '../../utils/financeiro.js';
 
 // Conversões monetárias exatas.
@@ -181,37 +182,11 @@ export default function FechamentoCaixa({
 
   return (
     <section className="cash-form-card">
-      <div className="cash-section-header">
-        <h2>Fechamento de caixa</h2>
-
-        <Lock size={22} />
-      </div>
-
-      <div className="cash-context">
-        <div>
-          <span>Caixa</span>
-
-          <strong>
-            {session.cashRegister.name}
-          </strong>
-        </div>
-
-        <div>
-          <span>Operador</span>
-
-          <strong>
-            {session.operator.name}
-          </strong>
-        </div>
-
-        <div>
-          <span>Abertura</span>
-
-          <strong>
-            {formatDateTime(session.openedAt)}
-          </strong>
-        </div>
-      </div>
+      <p className="cash-field-hint">
+        {session.cashRegister.name}, {session.operator.name},
+        aberto em {formatDateTime(session.openedAt)}.
+        Conte cada forma de pagamento e informe o valor encontrado.
+      </p>
 
       <form onSubmit={handleSubmit}>
         <div className="cash-conference-grid">
@@ -220,22 +195,13 @@ export default function FechamentoCaixa({
               className="cash-conference-card"
               key={item.method}
             >
-              <h3>
-                {paymentMethodLabel[item.method]}
-              </h3>
-
               <div className="cash-expected">
-                <span>Valor esperado</span>
-
-                <strong>
-                  {formatCurrency(
-                    item.expectedAmount
-                  )}
-                </strong>
+                <strong>{paymentMethodLabel[item.method]}</strong>
+                <span>Esperado {formatCurrency(item.expectedAmount)}</span>
               </div>
 
               <CampoInput
-                label="Valor conferido (R$)"
+                label={`Contado em ${paymentMethodLabel[item.method]} (R$)`}
                 inputMode="decimal"
                 placeholder="0,00"
                 value={counts[item.method] ?? ''}
@@ -249,25 +215,19 @@ export default function FechamentoCaixa({
                 required
               />
 
-              <div className="cash-conference-difference">
-                <span>Diferença</span>
-
-                <strong
-                  className={
-                    !item.valid
-                      ? ''
-                      : item.difference === 0n
-                        ? 'cash-value-in'
-                        : 'cash-value-out'
-                  }
-                >
-                  {item.valid
-                    ? formatCurrency(
-                        fromCents(item.difference)
-                      )
-                    : '—'}
-                </strong>
-              </div>
+              <strong
+                className={`cash-conference-difference ${
+                  !item.valid
+                    ? ''
+                    : item.difference === 0n
+                      ? 'cash-value-in'
+                      : 'cash-value-out'
+                }`}
+              >
+                {item.valid
+                  ? differenceText(fromCents(item.difference))
+                  : 'Informe o valor'}
+              </strong>
             </div>
           ))}
         </div>
@@ -297,10 +257,7 @@ export default function FechamentoCaixa({
 
               <p>
                 Diferença líquida:{' '}
-
-                {formatCurrency(
-                  fromCents(totalDifference)
-                )}
+                {formatCurrency(fromCents(totalDifference))}
               </p>
             </div>
           </div>
@@ -316,12 +273,12 @@ export default function FechamentoCaixa({
           onChange={event =>
             setNote(event.target.value)
           }
-          rows={4}
+          rows={2}
           maxLength={1000}
           disabled={busy}
         />
 
-        {hasDifference && <label style={{display:'flex',gap:8,alignItems:'flex-start',margin:'12px 0',lineHeight:1.4}}><input type="checkbox" checked={confirmedDifference} onChange={e=>setConfirmedDifference(e.target.checked)} disabled={busy} style={{flexShrink:0,marginTop:3,width:'auto'}}/> Confirmei os valores e quero fechar o caixa com a divergência registrada.</label>}
+        {hasDifference && <label className="cash-confirm"><input type="checkbox" checked={confirmedDifference} onChange={e=>setConfirmedDifference(e.target.checked)} disabled={busy}/> Confirmei os valores e quero fechar o caixa com a divergência registrada.</label>}
 
         {error && (
           <p
@@ -416,19 +373,19 @@ export function ConferenciaCaixa({
           <tbody>
             {counts.map(count => (
               <tr key={count.method}>
-                <td>
+                <td data-label="Forma">
                   {paymentMethodLabel[count.method]}
                 </td>
 
-                <td>
+                <td data-label="Esperado">
                   {formatCurrency(count.expectedAmount)}
                 </td>
 
-                <td>
+                <td data-label="Conferido">
                   {formatCurrency(count.countedAmount)}
                 </td>
 
-                <td>
+                <td data-label="Diferença">
                   <strong
                     className={
                       toCents(count.difference) === 0n
@@ -436,7 +393,7 @@ export function ConferenciaCaixa({
                         : 'cash-value-out'
                     }
                   >
-                    {formatCurrency(count.difference)}
+                    {differenceText(count.difference)}
                   </strong>
                 </td>
               </tr>

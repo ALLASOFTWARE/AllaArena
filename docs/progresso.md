@@ -700,3 +700,15 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - API, banco, permissões e dependências sem alteração.
 - Indicadores da SPEC ainda sem dados na API do painel: alunos cadastrados e aniversariantes do dia.
 - Pendente: homologação da Laura.
+
+### 26/12/2026 — Interface: Caixa, Contas a receber e Contas a pagar
+
+- As três telas seguem a organização das comandas: abas e ação principal no topo, situação em botões e uma ação por linha.
+- Caixa: quem já tem caixa aberto entra direto nele, com saldo esperado por forma de pagamento, suprimento, sangria e fechamento à vista. "Todos os caixas" volta para a lista. A busca aparece quando há mais de seis caixas ou mais de uma página.
+- Fechamento: uma linha por forma de pagamento, com a diferença escrita como falta, sobra ou confere. A confirmação obrigatória da divergência foi mantida.
+- Contas a receber e a pagar abrem em "Em aberto"; as demais situações ficam a um toque. Total e valor vencido vêm dos resumos que a API já devolvia. O prazo aparece em palavras.
+- Valor original, valor já pago, competência e categoria ficam nos detalhes, assim como o cancelamento de cobrança.
+- Forma de pagamento em botões no recebimento (inclusive na ficha do cliente) e no pagamento de despesas. A origem do pagamento continua sendo escolha obrigatória.
+- Falha de consulta não aparece mais como lista vazia. Removido um cabeçalho de tabela solto no formulário de filtros de Contas a pagar.
+- Regras financeiras, API, banco, permissões e dependências sem alteração.
+- Pendente: homologação da Laura e teste em aparelho físico.

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, Search, RefreshCw, X } from 'lucide-react';
+import { Eye, Search, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 
 import Modal from '../Modal.jsx';
 import PaginacaoLista from '../PaginacaoLista.jsx';
@@ -28,7 +28,7 @@ const initialFilters = {
 
 const sourceLabels = {
   CASH_SESSION: 'Pelo caixa',
-  EXTERNAL: 'Externo',
+  EXTERNAL: 'Fora do caixa',
 };
 
 function formatDate(value, withTime = false) {
@@ -283,6 +283,9 @@ function DetalhesPagamento({
 
         const [detailId, setDetailId] = useState(null);
 
+        const [showFilters, setShowFilters] = useState(false);
+        const activeFilters = Object.values(filters).filter(Boolean).length;
+
         const payableId = payableFilter?.id;
 
         const [showReversal, setShowReversal] = useState(false);
@@ -386,7 +389,29 @@ function DetalhesPagamento({
                 </div>
             )}
 
-            <form
+            <div className="payables-history-bar">
+                <button
+                type="button"
+                className="secondary"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters(value => !value)}
+                >
+                <SlidersHorizontal size={17} aria-hidden="true" />
+                Filtros{activeFilters > 0 && ` (${activeFilters})`}
+                </button>
+
+                <button
+                type="button"
+                className="secondary bill-icon-button"
+                disabled={loading}
+                aria-label="Atualizar pagamentos"
+                onClick={() => setRevision(value => value + 1)}
+                >
+                <RefreshCw size={17} />
+                </button>
+            </div>
+
+            {showFilters && <form
                 className="payables-filters"
                 onSubmit={submit}
             >
@@ -400,7 +425,7 @@ function DetalhesPagamento({
                 >
                     <option value="">Todas</option>
                     <option value="CASH_SESSION">Pelo caixa</option>
-                    <option value="EXTERNAL">Externo</option>
+                    <option value="EXTERNAL">Fora do caixa</option>
                 </select>
                 </label>
 
@@ -465,18 +490,8 @@ function DetalhesPagamento({
                 >
                     Limpar
                 </button>
-
-                <button
-                    type="button"
-                    className="secondary"
-                    disabled={loading}
-                    aria-label="Atualizar pagamentos"
-                    onClick={() => setRevision(value => value + 1)}
-                >
-                    <RefreshCw size={17} />
-                </button>
                 </div>
-            </form>
+            </form>}
 
             {error && (
                 <p className="financial-feedback error" role="alert">
@@ -572,7 +587,7 @@ function DetalhesPagamento({
                 </table>
                 )}
 
-                {!error && (
+                {!error && (page > 1 || hasMore) && (
                 <PaginacaoLista
                     page={page}
                     hasMore={hasMore}

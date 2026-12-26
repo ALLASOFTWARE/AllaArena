@@ -1,19 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import {
-  FileText,
-  Clock,
-  AlertCircle,
   Wallet,
-  Search,
-  RefreshCw,
   Plus,
   Tags,
-  Eye,
 } from 'lucide-react';
 
 import contaPagarService from '../services/contaPagarService.js';
-import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import CampoInput from '../components/CampoInput.jsx';
 
 import { hasPermission } from '../utils/permissoes.js';
 
@@ -25,107 +19,43 @@ import HistoricoPagamentosDespesas from '../components/financeiro/HistoricoPagam
 import PagarDespesa, {
   readPendingExpensePayment,
 } from '../components/financeiro/PagarDespesa.jsx';
+import ListaContas, {
+  BarraSelecao,
+  BuscaContas,
+  FiltroSituacao,
+  ResumoContas,
+} from '../components/financeiro/ListaContas.jsx';
 import RecorrenciasDespesas from '../components/financeiro/RecorrenciasDespesas.jsx';
 
 import {
   receiptCents,
+  receiptDecimal,
 } from '../components/financeiro/receiptReversalUtils.js';
 
 import {
-  formatCurrency,
-  formatDateOnly,
   financialError,
 } from '../utils/financeiro.js';
 
 import '../components/financeiro/financeiro.css';
 import './ContasPagar.css';
 
+// A tela abre no que falta pagar. As demais situações ficam a um toque.
 const initialFilters = {
   search: '',
-  status: 'ALL',
+  status: 'OPEN',
   from: '',
   to: '',
 };
 
-const statusLabels = {
-  PENDING: 'Pendente',
-  PARTIAL: 'Pagamento parcial',
-  OVERDUE: 'Vencida',
-  PAID: 'Quitada',
-  CANCELED: 'Cancelada',
-};
-
-function Indicators({ summary }) {
-  const items = [
-    {
-      label: 'Total de despesas',
-      value: summary?.totalCount,
-      icon: FileText,
-      tone: 'total',
-    },
-    {
-      label: 'Em aberto',
-      value: summary?.openCount,
-      icon: Clock,
-      tone: 'open',
-    },
-    {
-      label: 'Vencidas',
-      value: summary?.overdueCount,
-      icon: AlertCircle,
-      tone: 'overdue',
-    },
-    {
-      label: 'Total a pagar',
-      value: summary
-        ? formatCurrency(summary.totalOutstandingAmount)
-        : null,
-      icon: Wallet,
-      tone: 'balance',
-    },
-  ];
-
-  return (
-    <div className="receivables-indicators">
-      <div className="receivables-indicator-grid">
-        {items.map(({ label, value, icon: Icon, tone }) => (
-          <div
-            key={label}
-            className={`receivables-indicator receivables-indicator--${tone}`}
-          >
-            <div className="receivables-indicator-info">
-              <span>{label}</span>
-              <strong>{value ?? '—'}</strong>
-            </div>
-
-            <div className="receivables-indicator-icon">
-              <Icon size={19} />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PayableStatus({ payable }) {
-  return (
-    <div className="payable-status-container">
-      <span
-        className={`payable-status payable-status--${payable.financialStatus.toLowerCase()}`}
-      >
-        {statusLabels[payable.financialStatus]}
-      </span>
-
-      {payable.isOverdue &&
-        payable.financialStatus === 'PARTIAL' && (
-          <small className="payable-overdue">
-            Saldo vencido
-          </small>
-        )}
-    </div>
-  );
-}
+const statusOptions = [
+  { value: 'OPEN', label: 'Em aberto', countKey: 'openCount' },
+  { value: 'OVERDUE', label: 'Vencidas', countKey: 'overdueCount' },
+  { value: 'PENDING', label: 'Pendentes' },
+  { value: 'PARTIAL', label: 'Parciais' },
+  { value: 'PAID', label: 'Quitadas', countKey: 'paidCount' },
+  { value: 'CANCELED', label: 'Canceladas', countKey: 'canceledCount' },
+  { value: 'ALL', label: 'Todas', countKey: 'totalCount' },
+];
 
 export default function ContasPagar({ user, csrf }) {
   const [modal, setModal] = useState(null);
@@ -142,6 +72,7 @@ export default function ContasPagar({ user, csrf }) {
     'expenses.categories.manage'
   );
 
+  const [advanced, setAdvanced] = useState(false);
   const [draft, setDraft] = useState(initialFilters);
   const [filters, setFilters] = useState(initialFilters);
 
@@ -150,6 +81,7 @@ export default function ContasPagar({ user, csrf }) {
 
   const [payables, setPayables] = useState([]);
   const [summary, setSummary] = useState(null);
+  const summaryScope = useRef('');
   const [hasMore, setHasMore] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -175,7 +107,12 @@ export default function ContasPagar({ user, csrf }) {
     async function load() {
       setLoading(true);
       setError('');
-      setSummary(null);
+
+      // Trocar de situação não muda o total; ele só some quando o recorte muda.
+      const scope = JSON.stringify([filters.search, filters.from, filters.to]);
+      if (summaryScope.current !== scope) setSummary(null);
+      summaryScope.current = scope;
+
       setPayables([]);
       setHasMore(false);
       setSelectedIds([]);
@@ -198,6 +135,7 @@ export default function ContasPagar({ user, csrf }) {
       } catch (error) {
         if (!active) return;
 
+        setSummary(null);
         setError(
           financialError(
             error,
@@ -229,384 +167,204 @@ export default function ContasPagar({ user, csrf }) {
     event.preventDefault();
 
     setPage(1);
-    setFilters({ ...draft });
+    setFilters({ ...draft, status: filters.status });
+  }
+
+  function changeStatus(status) {
+    setPage(1);
+    setFilters(current => ({ ...current, status }));
   }
 
   function clearFilters() {
     setDraft(initialFilters);
-    setFilters({ ...initialFilters });
+    setFilters({ ...initialFilters, status: filters.status });
     setPage(1);
   }
 
   function isPayable(item) {
-    return item.status === 'ACTIVE'
-        && receiptCents(item.outstandingAmount) > 0n;
-    }
+    return item.status === 'ACTIVE' &&
+      receiptCents(item.outstandingAmount) > 0n;
+  }
 
-    const selectedPayables = payables.filter(
+  const canAct = item => canPay && !pendingPayment && isPayable(item);
+
+  const selectedPayables = payables.filter(
     item => selectedIds.includes(item.id) && isPayable(item)
-    );
+  );
 
-    function startPayment(items) {
+  const selectedTotal = receiptDecimal(selectedPayables.reduce(
+    (sum, item) => sum + receiptCents(item.outstandingAmount),
+    0n
+  ));
+
+  function selectPayable(payable, checked) {
+    setSelectedIds(current => checked
+      ? [...current, payable.id]
+      : current.filter(id => id !== payable.id)
+    );
+  }
+
+  function startPayment(items) {
     if (!canPay || pendingPayment || !items.length) return;
 
     setPaymentFeedback('');
     setPaymentPayables(items);
     setModal('pay');
-    }
+  }
 
-    const navigation = (
-    <div className="receivables-tabs">
-        <button
-        type="button"
-        className={tab === 'expenses' ? 'active' : ''}
-        onClick={() => setTab('expenses')}
-        >
-        Despesas
-        </button>
+  function changeTab(value) {
+    if (value === 'payments') setHistoryPayable(null);
+    setTab(value);
+  }
 
-        <button
-        type="button"
-        className={tab === 'payments' ? 'active' : ''}
-        onClick={() => {
-            setHistoryPayable(null);
-            setTab('payments');
-        }}
-        >
-        Pagamentos
-        </button>
+  const toolbar = (
+    <div className="bill-toolbar">
+      <div className="receivables-tabs" role="tablist" aria-label="Contas a pagar">
+        {[['expenses', 'Despesas'], ['payments', 'Pagamentos'], ['recurring', 'Recorrências']].map(([value, label]) => (
+          <button
+            type="button"
+            role="tab"
+            key={value}
+            aria-selected={tab === value}
+            className={tab === value ? 'active' : ''}
+            onClick={() => changeTab(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        <button
-        type="button"
-        className={tab === 'recurring' ? 'active' : ''}
-        onClick={() => setTab('recurring')}
-        >
-        Recorrências
-        </button>
-    </div>
-    );
-
-    if (tab === 'recurring') {
-  return (
-    <div className="financial-page payables-page">
-      {navigation}
-
-      <RecorrenciasDespesas
-        key={`${user.arena.id}:${user.id}`}
-        user={user}
-        csrf={csrf}
-        onChanged={() => setRevision(value => value + 1)}
-      />
+      {tab === 'expenses' && (canManageCategories || canCreate) && (
+        <div className="bill-toolbar-actions">
+          {canManageCategories && (
+            <button type="button" className="secondary" onClick={() => setModal('categories')}>
+              <Tags size={17} aria-hidden="true" /> Categorias
+            </button>
+          )}
+          {canCreate && (
+            <button type="button" onClick={() => setModal('create')}>
+              <Plus size={18} aria-hidden="true" /> Nova despesa
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
-}
 
-    if (tab === 'payments') {
+  if (tab === 'recurring') {
     return (
-        <div className="financial-page payables-page">
-        {navigation}
+      <div className="financial-page payables-page">
+        {toolbar}
 
-            <HistoricoPagamentosDespesas
-            key={historyPayable?.id || 'all'}
-            payableFilter={historyPayable}
-            onClearPayable={() => setHistoryPayable(null)}
-            user={user}
-            csrf={csrf}
-            onChanged={() => setRevision(value => value + 1)}
-            />
-        </div>
+        <RecorrenciasDespesas
+          key={`${user.arena.id}:${user.id}`}
+          user={user}
+          csrf={csrf}
+          onChanged={() => setRevision(value => value + 1)}
+        />
+      </div>
     );
-    }
+  }
+
+  if (tab === 'payments') {
+    return (
+      <div className="financial-page payables-page">
+        {toolbar}
+
+        <HistoricoPagamentosDespesas
+          key={historyPayable?.id || 'all'}
+          payableFilter={historyPayable}
+          onClearPayable={() => setHistoryPayable(null)}
+          user={user}
+          csrf={csrf}
+          onChanged={() => setRevision(value => value + 1)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="financial-page payables-page">
-      {navigation}
-
-        <div className="payables-header-actions">
-            {canManageCategories && (
-                <button
-                type="button"
-                className="secondary"
-                onClick={() => setModal('categories')}
-                >
-                <Tags size={17} />
-                Categorias
-                </button>
-            )}
-
-            {canCreate && (
-                <button
-                type="button"
-                onClick={() => setModal('create')}
-                >
-                <Plus size={17} />
-                Nova despesa
-                </button>
-            )}
-            </div>
-
-      {/* Filtros */}
-
-      <form
-        className="payables-filters"
-        onSubmit={applyFilters}
-      >
-        <label className="payables-search">
-          Buscar despesa
-
-          <input
-            name="search"
-            placeholder="Descrição, favorecido ou categoria"
-            value={draft.search}
-            onChange={changeFilter}
-            maxLength={120}
-          />
-        </label>
-
-        <label>
-          Situação
-
-          <select
-            name="status"
-            value={draft.status}
-            onChange={changeFilter}
-          >
-            <option value="ALL">Todas</option>
-            <option value="OPEN">Em aberto</option>
-            <option value="PENDING">Pendentes</option>
-            <option value="PARTIAL">Pagamento parcial</option>
-            <option value="OVERDUE">Vencidas</option>
-            <option value="PAID">Quitadas</option>
-            <option value="CANCELED">Canceladas</option>
-          </select>
-        </label>
-
-        <thead>
-            <tr>
-            </tr>
-            </thead>
-
-
-
-        <label>
-          Competência inicial
-
-          <input
-            type="date"
-            name="from"
-            value={draft.from}
-            max={draft.to || undefined}
-            onChange={changeFilter}
-          />
-        </label>
-
-        <label>
-          Competência final
-
-          <input
-            type="date"
-            name="to"
-            value={draft.to}
-            min={draft.from || undefined}
-            onChange={changeFilter}
-          />
-        </label>
-
-        <div className="payables-filter-actions">
-          <button type="submit">
-            <Search size={17} />
-            Buscar
-          </button>
-
-          <button
-            type="button"
-            className="secondary"
-            onClick={clearFilters}
-          >
-            Limpar
-          </button>
-
-          <button
-            type="button"
-            className="secondary"
-            disabled={loading}
-            aria-label="Atualizar despesas"
-            onClick={() => setRevision(value => value + 1)}
-          >
-            <RefreshCw size={17} />
-          </button>
-        </div>
-      </form>
-
-      {/* Indicadores */}
-
-      <Indicators summary={summary} />
+      {toolbar}
 
       {error && (
-        <p
-          className="financial-feedback error"
-          role="alert"
-        >
-          {error}
-        </p>
+        <p className="financial-feedback error" role="alert">{error}</p>
       )}
 
       {paymentFeedback && (
-        <p className="financial-feedback error" role="alert">
-            {paymentFeedback}
-        </p>
-        )}
+        <p className="financial-feedback error" role="alert">{paymentFeedback}</p>
+      )}
 
-        {canPay && pendingPayment && (
+      {canPay && pendingPayment && (
         <div className="receivables-selection">
-            <span>Existe um pagamento com resultado não confirmado.</span>
-
-            <button
-            type="button"
-            onClick={() => setModal('pay')}
-            >
-            Retomar pagamento
-            </button>
+          <span>Existe um pagamento com resultado não confirmado.</span>
+          <button type="button" onClick={() => setModal('pay')}>Retomar pagamento</button>
         </div>
-        )}
+      )}
 
-        {canPay && !pendingPayment && selectedPayables.length > 0 && (
-        <div className="receivables-selection">
-            <strong>
-            {selectedPayables.length} despesa(s) selecionada(s)
-            </strong>
+      <ResumoContas
+        label="Total a pagar"
+        amount={summary?.totalOutstandingAmount}
+        overdueAmount={summary?.overdueOutstandingAmount}
+        loading={loading && !summary}
+      />
 
-            <button
-            type="button"
-            onClick={() => startPayment(selectedPayables)}
-            >
-            <Wallet size={17} />
-            Pagar selecionadas
-            </button>
-        </div>
-        )}
-
-      {/* Lista */}
-
-      <section
-        className="payables-list"
-        aria-busy={loading}
+      <BuscaContas
+        placeholder="Buscar despesa, favorecido ou categoria"
+        value={draft.search}
+        onChange={changeFilter}
+        onSubmit={applyFilters}
+        onClear={clearFilters}
+        onRefresh={() => setRevision(value => value + 1)}
+        open={advanced}
+        onToggle={() => setAdvanced(value => !value)}
+        activeCount={[filters.from, filters.to].filter(Boolean).length}
+        busy={loading}
       >
-        {loading ? (
-          <p className="financial-empty" role="status">
-            Carregando despesas...
-          </p>
-        ) : !error && payables.length === 0 ? (
-          <p className="financial-empty">
-            Nenhuma despesa encontrada.
-          </p>
-        ) : !error && (
-          <table className="payables-table">
-            <thead>
-              <tr>
-                <th>Despesa</th>
-                <th>Vencimento</th>
-                <th>Valor original</th>
-                <th>Pago</th>
-                <th>Saldo</th>
-                <th>Situação</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
+        <div className="financial-fields-grid">
+          <CampoInput label="Competência inicial" name="from" type="date" value={draft.from} max={draft.to || undefined} onChange={changeFilter} />
+          <CampoInput label="Competência final" name="to" type="date" value={draft.to} min={draft.from || undefined} onChange={changeFilter} />
+        </div>
+      </BuscaContas>
 
-            <tbody>
-              {payables.map(payable => (
-                <tr key={payable.id}>
-                  <td data-label="Despesa">
-                    {canPay && !pendingPayment && isPayable(payable) && (
-                        <input
-                            className="expense-checkbox"
-                            type="checkbox"
-                            aria-label={`Selecionar ${payable.description}`}
-                            checked={selectedIds.includes(payable.id)}
-                            onChange={event => {
-                            const checked = event.target.checked;
+      <FiltroSituacao
+        options={statusOptions.map(({ countKey, ...option }) => ({ ...option, count: summary?.[countKey] }))}
+        value={filters.status}
+        onChange={changeStatus}
+      />
 
-                            setSelectedIds(current => checked
-                                ? [...current, payable.id]
-                                : current.filter(id => id !== payable.id)
-                            );
-                            }}
-                        />
-                        )}
-                    <strong>{payable.description}</strong>
+      <ListaContas
+        label="Lista de despesas"
+        items={payables}
+        loading={loading}
+        error={Boolean(error)}
+        emptyTitle="Nenhuma despesa encontrada"
+        emptyText={filters.status === 'OPEN' ? 'Não há nada a pagar com estes filtros.' : 'Troque a situação ou ajuste os filtros.'}
+        describe={payable => ({
+          title: payable.description,
+          subtitle: [payable.beneficiary, payable.category?.name].filter(Boolean).join(' · '),
+        })}
+        settledLabel="pago"
+        actionLabel="Pagar"
+        canAct={canAct}
+        onAction={payable => startPayment([payable])}
+        onDetails={payable => {
+          setSelectedPayable(payable);
+          setModal('details');
+        }}
+        selectedIds={selectedIds}
+        onSelect={canPay && !pendingPayment ? selectPayable : undefined}
+        page={page}
+        hasMore={hasMore}
+        onPage={setPage}
+      />
 
-                    <small>
-                      {payable.category?.name}
-                    </small>
-
-                    {payable.beneficiary && (
-                      <small>{payable.beneficiary}</small>
-                    )}
-                  </td>
-
-                  <td data-label="Vencimento">
-                    {payable.dueDate
-                      ? formatDateOnly(payable.dueDate)
-                      : '—'}
-                  </td>
-
-                  <td data-label="Valor original">
-                    {formatCurrency(payable.amount)}
-                  </td>
-
-                  <td data-label="Pago">
-                    {formatCurrency(payable.paidAmount)}
-                  </td>
-
-                  <td data-label="Saldo">
-                    <strong>
-                      {formatCurrency(payable.outstandingAmount)}
-                    </strong>
-                  </td>
-
-                    <td data-label="Situação">
-                    <PayableStatus payable={payable} />
-                    </td>
-
-                    <td data-label="Ações">
-                        {canPay && !pendingPayment && isPayable(payable) && (
-                        <button
-                            type="button"
-                            onClick={() => startPayment([payable])}
-                        >
-                            <Wallet size={16} />
-                            Pagar
-                        </button>
-                        )}
-                    <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => {
-                        setSelectedPayable(payable);
-                        setModal('details');
-                        }}
-                    >
-                        <Eye size={16} />
-                        Detalhes
-                    </button>
-                    </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-
-        {!error && (
-          <PaginacaoLista
-            page={page}
-            hasMore={hasMore}
-            loading={loading}
-            onPageChange={setPage}
-          />
-        )}
-
-        </section>
+      {canPay && !pendingPayment && selectedPayables.length > 0 && (
+        <BarraSelecao count={selectedPayables.length} singular="despesa selecionada" plural="despesas selecionadas" total={selectedTotal}>
+          <button type="button" className="secondary" onClick={() => setSelectedIds([])}>Limpar</button>
+          <button type="button" onClick={() => startPayment(selectedPayables)}><Wallet size={17} aria-hidden="true" /> Pagar</button>
+        </BarraSelecao>
+      )}
 
         {(modal === 'create' || modal === 'edit') && (
         <CadastroDespesa

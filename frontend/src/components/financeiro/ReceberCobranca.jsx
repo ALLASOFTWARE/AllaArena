@@ -14,6 +14,7 @@ import pagamentoService from '../../services/pagamentoService.js';
 
 import CampoInput from '../CampoInput.jsx';
 import CampoSelect from '../CampoSelect.jsx';
+import FormasPagamento from './FormasPagamento.jsx';
 
 import {
   moneyToDecimal,
@@ -771,33 +772,27 @@ export default function ReceberCobranca({
             />
           )}
 
-          <div className="payment-method-fields">
-            <CampoSelect
-              label="Forma de pagamento"
-              value={method}
-              onChange={event => changeMethod(event.target.value)}
-              options={Object.entries(paymentMethodLabel).map(
-                ([value, label]) => ({ value, label })
-              )}
+          <FormasPagamento
+            value={method}
+            onChange={changeMethod}
+            disabled={busy}
+          />
+
+          {method === 'CASH' && (
+            <CampoInput
+              label="Valor entregue (R$)"
+              value={tendered ?? amount.replace('.', ',')}
+              onChange={event => {
+                setTendered(event.target.value);
+                setError('');
+              }}
+              error={calculation.cashError}
+              inputMode="decimal"
+              placeholder="0,00"
+              required
               disabled={busy}
             />
-
-            {method === 'CASH' && (
-              <CampoInput
-                label="Valor entregue (R$)"
-                value={tendered ?? amount}
-                onChange={event => {
-                  setTendered(event.target.value);
-                  setError('');
-                }}
-                error={calculation.cashError}
-                inputMode="decimal"
-                placeholder="0,00"
-                required
-                disabled={busy}
-              />
-            )}
-          </div>
+          )}
 
           <CampoInput
             label="Observação (opcional)"
