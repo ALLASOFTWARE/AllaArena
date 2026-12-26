@@ -1,31 +1,40 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowLeft, UserRound, Wallet, Plus, RefreshCw, Pencil,
-  CalendarDays, Clock, AlertCircle,
-} from 'lucide-react';
+import { AlertCircle, ArrowLeft, Pencil, Plus, RefreshCw, Wallet } from 'lucide-react';
 
 import { arenaPaths } from '../routes/paths.js';
 import { hasPermission } from '../utils/permissoes.js';
 import {
-  formatCurrency, formatDateOnly, financialError, moneyToDecimal,
+  chargeCategoryLabel, formatCurrency, formatDateOnly, financialError, moneyToDecimal,
 } from '../utils/financeiro.js';
+import { formatCpf, formatPhone } from '../utils/clientes.js';
 
 import clienteService from '../services/clienteService.js';
 import cobrancaService from '../services/cobrancaService.js';
 
 import CampoInput from '../components/CampoInput.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import FormCliente from '../components/clientes/FormCliente.jsx';
 import CadastroCobranca from '../components/financeiro/CadastroCobranca.jsx';
 import CancelarCobranca from '../components/financeiro/CancelarCobranca.jsx';
 import DetalhesCobranca from '../components/financeiro/DetalhesCobranca.jsx';
 import HistoricoRecebimentos from '../components/financeiro/HistoricoRecebimentos.jsx';
 import ReceberCobranca, { readPendingPayment } from '../components/financeiro/ReceberCobranca.jsx';
 import ModalFinanceiro from '../components/financeiro/ModalFinanceiro.jsx';
-import TabelaCobrancas from '../components/financeiro/TabelaCobrancas.jsx';
+import ListaContas, { BarraSelecao, FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
 
 import '../components/financeiro/financeiro.css';
+import './Clientes.css';
 import './FichaCliente.css';
+
+const statusOptions = [
+  { value: 'OPEN', label: 'Em aberto', countKey: 'openCount' },
+  { value: 'OVERDUE', label: 'Vencidas', countKey: 'overdueCount' },
+  { value: 'PARTIAL', label: 'Parciais', countKey: 'partialCount' },
+  { value: 'PAID', label: 'Quitadas', countKey: 'paidCount' },
+  { value: 'CANCELED', label: 'Canceladas', countKey: 'canceledCount' },
+  { value: 'ALL', label: 'Todas', countKey: 'totalCount' },
+];
 
 function moneyCents(value) {
   const [whole, fraction] = moneyToDecimal(String(value)).split('.');
@@ -53,35 +62,33 @@ function sumSelected(items) {
   return `${total / 100n}.${String(total % 100n).padStart(2, '0')}`;
 }
 
-function ClientIndicators({ client, summary, loading, error, onEditLimit, canWrite }) {
-  const fields = [
-    { label: 'Fiado em aberto', value: summary?.nonMonthlyOutstandingAmount, icon: Wallet, tone: 'debt' },
-    { label: 'Mensalidades em aberto', value: summary?.monthlyOutstandingAmount, icon: CalendarDays, tone: 'monthly' },
-    { label: 'Total a receber', value: summary?.outstandingAmount, icon: Clock, tone: 'total' },
-  ];
+// O total vem primeiro; fiado e mensalidades explicam de onde ele vem.
+function ResumoCliente({ client, summary, loading, error, onEditLimit, canWrite, disabled }) {
+  const money = value => (loading || error ? '—' : formatCurrency(value));
+  const overdue = !loading && !error && positiveBalance(summary?.overdueAmount);
 
   return (
-    <div className="client-indicators" aria-label="Resumo financeiro" aria-busy={loading}>
-      {fields.map(({ label, value, icon: Icon, tone }) => (
-        <div key={tone} className={`client-indicator client-indicator--${tone}`}>
-          <div>
-            <span>{label}</span>
-            <strong>{loading || error ? '—' : formatCurrency(value)}</strong>
-          </div>
-          <span className="client-indicator-icon" aria-hidden="true"><Icon size={18} /></span>
-        </div>
-      ))}
-      <div className="client-indicator client-indicator--limit">
-        <div>
-          <span>Limite de fiado</span>
-          <strong>{client.creditLimit == null ? 'Sem limite' : formatCurrency(client.creditLimit)}</strong>
-        </div>
-        {canWrite && (
-          <button type="button" className="client-limit-edit secondary" aria-label="Editar limite de fiado" onClick={onEditLimit}>
-            <Pencil size={17} />
-          </button>
-        )}
+    <div className="bill-summary client-summary" role="region" aria-label="Resumo financeiro" aria-busy={loading}>
+      <div>
+        <span>Total a receber</span>
+        <strong>{money(summary?.outstandingAmount)}</strong>
+        {overdue && <span className="client-overdue"><AlertCircle size={15} aria-hidden="true" /> {formatCurrency(summary.overdueAmount)} já venceram</span>}
       </div>
+      <dl>
+        <div><dt>Fiado</dt><dd>{money(summary?.nonMonthlyOutstandingAmount)}</dd></div>
+        <div><dt>Mensalidades</dt><dd>{money(summary?.monthlyOutstandingAmount)}</dd></div>
+        <div>
+          <dt>Limite de fiado</dt>
+          <dd>
+            {client.creditLimit == null ? 'Sem limite' : formatCurrency(client.creditLimit)}
+            {canWrite && (
+              <button type="button" className="client-limit-edit" aria-label="Editar limite de fiado" disabled={disabled} onClick={onEditLimit}>
+                <Pencil size={15} />
+              </button>
+            )}
+          </dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -117,6 +124,7 @@ export default function FichaCliente({ clientId, user, csrf }) {
   const [lastPayment, setLastPayment] = useState(null);
   const [paymentCharges, setPaymentCharges] = useState([]);
   const [pending, setPending] = useState(() => Boolean(readPendingPayment(user)));
+  const [editing, setEditing] = useState(false);
   const [limitEditing, setLimitEditing] = useState(false);
   const [limit, setLimit] = useState('');
   const [saving, setSaving] = useState(false);
@@ -293,7 +301,7 @@ export default function FichaCliente({ clientId, user, csrf }) {
     setMessage({ type: 'success', text: 'Pagamento confirmado.' });
   }
 
-  async function mutate(operation, text) {
+  async function mutate(operation, text, inline = false) {
     if (savingRef.current || !client || clientError) return false;
 
     savingRef.current = true;
@@ -304,13 +312,17 @@ export default function FichaCliente({ clientId, user, csrf }) {
       setShowCreate(false);
       setCancelTarget(null);
       setLimitEditing(false);
+      setEditing(false);
       setMessage({ type: 'success', text });
       setSelected([]);
       setPage(1);
       setRevision(value => value + 1);
       return true;
     } catch (error) {
-      setModalError(financialError(error, 'Não foi possível concluir a operação. Confira os dados.'));
+      const text = financialError(error, 'Não foi possível concluir a operação. Confira os dados.');
+      setModalError(text);
+      // A mudança de situação não abre janela: o erro aparece na própria ficha.
+      if (inline) setMessage({ type: 'error', text });
       return false;
     } finally {
       savingRef.current = false;
@@ -328,10 +340,34 @@ export default function FichaCliente({ clientId, user, csrf }) {
     return mutate(() => cobrancaService.cancel(id, data, csrf), 'Cobrança cancelada.');
   }
 
+  function startEdit() {
+    if (!canWrite || blocked) return;
+    setModalError('');
+    setEditing(true);
+  }
+
+  function saveClient(data) {
+    if (!canWrite) return false;
+    return mutate(async () => {
+      try {
+        await clienteService.update(clientId, data, csrf);
+      } catch (error) {
+        if (error.detail === 'Dados inválidos') error.detail = 'Confira os dados. O CPF e a data de nascimento precisam ser válidos.';
+        throw error;
+      }
+    }, 'Cadastro atualizado.');
+  }
+
+  function toggleActive() {
+    if (!canWrite || blocked) return;
+    mutate(() => clienteService.changeStatus(clientId, !client.active, csrf),
+      client.active ? 'Cliente inativado.' : 'Cliente ativado.', true);
+  }
+
   function startLimitEdit() {
     if (!canWrite || blocked) return;
     setModalError('');
-    setLimit(client.creditLimit == null ? '' : String(client.creditLimit));
+    setLimit(client.creditLimit == null ? '' : String(client.creditLimit).replace('.', ','));
     setLimitEditing(true);
   }
 
@@ -351,23 +387,35 @@ export default function FichaCliente({ clientId, user, csrf }) {
   const hasFinancialAccess = canReadCharges || canReadPayments;
   const canPaySelected = canReceive && canReadCash && !pending;
   const canPayAll = canPaySelected && !summaryLoading && !summaryError && positiveBalance(summary?.outstandingAmount);
+  const canCancelCharge = charge => canCancel &&
+    charge.status === 'ACTIVE' &&
+    charge.paidAmount === '0.00' &&
+    charge.originKind === 'MANUAL';
+  const canAct = charge => canPaySelected && isReceivable(charge, clientId);
   const effectiveTab = tab === 'charges' && !canReadCharges ? 'payments' : tab;
 
   return (
     <div className="client-profile financial-page">
       <div className="client-profile-top">
         <Link className="client-back" to={arenaPaths.clients}>
-          <ArrowLeft size={18} /> Voltar aos clientes
+          <ArrowLeft size={18} aria-hidden="true" /> Todos os clientes
         </Link>
-        <button
-          type="button"
-          className="secondary client-refresh"
-          disabled={clientLoading || saving || syncing || Boolean(receiveTarget)}
-          onClick={refresh}
-          aria-label="Atualizar ficha"
-        >
-          <RefreshCw size={17} /> <span>Atualizar</span>
-        </button>
+        <div>
+          {client && canWrite && (
+            <button type="button" className="secondary" disabled={blocked} onClick={startEdit}>
+              <Pencil size={16} aria-hidden="true" /> Editar
+            </button>
+          )}
+          <button
+            type="button"
+            className="secondary bill-icon-button"
+            disabled={clientLoading || saving || syncing || Boolean(receiveTarget)}
+            onClick={refresh}
+            aria-label="Atualizar ficha"
+          >
+            <RefreshCw size={17} />
+          </button>
+        </div>
       </div>
 
       {!client ? (
@@ -379,15 +427,12 @@ export default function FichaCliente({ clientId, user, csrf }) {
       ) : (
         <>
           <div className="client-profile-panel client-profile-header">
-            <div className="client-identity">
-              <div className="client-profile-avatar" aria-hidden="true"><UserRound size={25} /></div>
-              <div>
-                <div className="client-profile-name">
-                  <h2>{client.name}</h2>
-                  <StatusBadge status={client.active} />
-                </div>
-                <p>{client.phone || 'Telefone não informado'}</p>
+            <div>
+              <div className="client-profile-name">
+                <h2>{client.name}</h2>
+                {!client.active && <StatusBadge status={false} />}
               </div>
+              <p>{formatPhone(client.phone) || 'Telefone não informado'}</p>
             </div>
             <div className="client-profile-actions">
               {canCreate && client.active && (
@@ -404,14 +449,17 @@ export default function FichaCliente({ clientId, user, csrf }) {
             <details className="client-personal-data">
               <summary>Dados cadastrais</summary>
               <dl>
-                <div><dt>Telefone</dt><dd>{client.phone || '—'}</dd></div>
-                <div><dt>CPF</dt><dd>{client.cpf || '—'}</dd></div>
+                <div><dt>Telefone</dt><dd>{formatPhone(client.phone) || '—'}</dd></div>
+                <div><dt>CPF</dt><dd>{formatCpf(client.cpf) || '—'}</dd></div>
                 <div><dt>Nascimento</dt><dd>{formatDateOnly(client.birthDate)}</dd></div>
                 <div><dt>Limite de fiado</dt><dd>{client.creditLimit == null ? 'Sem limite' : formatCurrency(client.creditLimit)}</dd></div>
                 {client.notes && <div className="client-notes"><dt>Observações</dt><dd>{client.notes}</dd></div>}
               </dl>
-              {!canReadCharges && canWrite && (
-                <button type="button" className="secondary" disabled={blocked} onClick={startLimitEdit}><Pencil size={16} /> Editar limite de fiado</button>
+              {canWrite && (
+                <div className="financial-actions">
+                  {!canReadCharges && <button type="button" className="secondary" disabled={blocked} onClick={startLimitEdit}><Pencil size={16} aria-hidden="true" /> Editar limite de fiado</button>}
+                  <button type="button" className="secondary" disabled={blocked} onClick={toggleActive}>{client.active ? 'Inativar cliente' : 'Ativar cliente'}</button>
+                </div>
               )}
             </details>
           </div>
@@ -431,13 +479,14 @@ export default function FichaCliente({ clientId, user, csrf }) {
 
           {canReadCharges && (
             <>
-              <ClientIndicators
+              <ResumoCliente
                 client={client}
                 summary={summary}
                 loading={summaryLoading}
                 error={summaryError}
                 onEditLimit={startLimitEdit}
-                canWrite={canWrite && !blocked}
+                canWrite={canWrite}
+                disabled={blocked}
               />
               {summaryError && <p className="client-inline-error" role="alert">{summaryError} Use Atualizar para tentar novamente.</p>}
               {canReceive && !canReadCash && <p className="client-inline-error">Para receber, é necessária a permissão de consulta do caixa.</p>}
@@ -461,45 +510,38 @@ export default function FichaCliente({ clientId, user, csrf }) {
 
               {effectiveTab === 'charges' && canReadCharges && (
                 <>
-                  <div className="client-charge-filter">
-                    <label htmlFor="client-charge-status">Situação das cobranças</label>
-                    <select id="client-charge-status" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
-                      <option value="ALL">Todas</option>
-                      <option value="OPEN">Em aberto</option>
-                      <option value="OVERDUE">Vencidas</option>
-                      <option value="PARTIAL">Parciais</option>
-                      <option value="PAID">Quitadas</option>
-                      <option value="CANCELED">Canceladas</option>
-                    </select>
-                  </div>
+                  <FiltroSituacao
+                    options={statusOptions.map(({ countKey, ...option }) => ({ ...option, count: summary?.[countKey] }))}
+                    value={status}
+                    onChange={value => { setStatus(value); setPage(1); }}
+                  />
                   {chargesError && <p className="client-inline-error" role="alert">{chargesError}</p>}
-                  {!!selected.length && canPaySelected && (
-                    <div className="receivables-selection">
-                      <div>
-                        <strong>{selected.length} {selected.length === 1 ? 'cobrança' : 'cobranças'}</strong>
-                        <span>Saldo selecionado: {formatCurrency(sumSelected(selected))}</span>
-                      </div>
-                      <div className="receivables-selection-actions">
-                        <button type="button" className="secondary" disabled={blocked} onClick={() => setSelected([])}>Limpar</button>
-                        <button type="button" disabled={blocked || loading} onClick={() => openSelectedReceipt(selected)}><Wallet size={17} /> Receber selecionadas</button>
-                      </div>
-                    </div>
-                  )}
-                  <TabelaCobrancas
-                    charges={charges}
-                    selected={selected}
-                    canReceive={canPaySelected}
-                    canCancel={canCancel}
-                    disabled={blocked || loading}
+                  <ListaContas
+                    label="Cobranças do cliente"
+                    items={charges}
                     loading={loading}
+                    error={Boolean(chargesError)}
+                    emptyTitle={status === 'OPEN' ? 'Nada em aberto' : 'Nenhuma cobrança nesta situação'}
+                    emptyText={status === 'OPEN' ? 'Este cliente não tem cobranças a pagar.' : 'Troque a situação para ver as demais.'}
+                    describe={charge => ({ title: charge.description, subtitle: chargeCategoryLabel[charge.category] })}
+                    settledLabel="recebido"
+                    actionLabel="Receber"
+                    canAct={canAct}
+                    onAction={charge => openSelectedReceipt([charge])}
+                    onDetails={setDetails}
+                    selectedIds={selected.map(item => item.id)}
+                    onSelect={canPaySelected ? selectCharge : undefined}
+                    disabled={blocked || loading}
                     page={page}
                     hasMore={hasMore}
                     onPage={setPage}
-                    onSelect={selectCharge}
-                    onDetails={setDetails}
-                    onCancel={charge => { setModalError(''); setCancelTarget(charge); }}
-                    onReceive={charge => openSelectedReceipt([charge])}
                   />
+                  {selected.length > 0 && canPaySelected && (
+                    <BarraSelecao count={selected.length} singular="cobrança selecionada" plural="cobranças selecionadas" total={sumSelected(selected)}>
+                      <button type="button" className="secondary" disabled={blocked} onClick={() => setSelected([])}>Limpar</button>
+                      <button type="button" disabled={blocked || loading} onClick={() => openSelectedReceipt(selected)}><Wallet size={17} aria-hidden="true" /> {syncing ? 'Atualizando...' : 'Receber'}</button>
+                    </BarraSelecao>
+                  )}
                 </>
               )}
 
@@ -546,7 +588,12 @@ export default function FichaCliente({ clientId, user, csrf }) {
 
           {details && (
             <ModalFinanceiro label="Detalhes da cobrança" onClose={() => setDetails(null)}>
-              <DetalhesCobranca charge={details} onClose={() => setDetails(null)} />
+              <DetalhesCobranca
+                charge={details}
+                onClose={() => setDetails(null)}
+                onCancel={canCancelCharge(details) && !blocked ? () => { setModalError(''); setCancelTarget(details); setDetails(null); } : undefined}
+                onReceive={canAct(details) && !blocked ? () => { setDetails(null); openSelectedReceipt([details]); } : undefined}
+              />
             </ModalFinanceiro>
           )}
 
@@ -563,6 +610,10 @@ export default function FichaCliente({ clientId, user, csrf }) {
                 onResult={receiptResult}
               />
             </ModalFinanceiro>
+          )}
+
+          {editing && canWrite && (
+            <FormCliente client={client} busy={saving} error={modalError} onSave={saveClient} onClose={() => setEditing(false)} />
           )}
 
           {limitEditing && canWrite && (

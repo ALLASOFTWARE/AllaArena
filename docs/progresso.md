@@ -712,3 +712,15 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Falha de consulta não aparece mais como lista vazia. Removido um cabeçalho de tabela solto no formulário de filtros de Contas a pagar.
 - Regras financeiras, API, banco, permissões e dependências sem alteração.
 - Pendente: homologação da Laura e teste em aparelho físico.
+
+### 26/12/2026 — Interface: Clientes, ficha do cliente e Estoque
+
+- Clientes: a linha inteira abre a ficha. A situação só aparece quando o cliente está inativo. A busca aceita telefone e CPF com pontuação.
+- Editar, inativar e dados cadastrais ficam na ficha, em vez de um menu em cada linha da lista.
+- Cadastro: erros apontados no próprio campo e limite de fiado digitado com vírgula. O servidor continua validando tudo.
+- Ficha: total a receber em destaque, com o valor vencido, fiado, mensalidades e limite ao lado. As cobranças usam a mesma lista de Contas a receber.
+- Estoque: botões Todos, Para repor e Negativos (filtros que a API já oferecia), saldo e alerta por linha e detalhes ao tocar no produto. O aviso só aparece quando há problema.
+- Movimentação com Entrada, Saída e Contagem à vista. A regra para estoque insuficiente aparece escrita abaixo da lista.
+- Falha de consulta em Clientes não aparece mais como lista vazia.
+- Regras, API, banco, permissões e dependências sem alteração. `TabelaCobrancas.jsx` ficou sem uso e foi mantido até a branch do Day Use ser integrada.
+- Pendente: homologação da Laura e teste em aparelho físico.
