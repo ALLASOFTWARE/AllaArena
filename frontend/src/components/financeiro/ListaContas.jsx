@@ -73,10 +73,12 @@ export function BuscaContas({
         />
         <button type="submit" aria-label="Buscar" disabled={busy}><Search size={18} /></button>
       </div>
-      <button type="button" className="secondary" aria-expanded={open} onClick={onToggle}>
-        <SlidersHorizontal size={17} aria-hidden="true" />
-        Filtros{activeCount > 0 && ` (${activeCount})`}
-      </button>
+      {onToggle && (
+        <button type="button" className="secondary" aria-expanded={open} onClick={onToggle}>
+          <SlidersHorizontal size={17} aria-hidden="true" />
+          Filtros{activeCount > 0 && ` (${activeCount})`}
+        </button>
+      )}
       <button type="button" className="secondary bill-icon-button" aria-label="Atualizar" disabled={busy} onClick={onRefresh}>
         <RefreshCw size={17} />
       </button>

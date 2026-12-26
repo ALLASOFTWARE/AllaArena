@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Plus, Search, RefreshCw, Pencil,
-  Power, ClipboardList, SlidersHorizontal,
-} from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 
 import Modal from '../components/Modal.jsx';
-import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import CampoSelect from '../components/CampoSelect.jsx';
+import ListaCadastros, { DetalhesCadastro } from '../components/cadastros/ListaCadastros.jsx';
+import { BuscaContas, FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
+import { EscolhaOpcoes } from '../components/financeiro/FormasPagamento.jsx';
 import service from '../services/aulaService.js';
 import { hasPermission } from '../utils/permissoes.js';
-import { financialError } from '../utils/financeiro.js';
+import { financialError, formatCurrency } from '../utils/financeiro.js';
 
 function normalizeMoney(value) {
   const clean = value.trim().replace(',', '.');
@@ -26,14 +26,19 @@ function normalizeMoney(value) {
   return integer + '.' + decimal;
 }
 
-function formatMoney(value) {
-  const [whole, decimal = '00'] = String(value).split('.');
-  return 'R$ ' + whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-    + ',' + decimal.padEnd(2, '0');
-}
+const statusOptions = [
+  { value: 'ACTIVE', label: 'Ativos' },
+  { value: 'INACTIVE', label: 'Inativos' },
+  { value: 'ALL', label: 'Todos' },
+];
+
+const billingOptions = [
+  { value: 'MONTHLY', label: 'Mensal' },
+  { value: 'PER_CLASS', label: 'Por aula' },
+];
 
 function billingLabel(kind) {
-  return kind === 'MONTHLY' ? 'Mensal' : 'Por aula';
+  return kind === 'MONTHLY' ? 'por mês' : 'por aula';
 }
 
 function planData(plan) {
@@ -111,14 +116,13 @@ function PlanForm({ plan, busy, error, onSave, onClose }) {
           onChange={e => setName(e.target.value)}/>
       </label>
 
-      <label>
-        Forma de cobrança
-        <select value={billingKind} disabled={busy}
-          onChange={e => setBillingKind(e.target.value)}>
-          <option value="MONTHLY">Mensal</option>
-          <option value="PER_CLASS">Por aula</option>
-        </select>
-      </label>
+      <EscolhaOpcoes
+        label="Forma de cobrança"
+        options={billingOptions}
+        value={billingKind}
+        disabled={busy}
+        onChange={setBillingKind}
+      />
 
       <label>
         {billingKind === 'MONTHLY'
@@ -167,52 +171,7 @@ function PlanForm({ plan, busy, error, onSave, onClose }) {
   </Modal>;
 }
 
-function PlanCard({ plan, busy, canManage, onEdit, onStatus }) {
-  return <article className="lessons-card">
-    <div className="lessons-card-header">
-      <div className="lessons-avatar">
-        <ClipboardList size={21}/>
-      </div>
-
-      <div className="lessons-card-name">
-        <h3>{plan.name}</h3>
-        <span className={
-          'lessons-status ' + (plan.active ? 'active' : 'inactive')
-        }>
-          {plan.active ? 'Ativo' : 'Inativo'}
-        </span>
-      </div>
-    </div>
-
-    <div className="lessons-plan-value">
-      <strong>{formatMoney(plan.amount)}</strong>
-      <span>{billingLabel(plan.billingKind)}</span>
-    </div>
-
-    {plan.billingKind === 'MONTHLY' &&
-      <p className="lessons-note">
-        Vencimento: dia {plan.dueDay}
-      </p>}
-
-    {plan.description &&
-      <p className="lessons-note">{plan.description}</p>}
-
-    {canManage && <div className="lessons-card-actions">
-      <button type="button" className="secondary"
-        disabled={busy} onClick={() => onEdit(plan)}>
-        <Pencil size={16}/> Editar
-      </button>
-
-      <button type="button" className="secondary"
-        disabled={busy} onClick={() => onStatus(plan)}>
-        <Power size={16}/>
-        {plan.active ? 'Inativar' : 'Reativar'}
-      </button>
-    </div>}
-  </article>;
-}
-
-export default function AulaPlanos({ user, csrf }) {
+export default function AulaPlanos({ user, csrf, abas }) {
   const canManage = hasPermission(user, 'lessons.manage');
 
   const [draft, setDraft] = useState('');
@@ -228,6 +187,7 @@ export default function AulaPlanos({ user, csrf }) {
   const [loading, setLoading] = useState(true);
 
   const [modal, setModal] = useState(null);
+  const [details, setDetails] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [modalError, setModalError] = useState('');
@@ -278,6 +238,7 @@ export default function AulaPlanos({ user, csrf }) {
     setSearch('');
     setStatus('ACTIVE');
     setBillingKind('ALL');
+    setFiltersOpen(false);
     setPage(1);
     refresh();
   }
@@ -312,7 +273,7 @@ export default function AulaPlanos({ user, csrf }) {
 
       setModal(null);
       setPage(1);
-      setFeedback('Plano salvo com sucesso.');
+      setFeedback(plan ? 'Plano atualizado.' : 'Plano cadastrado.');
       refresh();
     } catch (err) {
       setModalError(financialError(err));
@@ -322,109 +283,97 @@ export default function AulaPlanos({ user, csrf }) {
     }
   }
 
-  return <div className="lessons-page">
+  return <div className="record-page lessons-page">
+    <div className="bill-toolbar">
+      {abas}
+      {canManage && <div className="bill-toolbar-actions">
+        <button type="button" disabled={busy}
+          onClick={() => openModal('create')}>
+          <Plus size={18} aria-hidden="true"/> Novo plano
+        </button>
+      </div>}
+    </div>
+
     {feedback && <p className="financial-feedback success"
       role="status">{feedback}</p>}
 
-    {error && <p className="financial-feedback error"
-      role="alert">{error}</p>}
-
-    <div className="lessons-toolbar">
-      <h2>Planos de aulas</h2>
-
-      <div className="lessons-toolbar-actions">
-        <button type="button" className="secondary"
-          disabled={busy || loading} onClick={refresh}>
-          <RefreshCw size={16}/> Atualizar
-        </button>
-
-        {canManage && <button type="button"
-          disabled={busy} onClick={() => openModal('create')}>
-          <Plus size={16}/> Novo plano
-        </button>}
-      </div>
-    </div>
-
-    <section className="lessons-filter">
-      <form className="lessons-search" onSubmit={e => {
+    <BuscaContas
+      placeholder="Buscar plano"
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onSubmit={e => {
         e.preventDefault();
         setSearch(draft.trim());
         setPage(1);
+        setFiltersOpen(false);
         refresh();
-      }}>
-        <input aria-label="Buscar plano"
-          placeholder="Nome do plano"
-          value={draft} maxLength={120}
-          onChange={e => setDraft(e.target.value)}/>
-
-        <button type="submit">
-          <Search size={16}/> Buscar
-        </button>
-
-        <button type="button" className="secondary"
-          aria-expanded={filtersOpen}
-          aria-controls="lesson-plans-filter-options"
-          onClick={() => setFiltersOpen(v => !v)}>
-          <SlidersHorizontal size={16}/> Filtros
-        </button>
-      </form>
-
-      <div id="lesson-plans-filter-options"
-        className="lessons-filter-options"
-        hidden={!filtersOpen}>
-
-        <label>
-          Situação
-          <select value={status} onChange={e => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}>
-            <option value="ACTIVE">Ativos</option>
-            <option value="INACTIVE">Inativos</option>
-            <option value="ALL">Todos</option>
-          </select>
-        </label>
-
-        <label>
-          Cobrança
-          <select value={billingKind} onChange={e => {
-            setBillingKind(e.target.value);
-            setPage(1);
-          }}>
-            <option value="ALL">Todas</option>
-            <option value="MONTHLY">Mensal</option>
-            <option value="PER_CLASS">Por aula</option>
-          </select>
-        </label>
-
-        <button type="button" className="secondary"
-          onClick={clearFilters}>Limpar</button>
+      }}
+      onClear={clearFilters}
+      onRefresh={refresh}
+      busy={busy}
+      open={filtersOpen}
+      onToggle={() => setFiltersOpen(v => !v)}
+      activeCount={billingKind === 'ALL' ? 0 : 1}
+    >
+      <div className="financial-fields-grid">
+        <CampoSelect
+          label="Forma de cobrança"
+          placeholder=""
+          value={billingKind}
+          onChange={e => { setBillingKind(e.target.value); setPage(1); }}
+          options={[{ value: 'ALL', label: 'Todas' }, ...billingOptions]}
+        />
       </div>
-    </section>
+    </BuscaContas>
 
-    {loading
-      ? <p className="lessons-empty">Carregando...</p>
-      : !error && !rows.length
-        ? <p className="lessons-empty">
-            Nenhum plano encontrado.
-          </p>
-        : <div className="lessons-grid">
-            {rows.map(plan => <PlanCard
-              key={plan.id}
-              plan={plan}
-              busy={busy}
-              canManage={canManage}
-              onEdit={p => openModal('edit', p)}
-              onStatus={p => openModal('status', p)}
-            />)}
-          </div>}
+    <FiltroSituacao
+      options={statusOptions}
+      value={status}
+      onChange={value => { setStatus(value); setPage(1); }}
+    />
 
-    {(page > 1 || hasMore) && <PaginacaoLista
+    <ListaCadastros
+      label="Lista de planos"
+      items={rows}
+      loading={loading}
+      error={error}
+      onRetry={refresh}
+      emptyTitle="Nenhum plano encontrado"
+      emptyText="Confira a busca ou troque a situação."
+      describe={plan => ({
+        title: plan.name,
+        subtitle: plan.description || (plan.billingKind === 'MONTHLY' ? 'Cobrança mensal' : 'Cobrança por aula'),
+        badge: plan.active ? null : { label: 'Inativo' },
+        value: formatCurrency(plan.amount),
+        note: plan.billingKind === 'MONTHLY' ? `vence dia ${plan.dueDay}` : 'por aula',
+      })}
+      onOpen={setDetails}
       page={page}
       hasMore={hasMore}
-      loading={loading || busy}
-      onPageChange={setPage}
-    />}
+      onPage={setPage}
+    />
+
+    {details && <DetalhesCadastro
+      title={details.name}
+      onClose={() => setDetails(null)}
+      fields={[
+        ['Valor', `${formatCurrency(details.amount)} ${billingLabel(details.billingKind)}`],
+        ['Vencimento', details.dueDay && `Dia ${details.dueDay}`],
+        ['Situação', details.active ? 'Ativo' : 'Inativo'],
+        ['Descrição', details.description],
+      ]}
+    >
+      {canManage && <>
+        <button type="button" className="secondary"
+          onClick={() => { setDetails(null); openModal('status', details); }}>
+          {details.active ? 'Inativar' : 'Reativar'}
+        </button>
+        <button type="button"
+          onClick={() => { setDetails(null); openModal('edit', details); }}>
+          <Pencil size={16} aria-hidden="true"/> Editar
+        </button>
+      </>}
+    </DetalhesCadastro>}
 
     {modal && modal.kind !== 'status' && <PlanForm
       plan={modal.plan}
@@ -440,7 +389,7 @@ export default function AulaPlanos({ user, csrf }) {
       onClose={closeModal}
     >
       <div className="lessons-form">
-        <p>Confirma a alteração de situação de
+        <p>{modal.plan.active ? 'Inativar' : 'Reativar'}
           {' '}<strong>{modal.plan.name}</strong>?</p>
 
         <p className="lessons-note">

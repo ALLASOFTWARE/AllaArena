@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-import {
-  CalendarDays, Plus, RefreshCw, ArrowLeft,
-} from 'lucide-react';
+import { ArrowLeft, CalendarOff, Plus, RefreshCw } from 'lucide-react';
 
 import Modal from '../components/Modal.jsx';
-import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import ListaCadastros, { DetalhesCadastro } from '../components/cadastros/ListaCadastros.jsx';
+import { FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
 
 import service from '../services/aulaService.js';
 import agenda from '../services/agendaService.js';
@@ -26,6 +25,13 @@ const weekdays = [
   'Quinta-feira',
   'Sexta-feira',
   'Sábado',
+];
+
+const statusOptions = [
+  { value: 'ACTIVE', label: 'Vigentes' },
+  { value: 'ENDED', label: 'Encerrados' },
+  { value: 'CANCELED', label: 'Cancelados' },
+  { value: 'ALL', label: 'Todos' },
 ];
 
 function minutes(value, end = false) {
@@ -296,6 +302,7 @@ export default function AulaHorarios({
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
   const [editor, setEditor] = useState(null);
+  const [details, setDetails] = useState(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -309,6 +316,9 @@ export default function AulaHorarios({
   const loading = !current;
 
   const refresh = () => setRevision(v => v + 1);
+  const hours = schedule =>
+    `${timeLabel(schedule.startMinute)} às ${timeLabel(schedule.endMinute)}`;
+  const canEnd = schedule => canManage && schedule.status === 'ACTIVE';
 
   useEffect(() => {
     let active = true;
@@ -372,150 +382,84 @@ export default function AulaHorarios({
     }
   }
 
-  return <div className="lessons-page">
+  return <div className="record-page lessons-page">
+    <div className="record-back">
+      <button type="button" disabled={busy} onClick={onBack}>
+        <ArrowLeft size={18} aria-hidden="true"/> Todas as turmas
+      </button>
 
-    <div className="lessons-toolbar">
-      <h2>Horários da turma</h2>
-
-      <div className="lessons-toolbar-actions">
-        <button type="button" className="secondary"
-          disabled={busy} onClick={onBack}>
-          <ArrowLeft size={16}/> Turmas
+      <div>
+        <button type="button" className="secondary bill-icon-button"
+          aria-label="Atualizar" disabled={busy || loading} onClick={refresh}>
+          <RefreshCw size={17}/>
         </button>
 
-        <button type="button" className="secondary"
-          disabled={busy || loading} onClick={refresh}>
-          <RefreshCw size={16}/> Atualizar
-        </button>
-
-        {canManage && row.active &&
-          <button type="button" disabled={busy}
-            onClick={() => open('create')}>
-            <Plus size={16}/> Novo horário
-          </button>}
+        {canManage && row.active && <button type="button"
+          disabled={busy} onClick={() => open('create')}>
+          <Plus size={18} aria-hidden="true"/> Novo horário
+        </button>}
       </div>
     </div>
 
-    <div className="lessons-card lessons-charge-student">
-      <div className="lessons-card-header">
-        <div className="lessons-avatar">
-          <CalendarDays size={23}/>
-        </div>
-
-        <div className="lessons-card-name">
-          <h3>{row.name}</h3>
-          <p className="lessons-note">{row.modality}</p>
-        </div>
-      </div>
-
-      <dl className="lessons-class-details">
-        <div>
-          <dt>Professor</dt>
-          <dd>{row.teacher?.name ?? 'Não definido'}</dd>
-        </div>
-
-        <div>
-          <dt>Situação</dt>
-          <dd>{row.active ? 'Ativa' : 'Inativa'}</dd>
-        </div>
-      </dl>
+    <div className="record-heading">
+      <h2>Horários de {row.name}</h2>
+      <p>
+        {row.modality} · {row.teacher?.name ?? 'Sem professor'}
+        {!row.active && ' · Turma inativa'}
+      </p>
     </div>
 
     {feedback && <p className="financial-feedback success"
       role="status">{feedback}</p>}
 
-    <section className="lessons-filter">
-      <div className="lessons-filter-options">
-        <label>
-          Situação
-          <select value={status} onChange={event => {
-            setStatus(event.target.value);
-            setPage(1);
-          }}>
-            <option value="ACTIVE">Vigentes e agendados</option>
-            <option value="ENDED">Encerrados</option>
-            <option value="CANCELED">Cancelados</option>
-            <option value="ALL">Todos</option>
-          </select>
-        </label>
-      </div>
-    </section>
+    <FiltroSituacao
+      options={statusOptions}
+      value={status}
+      onChange={value => { setStatus(value); setPage(1); }}
+    />
 
-    {loading
-      ? <p className="lessons-empty">Carregando...</p>
-      : current.error
-        ? <p className="financial-feedback error"
-            role="alert">{current.error}</p>
-        : !rows.length
-          ? <p className="lessons-empty">
-              Nenhum horário encontrado.
-            </p>
-          : <div className="lessons-grid">
-              {rows.map(schedule =>
-                <article className="lessons-card" key={schedule.id}>
+    <ListaCadastros
+      label="Lista de horários"
+      items={rows}
+      loading={loading}
+      error={current?.error}
+      onRetry={refresh}
+      emptyTitle="Nenhum horário encontrado"
+      emptyText="Os horários da turma reservam a quadra toda semana."
+      describe={schedule => ({
+        title: `${weekdays[schedule.weekDay]}, ${hours(schedule)}`,
+        subtitle: schedule.court.name,
+        badge: scheduleLabel(schedule) === 'Vigente'
+          ? null
+          : { label: scheduleLabel(schedule), tone: schedule.scheduledEnd ? 'warning' : schedule.scheduledStart ? 'info' : 'neutral' },
+        note: schedule.endsOn
+          ? `até ${formatDateOnly(schedule.endsOn)}`
+          : `desde ${formatDateOnly(schedule.startsOn)}`,
+        action: canEnd(schedule) ? {
+          label: 'Encerrar', icon: CalendarOff, disabled: busy, onClick: () => open('end', schedule),
+        } : null,
+      })}
+      onOpen={setDetails}
+      page={page}
+      hasMore={Boolean(current?.data?.hasMore)}
+      onPage={setPage}
+    />
 
-                  <div className="lessons-card-header">
-                    <div className="lessons-avatar">
-                      <CalendarDays size={21}/>
-                    </div>
-
-                    <div className="lessons-card-name">
-                      <h3>{weekdays[schedule.weekDay]}</h3>
-
-                      <span className={
-                        'lessons-status ' +
-                        (schedule.status === 'ACTIVE'
-                          ? 'active' : 'inactive')
-                      }>
-                        {scheduleLabel(schedule)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="lessons-plan-value">
-                    <strong>
-                      {timeLabel(schedule.startMinute)} – {timeLabel(schedule.endMinute)}
-                    </strong>
-                  </div>
-
-                  <dl className="lessons-class-details">
-                    <div>
-                      <dt>Quadra</dt>
-                      <dd>{schedule.court.name}</dd>
-                    </div>
-                    <div>
-                      <dt>Início</dt>
-                      <dd>{formatDateOnly(schedule.startsOn)}</dd>
-                    </div>
-                    <div>
-                      <dt>Término</dt>
-                      <dd>{schedule.endsOn
-                        ? formatDateOnly(schedule.endsOn)
-                        : 'Sem término'}</dd>
-                    </div>
-                  </dl>
-
-                  {canManage && schedule.status === 'ACTIVE' &&
-                    <div className="lessons-card-actions">
-                      <button type="button" className="secondary"
-                        onClick={() => open('end', schedule)}>
-                        {schedule.scheduledEnd
-                          ? 'Alterar encerramento'
-                          : 'Encerrar horário'}
-                      </button>
-                    </div>}
-
-                </article>
-              )}
-            </div>}
-
-    {(page > 1 || current?.data?.hasMore) &&
-      <PaginacaoLista
-        page={page}
-        hasMore={!!current?.data?.hasMore}
-        loading={loading || busy}
-        onPageChange={setPage}
-      />}
+    {details && <DetalhesCadastro
+      title={`${weekdays[details.weekDay]}, ${hours(details)}`}
+      onClose={() => setDetails(null)}
+      fields={[
+        ['Quadra', details.court.name],
+        ['Situação', scheduleLabel(details)],
+        ['Início', formatDateOnly(details.startsOn)],
+        ['Término', details.endsOn ? formatDateOnly(details.endsOn) : 'Sem término'],
+      ]}
+    >
+      {canEnd(details) && <button type="button" className="record-danger"
+        onClick={() => { setDetails(null); open('end', details); }}>
+        {details.scheduledEnd ? 'Alterar encerramento' : 'Encerrar horário'}
+      </button>}
+    </DetalhesCadastro>}
 
     {editor?.kind === 'create' &&
       <ScheduleForm
