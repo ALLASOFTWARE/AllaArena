@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Pencil, RefreshCw, Search, ArrowLeftRight, History, Settings2, AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronRight, ClipboardCheck, History, Pencil, Plus, RefreshCw } from 'lucide-react';
 import Modal from '../components/Modal.jsx';
+import CampoSelect from '../components/CampoSelect.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import { EscolhaOpcoes } from '../components/financeiro/FormasPagamento.jsx';
+import { BuscaContas, FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
 import produtoService from '../services/produtoService.js';
 import { hasPermission } from '../utils/permissoes.js';
 import { formatCurrency, financialError } from '../utils/financeiro.js';
@@ -11,6 +14,16 @@ import './Produtos.css';
 
 const filtersInitial = { search: '', categoryId: '', status: 'ACTIVE', stock: 'ALL' };
 const movementLabels = { INITIAL: 'Estoque inicial', ENTRY: 'Entrada', EXIT: 'Saída', ADJUSTMENT: 'Ajuste', SALE: 'Venda', SALE_REVERSAL: 'Devolução de venda' };
+const stockOptions = [
+  { value: 'ALL', label: 'Todos' },
+  { value: 'LOW', label: 'Para repor' },
+  { value: 'NEGATIVE', label: 'Negativos' },
+];
+const movementOptions = [
+  { value: 'ENTRY', label: 'Entrada', icon: ArrowDownToLine },
+  { value: 'EXIT', label: 'Saída', icon: ArrowUpFromLine },
+  { value: 'ADJUSTMENT', label: 'Contagem', icon: ClipboardCheck },
+];
 const inputDecimal = value => String(value ?? '').replace('.', ',');
 const dateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 function formatDateTime(value) {
@@ -31,14 +44,11 @@ function readPending(user) {
 function ErrorMessage({ error }) {
   return error ? <p className="financial-feedback error" role="alert">{error}</p> : null;
 }
-function Status({ active, feminine = false }) {
-  return <span className={'stock-badge ' + (active ? 'good' : 'muted')}>{active ? (feminine ? 'Ativa' : 'Ativo') : (feminine ? 'Inativa' : 'Inativo')}</span>;
-}
 function StockStatus({ product }) {
-  if (product.negativeStock) return <span className="stock-badge danger">Estoque negativo</span>;
+  if (product.negativeStock) return <span className="stock-badge danger">Negativo</span>;
   if (stockMilli(product.stockQuantity) === 0n) return <span className="stock-badge warning">Sem estoque</span>;
   if (product.lowStock) return <span className="stock-badge warning">Estoque baixo</span>;
-  return <span className="stock-badge good">Disponível</span>;
+  return null;
 }
 function Actions({ busy, blocked = false, onClose, text = 'Salvar' }) {
   return (
@@ -187,23 +197,23 @@ function MovementForm({ product, policy, busy, error, onSave, onClose }) {
       </div>
       <form className="stock-form" onSubmit={submit}>
         <fieldset disabled={busy}>
-          <label>Tipo de movimentação
-            <select value={kind} onChange={event => { setKind(event.target.value); setQuantity(''); }}>
-              <option value="ENTRY">Entrada de estoque</option>
-              <option value="EXIT">Saída manual</option>
-              <option value="ADJUSTMENT">Ajustar estoque contado</option>
-            </select>
-          </label>
-          <label>{kind === 'ADJUSTMENT' ? 'Quantidade física contada' : 'Quantidade'} ({product.unit})
+          <EscolhaOpcoes
+            label="O que aconteceu?"
+            options={movementOptions}
+            value={kind}
+            onChange={value => { if (value !== kind) { setKind(value); setQuantity(''); } }}
+            disabled={busy}
+          />
+          <label>{kind === 'ADJUSTMENT' ? 'Quantidade contada' : kind === 'ENTRY' ? 'Quantidade que entrou' : 'Quantidade que saiu'} ({product.unit})
             <input value={quantity} onChange={event => setQuantity(event.target.value)} inputMode="decimal" placeholder="0" required/>
           </label>
-          {kind === 'ADJUSTMENT' && <p className="stock-note">Informe quanto existe fisicamente no estoque. A diferença será calculada automaticamente.</p>}
+          {kind === 'ADJUSTMENT' && <p className="stock-note">Informe quanto existe na prateleira. O sistema calcula a diferença.</p>}
           <label>Observação (opcional)
             <textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={500}/>
           </label>
           {preview && (
             <div className="stock-preview">
-              <span>Saldo previsto após a movimentação</span>
+              <span>Estoque depois desta movimentação</span>
               <strong>{formatQuantity(preview.next)} {product.unit}</strong>
               <small>O saldo final será calculado pelo servidor.</small>
             </div>
@@ -218,11 +228,38 @@ function MovementForm({ product, policy, busy, error, onSave, onClose }) {
           )}
           {preview?.unchanged && <p className="stock-note">A quantidade informada já corresponde ao saldo atual.</p>}
           {previewError && <p className="campo-erro">{previewError}</p>}
-          <p className="stock-note">Movimentações físicas não registram pagamentos nem despesas automaticamente.</p>
+          <p className="stock-note">Esta movimentação não registra pagamento nem despesa.</p>
         </fieldset>
         <ErrorMessage error={error}/>
-        <Actions busy={busy} blocked={!preview || preview.blocked || preview.unchanged} onClose={onClose} text="Confirmar movimentação"/>
+        <Actions busy={busy} blocked={!preview || preview.blocked || preview.unchanged} onClose={onClose} text="Confirmar"/>
       </form>
+    </Modal>
+  );
+}
+
+// Tudo sobre o produto e o que a pessoa pode fazer com ele.
+function ProductDetails({ product, onMove, onEdit, onHistory, onClose }) {
+  const quantity = value => `${formatQuantity(value)} ${product.unit}`;
+  const fields = [
+    ['Estoque atual', <>{quantity(product.stockQuantity)} <StockStatus product={product}/></>],
+    ['Estoque mínimo', quantity(product.minimumStock)],
+    ['Preço de venda', formatCurrency(product.salePrice)],
+    ['Categoria', product.category?.name || '—'],
+    ['Situação', product.active ? 'Ativo' : 'Inativo'],
+    ...(product.description ? [['Descrição', product.description]] : []),
+  ];
+  return (
+    <Modal title={product.name} onClose={onClose}>
+      <dl className="charge-details">
+        {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+      {(onMove || onEdit || onHistory) && (
+        <div className="financial-actions stock-dialog-actions">
+          {onHistory && <button type="button" className="secondary" onClick={onHistory}><History size={16} aria-hidden="true"/> Histórico</button>}
+          {onEdit && <button type="button" className="secondary" onClick={onEdit}><Pencil size={16} aria-hidden="true"/> Editar</button>}
+          {onMove && <button type="button" onClick={onMove}><ArrowLeftRight size={16} aria-hidden="true"/> Movimentar</button>}
+        </div>
+      )}
     </Modal>
   );
 }
@@ -230,7 +267,7 @@ function MovementForm({ product, policy, busy, error, onSave, onClose }) {
 function PolicyForm({ policy, busy, error, onSave, onClose }) {
   const [allow, setAllow] = useState(policy.allowNegativeStock);
   return (
-    <Modal title="Política de estoque" busy={busy} onClose={onClose}>
+    <Modal title="Regra para estoque insuficiente" busy={busy} onClose={onClose}>
       <form className="stock-form" onSubmit={event => { event.preventDefault(); if (!busy) onSave({ allowNegativeStock: allow }); }}>
         <fieldset disabled={busy}>
           <label>Quando o estoque for insuficiente
@@ -239,7 +276,7 @@ function PolicyForm({ policy, busy, error, onSave, onClose }) {
               <option value="BLOCK">Bloquear saída</option>
             </select>
           </label>
-          <p className="stock-note">Alterar a política não apaga nem corrige saldos negativos existentes. Entradas continuam disponíveis para regularizá-los.</p>
+          <p className="stock-note">Alterar a regra não apaga nem corrige saldos negativos existentes. Entradas continuam disponíveis para regularizá-los.</p>
         </fieldset>
         <ErrorMessage error={error}/>
         <Actions busy={busy} onClose={onClose} text="Salvar configuração"/>
@@ -260,7 +297,7 @@ export default function Produtos({ user, csrf }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [draft, setDraft] = useState(filtersInitial);
   const [filters, setFilters] = useState(filtersInitial);
-  const activeFilterCount = [Boolean(filters.categoryId), filters.status !== 'ACTIVE', filters.stock !== 'ALL'].filter(Boolean).length;
+  const activeFilterCount = [Boolean(filters.categoryId), filters.status !== 'ACTIVE'].filter(Boolean).length;
   const [historyProduct, setHistoryProduct] = useState(null);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -272,6 +309,7 @@ export default function Produtos({ user, csrf }) {
   const [policyError, setPolicyError] = useState('');
   const [modal, setModal] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [details, setDetails] = useState(null);
   const [pending, setPending] = useState(() => readPending(user));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -335,6 +373,28 @@ export default function Produtos({ user, csrf }) {
     return () => { active = false; };
   }, [tab, page, revision, filters, historyProduct, canHistory, listKey]);
 
+  function changeDraft(event) {
+    const { name, value } = event.target;
+    setDraft(current => ({ ...current, [name]: value }));
+  }
+  function applyFilters(event) {
+    event.preventDefault();
+    setPage(1);
+    setFilters({ ...draft });
+    setFiltersOpen(false);
+  }
+  function clearFilters() {
+    setDraft(filtersInitial);
+    setFilters(filtersInitial);
+    setPage(1);
+    setFiltersOpen(false);
+  }
+  // Os botões de estoque valem na hora e não descartam o texto digitado.
+  function changeStock(stock) {
+    setPage(1);
+    setDraft(current => ({ ...current, stock }));
+    setFilters(current => ({ ...current, stock }));
+  }
   function refresh(resetPage = false) {
     if (resetPage) setPage(1);
     setRevision(value => value + 1);
@@ -344,6 +404,7 @@ export default function Produtos({ user, csrf }) {
     setHistoryProduct(product);
     setTab(next);
     setError('');
+    setFeedback('');
   }
   function open(kind, item = null) {
     if (blocked) return;
@@ -384,7 +445,7 @@ export default function Produtos({ user, csrf }) {
           else setModal(null);
         }
         setError(financialError(err, operation && (!definitive || resumed)
-          ? 'Resultado não confirmado. Retome a operação com a mesma chave.'
+          ? 'Não foi possível confirmar o resultado. Verifique a conexão e retome a operação.'
           : 'Não foi possível concluir. Atualize a consulta antes de tentar novamente.'));
         refresh();
         return;
@@ -427,17 +488,37 @@ export default function Produtos({ user, csrf }) {
     }
   }
 
+  const filtered = Boolean(filters.search || activeFilterCount);
+  const [emptyTitle, emptyText] = tab === 'categories'
+    ? ['Nenhuma categoria cadastrada', 'As categorias organizam os produtos da comanda.']
+    : tab === 'movements'
+      ? ['Nenhuma movimentação', 'Entradas, saídas e vendas aparecem aqui.']
+      : filters.stock === 'LOW' && !filtered
+        ? ['Nada para repor', 'Nenhum produto chegou ao estoque mínimo.']
+        : filters.stock === 'NEGATIVE' && !filtered
+          ? ['Nenhum estoque negativo', 'Todos os saldos estão em zero ou acima.']
+          : filtered
+            ? ['Nenhum produto encontrado', 'Confira a busca ou limpe os filtros.']
+            : ['Nenhum produto cadastrado', 'O primeiro cadastro aparece aqui.'];
+
   return (
     <div className="stock-page">
-      <div className="receivables-tabs stock-tabs">
-        <button type="button" className={tab === 'products' ? 'active' : ''} aria-pressed={tab === 'products'} onClick={() => switchTab('products')}>Produtos</button>
-        <button type="button" className={tab === 'categories' ? 'active' : ''} aria-pressed={tab === 'categories'} onClick={() => switchTab('categories')}>Categorias</button>
-        {canHistory && <button type="button" className={tab === 'movements' ? 'active' : ''} aria-pressed={tab === 'movements'} onClick={() => switchTab('movements')}>Movimentações</button>}
+      <div className="bill-toolbar">
+        <div className="receivables-tabs" role="group" aria-label="Estoque">
+          <button type="button" className={tab === 'products' ? 'active' : ''} aria-pressed={tab === 'products'} onClick={() => switchTab('products')}>Produtos</button>
+          <button type="button" className={tab === 'categories' ? 'active' : ''} aria-pressed={tab === 'categories'} onClick={() => switchTab('categories')}>Categorias</button>
+          {canHistory && <button type="button" className={tab === 'movements' ? 'active' : ''} aria-pressed={tab === 'movements'} onClick={() => switchTab('movements')}>Movimentações</button>}
+        </div>
+        <div className="bill-toolbar-actions">
+          {tab !== 'products' && <button className="secondary bill-icon-button" type="button" aria-label="Atualizar" disabled={busy} onClick={() => refresh()}><RefreshCw size={17}/></button>}
+          {tab === 'products' && canCreate && <button type="button" disabled={blocked} onClick={() => open('product')}><Plus size={18} aria-hidden="true"/> Novo produto</button>}
+          {tab === 'categories' && canCategories && <button type="button" disabled={blocked} onClick={() => open('category')}><Plus size={18} aria-hidden="true"/> Nova categoria</button>}
+        </div>
       </div>
 
       {pending && (
         <div className="stock-pending" role="status">
-          <div><strong>Operação aguardando confirmação</strong><p>Reenvie a mesma operação para evitar duplicidade.</p></div>
+          <div><strong>Operação aguardando confirmação</strong><p>Retome para concluir. Ela não será registrada duas vezes.</p></div>
           <button type="button" disabled={busy || (pending.kind === 'create' ? !canCreate : !canStock)} onClick={() => send(pending, true)}>
             {busy ? 'Confirmando...' : 'Retomar operação'}
           </button>
@@ -445,132 +526,109 @@ export default function Produtos({ user, csrf }) {
       )}
       {feedback && <p className="financial-feedback success" role="status">{feedback}</p>}
       {!modal && <ErrorMessage error={error}/>}
-      <div className="stock-toolbar">
-        {canPolicy && tab === 'products' && <button className="secondary" type="button" disabled={blocked || !policy} onClick={() => open('policy')}><Settings2 size={17}/> Política de estoque</button>}
-        <button className="secondary" type="button" disabled={busy} onClick={() => refresh()}><RefreshCw size={17}/> Atualizar</button>
-        {tab === 'products' && canCreate && <button type="button" disabled={blocked} onClick={() => open('product')}><Plus size={17}/> Novo produto</button>}
-        {tab === 'categories' && canCategories && <button type="button" disabled={blocked} onClick={() => open('category')}><Plus size={17}/> Nova categoria</button>}
-      </div>
       {tab === 'products' && (
         <>
-          {policyError && <ErrorMessage error={policyError}/>}
-          <form className="stock-filters stock-filters-compact" onSubmit={event => {
-            event.preventDefault();
-            setPage(1);
-            setFilters({ ...draft });
-            setFiltersOpen(false);
-          }}>
-            <div className="stock-filter-bar">
-              <label className="stock-search-field">Buscar produto
-                <input value={draft.search} onChange={event => setDraft(current => ({...current, search: event.target.value}))} placeholder="Nome ou categoria" maxLength={150}/>
-              </label>
-              <div className="stock-filter-actions">
-                <button type="submit"><Search size={16}/> Buscar</button>
-                <button type="button" className="secondary stock-filter-toggle" aria-expanded={filtersOpen} aria-controls="stock-filter-options" onClick={() => setFiltersOpen(open => !open)}>
-                  <Settings2 size={16}/> Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
-                </button>
-                <button type="button" className="secondary" onClick={() => {
-                  setDraft(filtersInitial);
-                  setFilters(filtersInitial);
-                  setPage(1);
-                  setFiltersOpen(false);
-                }}>Limpar</button>
-              </div>
+          <BuscaContas
+            placeholder="Buscar produto"
+            value={draft.search}
+            onChange={changeDraft}
+            onSubmit={applyFilters}
+            onClear={clearFilters}
+            onRefresh={() => refresh()}
+            open={filtersOpen}
+            onToggle={() => setFiltersOpen(value => !value)}
+            activeCount={activeFilterCount}
+            busy={busy}
+          >
+            <div className="financial-fields-grid">
+              <CampoSelect label="Categoria" name="categoryId" placeholder="Todas as categorias" value={draft.categoryId} onChange={changeDraft} disabled={loadingCategories || Boolean(categoryError)} options={categories.map(category => ({ value: category.id, label: category.name }))}/>
+              <CampoSelect label="Situação" name="status" placeholder="" value={draft.status} onChange={changeDraft} options={[{ value: 'ACTIVE', label: 'Ativos' }, { value: 'INACTIVE', label: 'Inativos' }, { value: 'ALL', label: 'Todos' }]}/>
             </div>
-            <div id="stock-filter-options" className="stock-filter-options" hidden={!filtersOpen}>
-              <label>Categoria
-                <select value={draft.categoryId} onChange={event => setDraft(current => ({...current, categoryId: event.target.value}))} disabled={loadingCategories || Boolean(categoryError)}>
-                  <option value="">Todas</option>
-                  {categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}
-                </select>
-              </label>
-              <label>Situação
-                <select value={draft.status} onChange={event => setDraft(current => ({...current, status: event.target.value}))}>
-                  <option value="ALL">Todos</option><option value="ACTIVE">Ativos</option><option value="INACTIVE">Inativos</option>
-                </select>
-              </label>
-              <label>Estoque
-                <select value={draft.stock} onChange={event => setDraft(current => ({...current, stock: event.target.value}))}>
-                  <option value="ALL">Todos</option><option value="LOW">Baixo ou zerado</option><option value="NEGATIVE">Negativo</option>
-                </select>
-              </label>
-            </div>
-            {activeFilterCount > 0 && !filtersOpen && (
-              <div className="stock-applied-filters" role="status">
-                {filters.categoryId && <span>{categories.find(category => category.id === filters.categoryId)?.name || 'Categoria selecionada'}</span>}
-                {filters.status !== 'ACTIVE' && <span>{filters.status === 'INACTIVE' ? 'Inativos' : 'Ativos e inativos'}</span>}
-                {filters.stock !== 'ALL' && <span>{filters.stock === 'LOW' ? 'Estoque baixo ou zerado' : 'Estoque negativo'}</span>}
-              </div>
-            )}
-          </form>
-          {categoryError && <ErrorMessage error={categoryError}/>}
+          </BuscaContas>
+          <FiltroSituacao options={stockOptions} value={filters.stock} onChange={changeStock}/>
+          <ErrorMessage error={categoryError}/>
         </>
       )}
 
       {tab === 'movements' && historyProduct && (
         <div className="stock-history-filter">
-          <strong>Movimentações de {historyProduct.name}</strong>
-          <button className="secondary" type="button" onClick={() => {setHistoryProduct(null);setPage(1);}}>Ver todas</button>
+          <strong>{historyProduct.name}</strong>
+          <button className="secondary" type="button" onClick={() => {setHistoryProduct(null);setPage(1);}}>Ver de todos os produtos</button>
         </div>
       )}
-      <div className="stock-table-card">
-        {list.loading && <p className="stock-empty">Carregando...</p>}
-        {!list.loading && <ErrorMessage error={list.error}/>}
-        {!list.loading && !list.error && !list.items.length && <p className="stock-empty">{tab === 'products' ? 'Nenhum produto encontrado.' : tab === 'categories' ? 'Nenhuma categoria encontrada.' : 'Nenhuma movimentação encontrada.'}</p>}
-
-        {list.items.length > 0 && tab === 'products' && (
-          <table className="stock-table">
-            <thead><tr><th>Produto</th><th>Preço de venda</th><th>Estoque atual</th><th>Estoque mínimo</th><th>Situação</th><th>Ações</th></tr></thead>
-            <tbody>{list.items.map(product => (
-              <tr key={product.id}>
-                <td data-label="Produto"><strong>{product.name}</strong><small>{product.category?.name} · {product.unit}</small>{product.description && <small>{product.description}</small>}</td>
-                <td data-label="Preço de venda"><strong>{formatCurrency(product.salePrice)}</strong></td>
-                <td data-label="Estoque atual"><strong className={product.negativeStock ? 'stock-negative' : ''}>{formatQuantity(product.stockQuantity)} {product.unit}</strong><StockStatus product={product}/></td>
-                <td data-label="Estoque mínimo">{formatQuantity(product.minimumStock)} {product.unit}</td>
-                <td data-label="Situação"><Status active={product.active}/></td>
-                <td data-label="Ações"><div className="stock-row-actions">
-                  {canStock && <button type="button" disabled={blocked || !policy} onClick={() => open('movement', product)}><ArrowLeftRight size={15}/> Movimentar</button>}
-                  {canEdit && <button type="button" className="secondary" disabled={blocked} onClick={() => open('product', product)}><Pencil size={15}/> Editar</button>}
-                  {canHistory && <button type="button" className="secondary" onClick={() => switchTab('movements', product)}><History size={15}/> Histórico</button>}
-                  {!canStock && !canEdit && !canHistory && '—'}
-                </div></td>
-              </tr>
-            ))}</tbody>
-          </table>
+      <section className="bill-card" aria-label={tab === 'products' ? 'Lista de produtos' : tab === 'categories' ? 'Lista de categorias' : 'Lista de movimentações'} aria-busy={list.loading}>
+        {list.loading ? (
+          <p className="financial-empty" role="status">Carregando...</p>
+        ) : list.error ? (
+          <div className="financial-empty">
+            <strong>A lista não carregou</strong>
+            <p role="alert">{list.error}</p>
+            <button type="button" className="secondary" onClick={() => refresh()}>Tentar de novo</button>
+          </div>
+        ) : !list.items.length ? (
+          <div className="financial-empty"><strong>{emptyTitle}</strong><p>{emptyText}</p></div>
+        ) : tab === 'products' ? (
+          <ul className="stock-list">{list.items.map(product => (
+            <li key={product.id}>
+              <button type="button" className="bill-main" onClick={() => setDetails(product)}>
+                <strong>{product.name}</strong>
+                <span>{product.category?.name} · {formatCurrency(product.salePrice)}{!product.active && ' · Inativo'}</span>
+                <span className="sr-only">Ver detalhes</span>
+              </button>
+              <span className="stock-state"><StockStatus product={product}/></span>
+              <span className="stock-balance">
+                <strong className={product.negativeStock ? 'stock-negative' : ''}>{formatQuantity(product.stockQuantity)} {product.unit}</strong>
+                <small>mínimo {formatQuantity(product.minimumStock)}</small>
+              </span>
+              <span className="bill-action">
+                {canStock
+                  ? <button type="button" className="secondary" aria-label={`Movimentar ${product.name}`} disabled={blocked || !policy} onClick={() => open('movement', product)}><ArrowLeftRight size={16} aria-hidden="true"/> <span>Movimentar</span></button>
+                  : <ChevronRight size={18} aria-hidden="true"/>}
+              </span>
+            </li>
+          ))}</ul>
+        ) : tab === 'categories' ? (
+          <ul className="stock-list stock-list--simple">{list.items.map(category => (
+            <li key={category.id}>
+              <span className="stock-text">
+                <strong>{category.name}</strong>
+                {!category.active && <span>Inativa</span>}
+              </span>
+              {canCategories && <button type="button" className="secondary" aria-label={`Editar ${category.name}`} disabled={blocked} onClick={() => open('category', category)}><Pencil size={15} aria-hidden="true"/> Editar</button>}
+            </li>
+          ))}</ul>
+        ) : (
+          <ul className="stock-list stock-list--simple">{list.items.map(movement => (
+            <li key={movement.id}>
+              <span className="stock-text">
+                <strong>{movement.product?.name || '—'}</strong>
+                <span>{movementLabels[movement.kind] || movement.kind} · {formatDateTime(movement.createdAt)} · {movement.actor?.name || '—'}</span>
+                {movement.reason && <span>{movement.reason}</span>}
+              </span>
+              <strong className={stockMilli(movement.quantity) < 0n ? 'stock-negative' : 'stock-positive'}>{stockMilli(movement.quantity) > 0n ? '+' : ''}{formatQuantity(movement.quantity)} {movement.product?.unit}</strong>
+            </li>
+          ))}</ul>
         )}
 
-        {list.items.length > 0 && tab === 'categories' && (
-          <table className="stock-table stock-category-table">
-            <thead><tr><th>Categoria</th><th>Situação</th><th>Ações</th></tr></thead>
-            <tbody>{list.items.map(category => (
-              <tr key={category.id}>
-                <td data-label="Categoria"><strong>{category.name}</strong></td>
-                <td data-label="Situação"><Status active={category.active} feminine/></td>
-                <td data-label="Ações">{canCategories ? <button className="secondary" type="button" disabled={blocked} onClick={() => open('category', category)}><Pencil size={15}/> Editar</button> : '—'}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        )}
+        {!list.error && (page > 1 || list.hasMore) && <PaginacaoLista page={page} hasMore={list.hasMore} loading={list.loading} onPageChange={setPage}/>}
+      </section>
 
-        {list.items.length > 0 && tab === 'movements' && (
-          <table className="stock-table">
-            <thead><tr><th>Produto</th><th>Data e hora</th><th>Movimentação</th><th>Quantidade</th><th>Operador</th><th>Observação</th></tr></thead>
-            <tbody>{list.items.map(movement => (
-              <tr key={movement.id}>
-                <td data-label="Produto"><strong>{movement.product?.name || '—'}</strong></td>
-                <td data-label="Data e hora">{formatDateTime(movement.createdAt)}</td>
-                <td data-label="Movimentação">{movementLabels[movement.kind] || movement.kind}</td>
-                <td data-label="Quantidade"><strong className={stockMilli(movement.quantity) < 0n ? 'stock-negative' : 'stock-positive'}>{stockMilli(movement.quantity) > 0n ? '+' : ''}{formatQuantity(movement.quantity)} {movement.product?.unit}</strong></td>
-                <td data-label="Operador">{movement.actor?.name || '—'}</td>
-                <td data-label="Observação">{movement.reason || '—'}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        )}
+      {tab === 'products' && (policyError ? <ErrorMessage error={policyError}/> : policy && (
+        <p className="stock-policy">
+          <span>Quando faltar estoque, o sistema <strong>{policy.allowNegativeStock ? 'avisa e permite a saída' : 'bloqueia a saída'}</strong>.</span>
+          {canPolicy && <button type="button" className="secondary" disabled={blocked} onClick={() => open('policy')}>Alterar regra</button>}
+        </p>
+      ))}
 
-        <PaginacaoLista page={page} hasMore={list.hasMore} loading={list.loading} onPageChange={setPage}/>
-      </div>
-
+      {details && (
+        <ProductDetails
+          product={details}
+          onClose={() => setDetails(null)}
+          onMove={canStock && !blocked && policy ? () => { open('movement', details); setDetails(null); } : undefined}
+          onEdit={canEdit && !blocked ? () => { open('product', details); setDetails(null); } : undefined}
+          onHistory={canHistory ? () => { switchTab('movements', details); setDetails(null); } : undefined}
+        />
+      )}
       {modal === 'product' && <ProductForm key={selected?.id || 'new'} product={selected} categories={categories} loadingCategories={loadingCategories} categoryError={categoryError} canAdjust={canStock} busy={busy} error={error} onSave={save} onClose={close}/>}
       {modal === 'category' && <CategoryForm key={selected?.id || 'new'} category={selected} busy={busy} error={error} onSave={save} onClose={close}/>}
       {modal === 'movement' && selected && <MovementForm key={selected.id} product={selected} policy={policy} busy={busy} error={error} onSave={save} onClose={close}/>}
