@@ -98,23 +98,6 @@ export default function MovimentacaoCaixa({
 
   return (
     <section className="cash-form-card">
-      <div className="cash-section-header">
-        <h2>
-          {supply
-            ? 'Suprimento de caixa'
-            : 'Sangria de caixa'}
-        </h2>
-
-        <Icon
-          size={25}
-          className={
-            supply
-              ? 'cash-value-in'
-              : 'cash-value-out'
-          }
-        />
-      </div>
-
       <p className="cash-field-hint">
         {supply
           ? 'Adicione dinheiro ao caixa sem registrar uma receita.'
@@ -155,7 +138,7 @@ export default function MovimentacaoCaixa({
           onChange={event =>
             setDescription(event.target.value)
           }
-          rows={3}
+          rows={2}
           maxLength={500}
           disabled={busy}
         />

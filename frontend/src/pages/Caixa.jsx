@@ -10,22 +10,22 @@ import './Caixa.css';
 import {
   Plus,
   Wallet,
-  Pencil,
   Lock,
-  Eye,
   RefreshCw,
   MoreHorizontal,
   ArrowDownCircle,
+  ArrowLeft,
   ArrowUpCircle,
+  ChevronRight,
   X,
 } from 'lucide-react';
 
 import caixaService from '../services/caixaService.js';
 
-import CampoInput from '../components/CampoInput.jsx';
-import CampoSelect from '../components/CampoSelect.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import PaginacaoLista from '../components/PaginacaoLista.jsx';
+
+import { FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
 
 import CadastroCaixa from '../components/caixa/CadastroCaixa.jsx';
 import AberturaCaixa from '../components/caixa/AberturaCaixa.jsx';
@@ -46,6 +46,12 @@ import {
   formatDateTime,
   financialError,
 } from '../utils/financeiro.js';
+
+const sessionFilters = [
+  { value: 'ALL', label: 'Todos' },
+  { value: 'OPEN', label: 'Abertos' },
+  { value: 'CLOSED', label: 'Fechados' },
+];
 
 export default function Caixa({ user, csrf }) {
   // Permissões
@@ -109,6 +115,8 @@ export default function Caixa({ user, csrf }) {
   const [loadingRegisters, setLoadingRegisters] =
     useState(true);
 
+  const visitedRef = useRef(false);
+
   // Sessões de caixa
 
   const [sessions, setSessions] = useState([]);
@@ -124,6 +132,9 @@ export default function Caixa({ user, csrf }) {
 
   const [loadingSessions, setLoadingSessions] =
     useState(true);
+
+  // Falha de consulta não pode parecer lista vazia.
+  const [failed, setFailed] = useState({});
 
   // Sessão selecionada
 
@@ -175,13 +186,23 @@ export default function Caixa({ user, csrf }) {
       .then(result => {
         if (!active) return;
 
+        // Quem já tem caixa aberto entra direto nele, uma vez por visita.
+        const own = result.registers.find(
+          register => register.openSession?.operatorId === user.id
+        );
+
+        if (own && !visitedRef.current) setSelectedId(own.openSession.id);
+        visitedRef.current = true;
+
         setRegisters(result.registers);
+        setFailed(previous => ({ ...previous, registers: false }));
         setRegisterHasMore(result.hasMore);
       })
       .catch(error => {
         if (!active) return;
 
         setRegisters([]);
+        setFailed(previous => ({ ...previous, registers: true }));
         setRegisterHasMore(false);
 
         setMessage({
@@ -207,6 +228,7 @@ export default function Caixa({ user, csrf }) {
     appliedSearch,
     revision,
     user.arena.id,
+    user.id,
   ]);
 
   // Carregar sessões
@@ -227,12 +249,14 @@ export default function Caixa({ user, csrf }) {
         if (!active) return;
 
         setSessions(result.sessions);
+        setFailed(previous => ({ ...previous, sessions: false }));
         setSessionHasMore(result.hasMore);
       })
       .catch(error => {
         if (!active) return;
 
         setSessions([]);
+        setFailed(previous => ({ ...previous, sessions: true }));
         setSessionHasMore(false);
 
         setMessage({
@@ -428,13 +452,12 @@ export default function Caixa({ user, csrf }) {
 
   // Seleção de sessão
 
-    function selectSession(id) {
+  function selectSession(id) {
     setForm(null);
-    setTab('sessions');
 
     if (id === selectedId) {
-        refresh();
-        return;
+      refresh();
+      return;
     }
 
     setSelectedId(id);
@@ -442,10 +465,11 @@ export default function Caixa({ user, csrf }) {
     setClosing(null);
     setMovements([]);
     setMovementPage(1);
-    }
+  }
 
   function closeDetails() {
     setForm(null);
+    setMessage(null);
     setSelectedId(null);
     setSummary(null);
     setClosing(null);
@@ -538,61 +562,92 @@ export default function Caixa({ user, csrf }) {
     );
   }
 
+  const canMove = openSession && ownSession;
+
+  const canCloseSession = openSession &&
+    canClose &&
+    (ownSession || canCloseOther);
+
+  // Seu caixa primeiro, depois os abertos, os disponíveis e os inativos.
+  const orderedRegisters = registers
+    .map(register => ({
+      ...register,
+      own: register.openSession?.operatorId === user.id,
+    }))
+    .sort((first, second) =>
+      Number(second.own) - Number(first.own) ||
+      Number(second.occupied) - Number(first.occupied) ||
+      Number(second.active) - Number(first.active)
+    );
+
+  // Com poucos caixas a lista já basta; a busca aparece quando ajuda.
+  const showSearch = Boolean(appliedSearch) ||
+    registerPage > 1 ||
+    registerHasMore ||
+    registers.length > 6;
+
   if (!canRead) {
     return <p>Você não possui acesso aos caixas.</p>;
   }
 
   return (
     <div className="cash-page">
-      {canManage && tab === 'registers' && <button type="button" className="cash-mobile-new" disabled={saving} onClick={() => setForm({ kind: 'register' })}><Plus size={18}/> Novo caixa</button>}
-      {/* Barra de navegação */}
+      {/* Navegação */}
 
-      <div className="cash-toolbar">
-        <div className="cash-tabs">
+      <div className="bill-toolbar">
+        {selectedId ? (
           <button
             type="button"
-            className={
-              tab === 'registers'
-                ? 'cash-tab active'
-                : 'cash-tab'
-            }
+            className="secondary"
             disabled={saving}
-            onClick={() => {
-              closeDetails();
-              setTab('registers');
-            }}
+            onClick={closeDetails}
           >
-            <Wallet size={18} />
-            Caixas cadastrados
+            <ArrowLeft size={18} aria-hidden="true" />
+            {tab === 'sessions' ? 'Histórico' : 'Todos os caixas'}
           </button>
+        ) : (
+          <div className="receivables-tabs" role="tablist" aria-label="Caixas">
+            {[['registers', 'Caixas'], ['sessions', 'Histórico']].map(([value, label]) => (
+              <button
+                type="button"
+                role="tab"
+                key={value}
+                aria-selected={tab === value}
+                className={tab === value ? 'active' : ''}
+                disabled={saving}
+                onClick={() => {
+                  setMessage(null);
+                  setTab(value);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
+        <div className="bill-toolbar-actions cash-toolbar-actions">
           <button
             type="button"
-            className={
-              tab === 'sessions'
-                ? 'cash-tab active'
-                : 'cash-tab'
-            }
-            disabled={saving}
-            onClick={() => {
-              closeDetails();
-              setTab('sessions');
-            }}
+            className="secondary bill-icon-button"
+            aria-label="Atualizar"
+            disabled={saving || Boolean(form)}
+            onClick={refresh}
           >
-            <Eye size={18} />
-            Sessões de caixa
+            <RefreshCw size={17} />
           </button>
+
+          {canManage && !selectedId && tab === 'registers' && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setForm({ kind: 'register' })}
+            >
+              <Plus size={18} aria-hidden="true" />
+              Novo caixa
+            </button>
+          )}
         </div>
-
-        <button
-          type="button"
-          className="secondary cash-toolbar-refresh"
-          disabled={saving || Boolean(form)}
-          onClick={refresh}
-        >
-          <RefreshCw size={17} />
-          Atualizar
-        </button>
       </div>
 
       {message && (
@@ -642,73 +697,57 @@ export default function Caixa({ user, csrf }) {
 </Modal>
       )}
 
-      {/* Caixas cadastrados */}
+      {/* Caixas */}
 
-      {tab === 'registers' && (
-        <section>
-          <div className="cash-section-header cash-register-heading">
-            <h2>Caixas cadastrados</h2>
+      {!selectedId && tab === 'registers' && (
+        <>
+          {showSearch && (
+            <form
+              className="cash-search"
+              onSubmit={event => {
+                event.preventDefault();
 
-            {canManage && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() =>
-                  setForm({ kind: 'register' })
-                }
-              >
-                <Plus size={18} />
-                Novo caixa
-              </button>
-            )}
-          </div>
-
-          <form
-            className="cash-search"
-            onSubmit={event => {
-              event.preventDefault();
-
-              setRegisterPage(1);
-              setAppliedSearch(search.trim());
-            }}
-          >
-            <CampoInput
-              label="Buscar caixa"
-              placeholder="Nome do caixa"
-              value={search}
-              onChange={event =>
-                setSearch(event.target.value)
-              }
-              maxLength={120}
-            />
-
-            <button
-              type="submit"
-              disabled={loadingRegisters}
+                setRegisterPage(1);
+                setAppliedSearch(search.trim());
+              }}
             >
-              Buscar
-            </button>
-            <button type="button" className="secondary cash-search-refresh" aria-label="Atualizar caixas" disabled={saving || Boolean(form) || loadingRegisters} onClick={refresh}><RefreshCw size={18}/></button>
-          </form>
+              <input
+                aria-label="Buscar caixa"
+                placeholder="Buscar caixa pelo nome"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                maxLength={120}
+              />
 
-          {loadingRegisters ? (
-            <p>Carregando caixas...</p>
+              <button type="submit" disabled={loadingRegisters}>
+                Buscar
+              </button>
+            </form>
+          )}
+
+          {loadingRegisters && !registers.length ? (
+            <p role="status">Carregando caixas...</p>
+          ) : failed.registers ? (
+            <p className="cash-empty">Os caixas não carregaram. Toque em atualizar para tentar de novo.</p>
           ) : registers.length === 0 ? (
-            <p className="cash-empty">
-              Nenhum caixa encontrado.
-            </p>
+            <div className="cash-empty">
+              <strong>Nenhum caixa encontrado</strong>
+              {canManage && !appliedSearch && (
+                <p>Cadastre o primeiro caixa para começar a receber.</p>
+              )}
+            </div>
           ) : (
-            <div className="cash-register-grid">
-              {registers.map(register => (
+            <div className="cash-register-grid" aria-busy={loadingRegisters}>
+              {orderedRegisters.map(register => (
                 <div
-                  className="cash-register-card"
+                  className={`cash-register-card${register.occupied ? ' occupied' : ''}${register.active ? '' : ' inactive'}`}
                   key={register.id}
                 >
-                  <div className="cash-section-header">
-                    <Wallet size={24} />
+                  <div className="cash-register-heading">
+                    <h3>{register.name}</h3>
 
                     <StatusBadge
-                      status={register.active}
+                      status={register.occupied ? 'PARTIAL' : register.active}
                       label={
                         !register.active
                           ? 'Inativo'
@@ -719,81 +758,68 @@ export default function Caixa({ user, csrf }) {
                     />
                   </div>
 
-                  <h3>{register.name}</h3>
+                  <p>
+                    {register.openSession
+                      ? `${register.own ? 'Seu caixa, desde' : 'Aberto desde'} ${formatDateTime(register.openSession.openedAt)}`
+                      : register.occupied
+                        ? 'Em uso por outra pessoa'
+                        : register.active
+                          ? 'Pronto para abrir'
+                          : 'Reative para usar de novo'}
+                  </p>
 
-                  <div className="cash-form-actions">
-                    {register.active &&
-                      !register.occupied &&
-                      canOpen && (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() =>
-                            setForm({
-                              kind: 'open',
-                              register,
-                            })
-                          }
-                        >
-                          Abrir caixa
-                        </button>
-                      )}
-
-                    {register.openSession && (
+                  <div className="cash-register-actions">
+                    {register.openSession ? (
                       <button
                         type="button"
-                        className="secondary"
+                        className="cash-card-open"
                         disabled={saving}
-                        onClick={() =>
-                          selectSession(
-                            register.openSession.id
-                          )
-                        }
+                        onClick={() => selectSession(register.openSession.id)}
                       >
-                        <Eye size={16} />
-                        Consultar
+                        Ver caixa
+                      </button>
+                    ) : register.active && !register.occupied && canOpen && (
+                      <button
+                        type="button"
+                        className="secondary cash-card-open"
+                        disabled={saving}
+                        onClick={() => setForm({ kind: 'open', register })}
+                      >
+                        <Wallet size={17} aria-hidden="true" />
+                        Abrir caixa
                       </button>
                     )}
 
                     {canManage && (
-                      <>
-                        <div className="cash-desktop-actions">
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={saving}
-                          onClick={() =>
-                            setForm({
-                              kind: 'register',
-                              register,
-                            })
-                          }
-                        >
-                          <Pencil size={16} />
-                          Editar
-                        </button>
+                      <details className="cash-menu">
+                        <summary aria-label={`Mais ações para ${register.name}`}>
+                          <MoreHorizontal size={20} />
+                        </summary>
 
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={
-                            saving ||
-                            register.occupied
-                          }
-                          onClick={() =>
-                            changeRegisterStatus(register)
-                          }
-                        >
-                          {register.active
-                            ? 'Inativar'
-                            : 'Reativar'}
-                        </button>
+                        <div>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={event => {
+                              event.currentTarget.closest('details').open = false;
+                              setForm({ kind: 'register', register });
+                            }}
+                          >
+                            Editar nome
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={saving || register.occupied}
+                            onClick={event => {
+                              event.currentTarget.closest('details').open = false;
+                              changeRegisterStatus(register);
+                            }}
+                          >
+                            {register.active ? 'Inativar' : 'Reativar'}
+                          </button>
                         </div>
-                        <details className="cash-mobile-menu"><summary aria-label={`Ações para ${register.name}`}><MoreHorizontal size={20}/></summary><div>
-                          <button type="button" disabled={saving} onClick={event => { event.currentTarget.closest('details').open = false; setForm({ kind: 'register', register }); }}>Editar</button>
-                          <button type="button" disabled={saving || register.occupied} onClick={event => { event.currentTarget.closest('details').open = false; changeRegisterStatus(register); }}>{register.active ? 'Inativar' : 'Reativar'}</button>
-                        </div></details>
-                      </>
+                      </details>
                     )}
                   </div>
                 </div>
@@ -801,202 +827,145 @@ export default function Caixa({ user, csrf }) {
             </div>
           )}
 
-          <PaginacaoLista
-            page={registerPage}
-            hasMore={registerHasMore}
-            loading={loadingRegisters}
-            onPageChange={setRegisterPage}
-          />
-        </section>
+          {(registerPage > 1 || registerHasMore) && (
+            <PaginacaoLista
+              page={registerPage}
+              hasMore={registerHasMore}
+              loading={loadingRegisters}
+              onPageChange={setRegisterPage}
+            />
+          )}
+        </>
       )}
 
-      {/* Sessões de caixa */}
+      {/* Histórico: cada linha é uma abertura de caixa */}
 
-      {tab === 'sessions' && (
-        <section>
-          <div className="cash-section-header">
-            <h2>Histórico de sessões</h2>
-          </div>
-
-          <CampoSelect
-            label="Situação"
-            placeholder=""
+      {!selectedId && tab === 'sessions' && (
+        <>
+          <FiltroSituacao
+            options={sessionFilters}
             value={sessionStatus}
-            onChange={event => {
-              setSessionStatus(event.target.value);
+            onChange={value => {
+              setSessionStatus(value);
               setSessionPage(1);
             }}
-            options={[
-              { value: 'ALL', label: 'Todas' },
-              { value: 'OPEN', label: 'Abertas' },
-              { value: 'CLOSED', label: 'Fechadas' },
-            ]}
           />
 
-          {loadingSessions ? (
-            <p>Carregando sessões...</p>
-          ) : sessions.length === 0 ? (
-            <p className="cash-empty">
-              Nenhuma sessão encontrada.
-            </p>
-          ) : (
-            <div className="cash-table-wrapper">
-              <table className="cash-table">
-                <thead>
-                  <tr>
-                    <th>Caixa</th>
-                    <th>Operador</th>
-                    <th>Abertura</th>
-                    <th>Fundo de abertura</th>
-                    <th>Situação</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-
-                <tbody>
+          <section className="bill-card" aria-label="Histórico de caixas" aria-busy={loadingSessions}>
+            {loadingSessions ? (
+              <p className="cash-empty" role="status">Carregando histórico...</p>
+            ) : failed.sessions ? (
+              <p className="cash-empty">O histórico não carregou. Toque em atualizar para tentar de novo.</p>
+            ) : sessions.length === 0 ? (
+              <p className="cash-empty">Nenhum caixa encontrado.</p>
+            ) : (
+              <div>
+                <ul className="cash-history">
                   {sessions.map(item => (
-                    <tr key={item.id}>
-                      <td data-label="Caixa">
-                        {item.cashRegister.name}
-                      </td>
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => selectSession(item.id)}
+                      >
+                        <span className="cash-history-name">
+                          <strong>{item.cashRegister.name}</strong>
+                          <span>{item.operator.name}</span>
+                        </span>
 
-                      <td data-label="Operador">{item.operator.name}</td>
+                        <span className="cash-history-dates">
+                          <span>Abriu {formatDateTime(item.openedAt)}</span>
+                          {item.closedAt && <span>Fechou {formatDateTime(item.closedAt)}</span>}
+                        </span>
 
-                      <td data-label="Abertura">
-                        {formatDateTime(item.openedAt)}
-                      </td>
+                        <span className="cash-history-amount">
+                          <span>Fundo de abertura</span>
+                          <strong>{formatCurrency(item.openingAmount)}</strong>
+                        </span>
 
-                      <td data-label="Fundo de abertura">
-                        {formatCurrency(item.openingAmount)}
-                      </td>
-
-                      <td data-label="Situação">
                         <StatusBadge
-                          status={!item.closedAt}
-                          label={
-                            item.closedAt
-                              ? 'Fechado'
-                              : 'Aberto'
-                          }
+                          status={item.closedAt ? 'INACTIVE' : 'PARTIAL'}
+                          label={item.closedAt ? 'Fechado' : 'Aberto'}
                         />
-                      </td>
 
-                      <td data-label="Ações">
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={saving}
-                          onClick={() =>
-                            selectSession(item.id)
-                          }
-                        >
-                          <Eye size={16} />
-                          Detalhes
-                        </button>
-                      </td>
-                    </tr>
+                        <ChevronRight size={18} aria-hidden="true" />
+                      </button>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </ul>
+              </div>
+            )}
 
-          <PaginacaoLista
-            page={sessionPage}
-            hasMore={sessionHasMore}
-            loading={loadingSessions}
-            onPageChange={setSessionPage}
-          />
-        </section>
+            {(sessionPage > 1 || sessionHasMore) && (
+              <PaginacaoLista
+                page={sessionPage}
+                hasMore={sessionHasMore}
+                loading={loadingSessions}
+                onPageChange={setSessionPage}
+              />
+            )}
+          </section>
+        </>
       )}
 
-      {/* Detalhes da sessão selecionada */}
+      {/* Caixa selecionado */}
 
       {selectedId && (
         <>
-          <div className="cash-toolbar">
-            <h2>Detalhes do caixa</h2>
-
-            <button
-              type="button"
-              className="secondary"
-              disabled={saving}
-              onClick={closeDetails}
-            >
-              <X size={16} />
-              Fechar detalhes
-            </button>
-          </div>
-
-          {loadingDetail ? (
-            <section>
-              Carregando informações do caixa...
-            </section>
+          {loadingDetail && !summary ? (
+            <p role="status">Carregando o caixa...</p>
           ) : summary && (
             <>
               <ResumoCaixa summary={summary} />
 
-              {openSession && (
+              {((canMove && (canSupply || canWithdraw)) || canCloseSession) && (
                 <div className="cash-operation-actions">
-                  {ownSession && canSupply && (
+                  {canMove && canSupply && (
                     <button
                       type="button"
                       className="secondary"
                       disabled={saving}
-                      onClick={() =>
-                        setForm({
-                          kind: 'movement',
-                          type: 'SUPPLY',
-                        })
-                      }
+                      onClick={() => setForm({ kind: 'movement', type: 'SUPPLY' })}
                     >
-                      <ArrowDownCircle size={18} />
-                      Suprimento
+                      <ArrowDownCircle size={20} aria-hidden="true" />
+                      <span>Suprimento<small>Colocar dinheiro</small></span>
                     </button>
                   )}
 
-                  {ownSession && canWithdraw && (
+                  {canMove && canWithdraw && (
                     <button
                       type="button"
                       className="secondary"
                       disabled={saving}
-                      onClick={() =>
-                        setForm({
-                          kind: 'movement',
-                          type: 'WITHDRAWAL',
-                        })
-                      }
+                      onClick={() => setForm({ kind: 'movement', type: 'WITHDRAWAL' })}
                     >
-                      <ArrowUpCircle size={18} />
-                      Sangria
+                      <ArrowUpCircle size={20} aria-hidden="true" />
+                      <span>Sangria<small>Retirar dinheiro</small></span>
                     </button>
                   )}
 
-                  {canClose &&
-                    (ownSession || canCloseOther) && (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() =>
-                          setForm({ kind: 'close' })
-                        }
-                      >
-                        <Lock size={18} />
-                        Fechar caixa
-                      </button>
-                    )}
+                  {canCloseSession && (
+                    <button
+                      type="button"
+                      className="cash-close-action"
+                      disabled={saving || loadingDetail}
+                      onClick={() => setForm({ kind: 'close' })}
+                    >
+                      <Lock size={18} aria-hidden="true" />
+                      Fechar caixa
+                    </button>
+                  )}
                 </div>
               )}
 
-              {openSession &&
-                ownSession &&
+              {canMove &&
                 form?.kind === 'movement' &&
                 (
                   form.type === 'SUPPLY'
                     ? canSupply
                     : canWithdraw
                 ) && (
-                  <Modal title={form.type === "SUPPLY" ? "Suprimento" : "Sangria"} busy={saving} onClose={() => setForm(null)}>
+                  <Modal title={form.type === "SUPPLY" ? "Suprimento de caixa" : "Sangria de caixa"} busy={saving} onClose={() => setForm(null)}>
 {message?.type === "error" && <p role="alert">{message.text}</p>}
 <MovimentacaoCaixa
                     key={`${session.id}:${form.type}`}
@@ -1009,11 +978,9 @@ export default function Caixa({ user, csrf }) {
 </Modal>
                 )}
 
-              {openSession &&
-                form?.kind === 'close' &&
-                canClose &&
-                (ownSession || canCloseOther) && (
-                  <Modal title={"Fechamento de caixa"} busy={saving} onClose={() => setForm(null)}>
+              {canCloseSession &&
+                form?.kind === 'close' && (
+                  <Modal title={"Fechar caixa"} busy={saving} onClose={() => setForm(null)}>
 {message?.type === "error" && <p role="alert">{message.text}</p>}
 <FechamentoCaixa
                     key={session.id}

@@ -168,3 +168,30 @@ export function todayCivil() {
 
   return `${fields.year}-${fields.month}-${fields.day}`;
 }
+
+// Dias entre duas datas civis, sem depender do fuso do aparelho.
+function civilDays(from, to) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+}
+
+// Texto do vencimento. Contas quitadas ou canceladas mostram somente a data.
+export function dueText(dueDate, open = true, today = todayCivil()) {
+  const formatted = formatDateOnly(dueDate);
+  if (formatted === '—') return 'Sem vencimento';
+  if (!open) return `Vencimento ${formatted}`;
+
+  const days = civilDays(today, String(dueDate).slice(0, 10));
+  if (days === 0) return 'Vence hoje';
+  if (days === 1) return 'Vence amanhã';
+  if (days === -1) return 'Venceu ontem';
+  if (days < 0) return `Venceu há ${-days} dias (${formatted})`;
+  return `Vence em ${formatted}`;
+}
+
+// Diferença do fechamento em palavras; o sinal sozinho gera dúvida no balcão.
+export function differenceText(value) {
+  const text = formatCurrency(value);
+  if (text === '—') return text;
+  if (/^-?R\$ 0,00$/.test(text)) return 'Confere';
+  return text.startsWith('-') ? `Falta ${text.slice(1)}` : `Sobra ${text}`;
+}

@@ -26,7 +26,7 @@ export default function ExtratoCaixa({
   return (
     <section className="cash-statement">
       <div className="cash-section-header">
-        <h2>Movimentações do caixa</h2>
+        <h2>Movimentações</h2>
       </div>
 
       {loading ? (
@@ -40,9 +40,8 @@ export default function ExtratoCaixa({
           <table className="cash-table">
             <thead>
               <tr>
-                <th>Data e hora</th>
                 <th>Movimentação</th>
-                <th>Descrição</th>
+                <th>Quando</th>
                 <th>Pagamento</th>
                 <th>Operador</th>
                 <th>Valor</th>
@@ -57,30 +56,22 @@ export default function ExtratoCaixa({
 
                 return (
                   <tr key={movement.id}>
-                    <td data-label="Data e hora">
-                      {formatDateTime(
-                        movement.createdAt
-                      )}
-                    </td>
-
                     <td data-label="Movimentação">
-                      {cashMovementLabel[
-                        movement.type
-                      ] || movement.type}
+                      <strong>
+                        {cashMovementLabel[movement.type] || movement.type}
+                      </strong>
+
+                      {[...new Set([movement.description, movement.reason])]
+                        .filter(Boolean)
+                        .map(text => (
+                          <small className="cash-table-note" key={text}>
+                            {text}
+                          </small>
+                        ))}
                     </td>
 
-                    <td data-label="Descrição">
-                      {movement.description ||
-                        movement.reason ||
-                        '—'}
-
-                      {movement.reason &&
-                        movement.description &&
-                        movement.reason !== movement.description && (
-                          <small className="cash-table-note">
-                            {movement.reason}
-                          </small>
-                        )}
+                    <td data-label="Quando">
+                      {formatDateTime(movement.createdAt)}
                     </td>
 
                     <td data-label="Pagamento">
@@ -116,7 +107,7 @@ export default function ExtratoCaixa({
         </div>
       )}
 
-      {onPageChange && (
+      {onPageChange && (page > 1 || hasMore) && (
         <PaginacaoLista
           page={page}
           hasMore={hasMore}

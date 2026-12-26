@@ -4,17 +4,7 @@ import React, {
   useState,
 } from 'react';
 
-import {
-  Plus,
-  Search,
-  RefreshCw,
-  X,
-  SlidersHorizontal,
-  Wallet,
-  FileText,
-  Clock,
-  AlertCircle,
-} from 'lucide-react';
+import { Plus, Wallet } from 'lucide-react';
 
 import '../components/financeiro/financeiro.css';
 
@@ -29,7 +19,12 @@ import CancelarCobranca from '../components/financeiro/CancelarCobranca.jsx';
 import ReceberCobranca, { readPendingPayment } from '../components/financeiro/ReceberCobranca.jsx';
 import HistoricoRecebimentos from '../components/financeiro/HistoricoRecebimentos.jsx';
 import ModalFinanceiro from '../components/financeiro/ModalFinanceiro.jsx';
-import TabelaCobrancas from '../components/financeiro/TabelaCobrancas.jsx';
+import ListaContas, {
+  BarraSelecao,
+  BuscaContas,
+  FiltroSituacao,
+  ResumoContas,
+} from '../components/financeiro/ListaContas.jsx';
 import DetalhesCobranca from '../components/financeiro/DetalhesCobranca.jsx';
 
 import {
@@ -37,7 +32,6 @@ import {
 } from '../utils/permissoes.js';
 
 import {
-  formatCurrency,
   financialError,
   chargeCategoryLabel,
 } from '../utils/financeiro.js';
@@ -45,89 +39,20 @@ import {
 const initialFilters = {
   search: '',
   category: '',
-  status: 'ALL',
   from: '',
   to: '',
   clientId: '',
 };
 
-// Os indicadores representam todas as cobranças do recorte,
-// independentemente da página ou do filtro de situação.
-
-function formatCount(value) {
-  if (
-    (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) ||
-    (typeof value === 'string' && /^\d+$/.test(value))
-  ) {
-    return BigInt(value).toLocaleString('pt-BR');
-  }
-
-  return '—';
-}
-
-function IndicadoresReceber({ summary, loading, error, status }) {
-  const items = [
-    {
-      label: 'Total de cobranças',
-      value: formatCount(summary?.totalCount),
-      icon: FileText,
-      tone: 'total',
-    },
-    {
-      label: 'Em aberto',
-      value: formatCount(summary?.openCount),
-      icon: Clock,
-      tone: 'open',
-    },
-    {
-      label: 'Vencidas',
-      value: formatCount(summary?.overdueCount),
-      icon: AlertCircle,
-      tone: 'overdue',
-    },
-    {
-      label: 'Total a receber',
-      value: formatCurrency(summary?.outstandingAmount),
-      icon: Wallet,
-      tone: 'balance',
-    },
-  ];
-
-  return (
-    <div
-      className="receivables-indicators"
-      role="region"
-      aria-label="Resumo de contas a receber"
-      aria-busy={loading}
-    >
-      <div className="receivables-indicator-grid">
-        {items.map(({ label, value, icon: Icon, tone }) => (
-          <div
-            className={`receivables-indicator receivables-indicator--${tone}`}
-            key={tone}
-          >
-            <div className="receivables-indicator-info">
-              <span>{label}</span>
-              <strong>{loading || error ? '—' : value}</strong>
-            </div>
-            <div className="receivables-indicator-icon" aria-hidden="true">
-              <Icon size={19} />
-            </div>
-          </div>
-        ))}
-      </div>
-      {error ? (
-        <p className="receivables-indicator-note error" role="alert">
-          {error}
-        </p>
-      ) : status !== 'ALL' ? (
-        <p className="receivables-indicator-note">
-          Os indicadores consideram todas as situações dos demais filtros.
-        </p>
-      ) : null}
-    </div>
-  );
-}
+// A tela abre no que falta receber. As demais situações ficam a um toque.
+const statusOptions = [
+  { value: 'OPEN', label: 'Em aberto', countKey: 'openCount' },
+  { value: 'OVERDUE', label: 'Vencidas', countKey: 'overdueCount' },
+  { value: 'PARTIAL', label: 'Parciais', countKey: 'partialCount' },
+  { value: 'PAID', label: 'Quitadas', countKey: 'paidCount' },
+  { value: 'CANCELED', label: 'Canceladas', countKey: 'canceledCount' },
+  { value: 'ALL', label: 'Todas', countKey: 'totalCount' },
+];
 
 export default function ContasReceber({
   user,
@@ -179,10 +104,14 @@ export default function ContasReceber({
   const [appliedFilters, setAppliedFilters] =
     useState({ ...initialFilters });
 
+  const [status, setStatus] = useState('OPEN');
+
   const [filterClient, setFilterClient] =
     useState(null);
 
   const [loading, setLoading] = useState(true);
+
+  const [listFailed, setListFailed] = useState(false);
 
   const [saving, setSaving] = useState(false);
 
@@ -236,12 +165,14 @@ export default function ContasReceber({
     cobrancaService
       .list({
         ...appliedFilters,
+        status,
         page,
       })
       .then(result => {
         if (!active) return;
 
         setCharges(result.charges);
+        setListFailed(false);
         setSelected(previous => previous.map(item => result.charges.find(charge => charge.id === item.id) || item).filter(item => item.status === 'ACTIVE' && item.financialStatus !== 'PAID'));
         setHasMore(result.hasMore);
       })
@@ -249,6 +180,7 @@ export default function ContasReceber({
         if (!active) return;
 
         setCharges([]);
+        setListFailed(true);
         setHasMore(false);
 
         setMessage({
@@ -272,6 +204,7 @@ export default function ContasReceber({
     canRead,
     page,
     appliedFilters,
+    status,
     revision,
     user.arena.id,
   ]);
@@ -311,7 +244,7 @@ export default function ContasReceber({
           data: null,
           error: financialError(
             error,
-            'Não foi possível consultar os indicadores. Use Atualizar para tentar novamente.'
+            'Não foi possível consultar o total. Use Atualizar para tentar novamente.'
           ),
         });
       });
@@ -330,6 +263,11 @@ export default function ContasReceber({
   ]);
 
   // Filtros
+
+  function changeStatus(value) {
+    setPage(1);
+    setStatus(value);
+  }
 
   function changeFilter(event) {
     const { name, value } = event.target;
@@ -559,40 +497,110 @@ export default function ContasReceber({
     }, 0n);
     return `${total / 100n}.${String(total % 100n).padStart(2, '0')}`;
   }
+  const advancedCount = [
+    appliedFilters.category,
+    appliedFilters.from,
+    appliedFilters.to,
+    appliedFilters.clientId,
+  ].filter(Boolean).length;
+
+  const canAct = charge => canReceive &&
+    charge.status === 'ACTIVE' &&
+    charge.financialStatus !== 'PAID';
+
+  const canCancelCharge = charge => canCancel &&
+    charge.status === 'ACTIVE' &&
+    charge.paidAmount === '0.00' &&
+    charge.originKind === 'MANUAL';
+
   if (!canRead) return <p>Você não possui acesso às contas a receber.</p>;
-  return <div className="financial-page receivables-page">
-    {canCreate && canReadClients && <button type="button" className="receivables-new" disabled={saving || showReceive} onClick={() => setShowCreate(true)}><Plus size={18}/> Nova cobrança</button>}
-    {canCreate && !canReadClients && <p>Para cadastrar cobranças, solicite também a permissão de consulta de clientes.</p>}
-    {message && <div className={`financial-feedback ${message.type}`} role="status">{message.text}</div>}
-    <div className="receivables-tabs" role="tablist" aria-label="Contas a receber">
-      <button type="button" role="tab" aria-selected={tab === 'charges'} className={tab === 'charges' ? 'active' : ''} onClick={() => setTab('charges')}>Cobranças</button>
-      <button type="button" role="tab" aria-selected={tab === 'payments'} className={tab === 'payments' ? 'active' : ''} onClick={() => setTab('payments')}>Recebimentos</button>
-    </div>
-    {tab === 'charges' ? <>
-      <form className="receivables-filterbar" onSubmit={applyFilters}>
-        <div className="filter-search"><Search size={18} className="filter-search-icon"/><input name="search" aria-label="Buscar por cliente ou descrição" placeholder="Buscar cliente ou descrição" value={filters.search} maxLength={120} onChange={changeFilter}/><button type="submit" className="receivables-inline-search" aria-label="Buscar cobranças" disabled={loading || saving}><Search size={18}/></button></div>
-        <select className="receivables-desktop-status" aria-label="Situação" name="status" value={filters.status} onChange={changeFilter}>
-          <option value="ALL">Todas as situações</option><option value="OPEN">Em aberto</option><option value="OVERDUE">Vencidas</option><option value="PARTIAL">Parciais</option><option value="PAID">Quitadas</option><option value="CANCELED">Canceladas</option>
-        </select>
-        <button type="submit" className="receivables-desktop-search" disabled={loading || saving}>Buscar</button>
-        <button type="button" className="secondary" aria-label="Filtros de cobranças" aria-expanded={advanced} onClick={() => setAdvanced(value => !value)}><SlidersHorizontal size={17}/><span>Filtros</span></button>
-        <button type="button" className="secondary" aria-label="Atualizar cobranças" onClick={refresh} disabled={loading || saving || syncing}><RefreshCw size={17}/><span>Atualizar</span></button>
-        {advanced && <div className="receivables-advanced">
-          <div className="financial-fields-grid"><CampoSelect className="receivables-mobile-status" label="Situação" name="status" value={filters.status} onChange={changeFilter} placeholder="" options={[{value:'ALL',label:'Todas'}, {value:'OPEN',label:'Em aberto'}, {value:'OVERDUE',label:'Vencidas'}, {value:'PARTIAL',label:'Parciais'}, {value:'PAID',label:'Quitadas'}, {value:'CANCELED',label:'Canceladas'}]}/><CampoSelect label="Categoria" name="category" placeholder="Todas as categorias" value={filters.category} onChange={changeFilter} options={Object.entries(chargeCategoryLabel).map(([value, label]) => ({ value, label }))}/>
-          <CampoInput label="Competência inicial" name="from" type="date" value={filters.from} onChange={changeFilter}/><CampoInput label="Competência final" name="to" type="date" value={filters.to} onChange={changeFilter}/></div>
-          {canReadClients && <ClienteSearchSelect label="Filtrar por cliente" value={filterClient} onChange={setFilterClient} activeOnly={false}/>}
-          <div className="financial-actions"><button type="submit" disabled={loading || saving}>Aplicar filtros</button><button type="button" className="secondary" disabled={loading || saving} onClick={clearFilters}><X size={16}/> Limpar filtros</button></div>
-        </div>}
-      </form>
-      <IndicadoresReceber
-        summary={summary}
-        loading={summaryLoading}
-        error={summaryError}
-        status={appliedFilters.status}
-      />
-      {selected.length > 0 && <div className="receivables-selection" role="status"><div><strong>{selected.length} {selected.length === 1 ? 'cobrança selecionada' : 'cobranças selecionadas'}</strong><span>Saldo total: {formatCurrency(selectedTotal())}</span></div><div className="receivables-selection-actions"><button type="button" className="secondary" disabled={syncing || showReceive} onClick={() => setSelected([])}>Limpar seleção</button><button type="button" disabled={syncing || saving || showReceive} onClick={() => syncSelection(selected, true)}><Wallet size={17}/>{syncing ? 'Atualizando...' : 'Receber selecionadas'}</button></div></div>}
-      <TabelaCobrancas charges={charges} selected={selected} canReceive={canReceive} canCancel={canCancel} disabled={saving || showReceive || syncing} loading={loading} page={page} hasMore={hasMore} onPage={setPage} onSelect={selectCharge} onDetails={setDetails} onCancel={setCancelTarget} onReceive={charge => syncSelection([charge], true, true)}/>
-    </> : (hasPermission(user, 'payments.read') || lastPayment) ? <HistoricoRecebimentos payment={lastPayment} charges={paymentCharges} canRead={hasPermission(user, 'payments.read')}
+
+  return (
+    <div className="financial-page receivables-page">
+      <div className="bill-toolbar">
+        <div className="receivables-tabs" role="tablist" aria-label="Contas a receber">
+          <button type="button" role="tab" aria-selected={tab === 'charges'} className={tab === 'charges' ? 'active' : ''} onClick={() => setTab('charges')}>Cobranças</button>
+          <button type="button" role="tab" aria-selected={tab === 'payments'} className={tab === 'payments' ? 'active' : ''} onClick={() => setTab('payments')}>Recebimentos</button>
+        </div>
+        {canCreate && canReadClients && (
+          <div className="bill-toolbar-actions">
+            <button type="button" disabled={saving || showReceive} onClick={() => setShowCreate(true)}><Plus size={18} aria-hidden="true" /> Nova cobrança</button>
+          </div>
+        )}
+      </div>
+
+      {canCreate && !canReadClients && <p>Para cadastrar cobranças, solicite também a permissão de consulta de clientes.</p>}
+      {message && <div className={`financial-feedback ${message.type}`} role="status">{message.text}</div>}
+
+      {tab === 'charges' ? (
+        <>
+          <ResumoContas
+            label="Total a receber"
+            amount={summary?.outstandingAmount}
+            overdueAmount={summary?.overdueAmount}
+            loading={summaryLoading}
+            error={summaryError}
+          />
+
+          <BuscaContas
+            placeholder="Buscar cliente ou descrição"
+            value={filters.search}
+            onChange={changeFilter}
+            onSubmit={applyFilters}
+            onClear={clearFilters}
+            onRefresh={refresh}
+            open={advanced}
+            onToggle={() => setAdvanced(value => !value)}
+            activeCount={advancedCount}
+            busy={loading || saving || syncing}
+          >
+            <div className="financial-fields-grid">
+              <CampoSelect label="Categoria" name="category" placeholder="Todas as categorias" value={filters.category} onChange={changeFilter} options={Object.entries(chargeCategoryLabel).map(([value, label]) => ({ value, label }))} />
+              <CampoInput label="Competência inicial" name="from" type="date" value={filters.from} onChange={changeFilter} />
+              <CampoInput label="Competência final" name="to" type="date" value={filters.to} onChange={changeFilter} />
+            </div>
+            {canReadClients && <ClienteSearchSelect label="Filtrar por cliente" value={filterClient} onChange={setFilterClient} activeOnly={false} />}
+          </BuscaContas>
+
+          <FiltroSituacao
+            options={statusOptions.map(({ countKey, ...option }) => ({ ...option, count: summary?.[countKey] }))}
+            value={status}
+            onChange={changeStatus}
+          />
+
+          <ListaContas
+            label="Lista de cobranças"
+            items={charges}
+            loading={loading}
+            error={listFailed}
+            emptyTitle="Nenhuma cobrança encontrada"
+            emptyText={status === 'OPEN' ? 'Não há nada a receber com estes filtros.' : 'Troque a situação ou ajuste os filtros.'}
+            describe={charge => ({ title: charge.client?.name || 'Sem cliente', subtitle: charge.description })}
+            settledLabel="recebido"
+            actionLabel="Receber"
+            canAct={canAct}
+            onAction={charge => syncSelection([charge], true, true)}
+            onDetails={setDetails}
+            selectedIds={selected.map(item => item.id)}
+            onSelect={canReceive ? selectCharge : undefined}
+            disabled={saving || showReceive || syncing}
+            page={page}
+            hasMore={hasMore}
+            onPage={setPage}
+          />
+
+          {selected.length > 0 && (
+            <BarraSelecao count={selected.length} singular="cobrança selecionada" plural="cobranças selecionadas" total={selectedTotal()}>
+              <button type="button" className="secondary" disabled={syncing || showReceive} onClick={() => setSelected([])}>Limpar</button>
+              <button type="button" disabled={syncing || saving || showReceive} onClick={() => syncSelection(selected, true)}><Wallet size={17} aria-hidden="true" /> {syncing ? 'Atualizando...' : 'Receber'}</button>
+            </BarraSelecao>
+          )}
+        </>
+      ) : (hasPermission(user, 'payments.read') || lastPayment) ? (
+        <HistoricoRecebimentos
+          payment={lastPayment}
+          charges={paymentCharges}
+          canRead={hasPermission(user, 'payments.read')}
           user={user}
           csrf={csrf}
           canReverse={hasPermission(user, 'payments.reverse')}
@@ -605,26 +613,47 @@ export default function ContasReceber({
             setMessage({ type: 'success', text: 'Estorno confirmado.' });
           }}
           refreshKey={revision}
-        /> : <section><p>Você não possui permissão para consultar recebimentos.</p></section>}
-    {showCreate && canCreate && canReadClients && <ModalFinanceiro label="Nova cobrança" locked={saving} onClose={() => setShowCreate(false)}>{message?.type === 'error' && <div className="financial-feedback error" role="alert">{message.text}</div>}<CadastroCobranca busy={saving} onSave={createCharge} onCancel={() => setShowCreate(false)}/></ModalFinanceiro>}
-    {cancelTarget && canCancel && <ModalFinanceiro label="Cancelar cobrança" locked={saving} onClose={() => setCancelTarget(null)}>{message?.type === 'error' && <div className="financial-feedback error" role="alert">{message.text}</div>}<CancelarCobranca key={cancelTarget.id} charge={cancelTarget} busy={saving} onConfirm={cancelCharge} onCancel={() => setCancelTarget(null)}/></ModalFinanceiro>}
-    {details && <ModalFinanceiro label="Detalhes da cobrança" onClose={() => setDetails(null)}><DetalhesCobranca charge={details} onClose={() => setDetails(null)}/></ModalFinanceiro>}
-    {showReceive && canReceive && (
-      <ModalFinanceiro
-        label="Registrar pagamento"
-        locked
-        onClose={() => {}}
-      >
-        <ReceberCobranca
-          user={user}
-          csrf={csrf}
-          charges={receiveCharges}
-          canReadClients={canReadClients}
-          canReadCash={canReadCash}
-          onClose={closeReceive}
-          onResult={handleReceiptResult}
         />
-      </ModalFinanceiro>
-    )}
-  </div>;
+      ) : <section><p>Você não possui permissão para consultar recebimentos.</p></section>}
+
+      {showCreate && canCreate && canReadClients && (
+        <ModalFinanceiro label="Nova cobrança" locked={saving} onClose={() => setShowCreate(false)}>
+          {message?.type === 'error' && <div className="financial-feedback error" role="alert">{message.text}</div>}
+          <CadastroCobranca busy={saving} onSave={createCharge} onCancel={() => setShowCreate(false)} />
+        </ModalFinanceiro>
+      )}
+
+      {cancelTarget && canCancel && (
+        <ModalFinanceiro label="Cancelar cobrança" locked={saving} onClose={() => setCancelTarget(null)}>
+          {message?.type === 'error' && <div className="financial-feedback error" role="alert">{message.text}</div>}
+          <CancelarCobranca key={cancelTarget.id} charge={cancelTarget} busy={saving} onConfirm={cancelCharge} onCancel={() => setCancelTarget(null)} />
+        </ModalFinanceiro>
+      )}
+
+      {details && (
+        <ModalFinanceiro label="Detalhes da cobrança" onClose={() => setDetails(null)}>
+          <DetalhesCobranca
+            charge={details}
+            onClose={() => setDetails(null)}
+            onCancel={canCancelCharge(details) ? () => { setCancelTarget(details); setDetails(null); } : undefined}
+            onReceive={canAct(details) ? () => { setDetails(null); syncSelection([details], true, true); } : undefined}
+          />
+        </ModalFinanceiro>
+      )}
+
+      {showReceive && canReceive && (
+        <ModalFinanceiro label="Registrar pagamento" locked onClose={() => {}}>
+          <ReceberCobranca
+            user={user}
+            csrf={csrf}
+            charges={receiveCharges}
+            canReadClients={canReadClients}
+            canReadCash={canReadCash}
+            onClose={closeReceive}
+            onResult={handleReceiptResult}
+          />
+        </ModalFinanceiro>
+      )}
+    </div>
+  );
 }
