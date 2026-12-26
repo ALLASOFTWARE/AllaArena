@@ -24,6 +24,8 @@ enum RoleKind {
 }
 
 model Arena {
+  dayUsePrice Decimal? @db.Decimal(18, 2)
+  dayUseVersion Int @default(1)
   lessonEnrollments LessonEnrollment[]
   lessonPlans LessonPlan[]
   lessonClasses LessonClass[]
@@ -1109,12 +1111,16 @@ model SalesOrder {
 }
 
 model SalesOrderItem {
+  itemKind          SalesItemKind @default(PRODUCT)
+  dayUseDate        DateTime? @db.Date
+  dayUseStartMinute Int?
+  dayUseEndMinute   Int?
   outgoingTransfers SalesItemTransfer[] @relation("SalesTransferSourceItem")
   incomingTransfer SalesItemTransfer? @relation("SalesTransferDestinationItem")
   id           String    @id @default(uuid()) @db.Uuid
   arenaId      String    @db.Uuid
   orderId      String    @db.Uuid
-  productId    String    @db.Uuid
+  productId    String?    @db.Uuid
   productName  String    @db.VarChar(150)
   unit         String    @db.VarChar(20)
   unitPrice    Decimal   @db.Decimal(18, 2)
@@ -1125,7 +1131,7 @@ model SalesOrderItem {
   requestHash  String    @db.VarChar(64)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   order        SalesOrder @relation(fields: [arenaId, orderId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderItem_order_fkey")
-  product      Product    @relation(fields: [arenaId, productId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderItem_product_fkey")
+  product      Product?    @relation(fields: [arenaId, productId], references: [arenaId, id], onDelete: Restrict, map: "SalesOrderItem_product_fkey")
 
   @@unique([arenaId, id])
   @@unique([arenaId, operationKey])
@@ -1555,4 +1561,10 @@ model LessonOccurrenceRelease {
   @@unique([arenaId, id])
   @@unique([arenaId, scheduleId, date])
   @@index([arenaId, date])
+}
+
+
+enum SalesItemKind {
+  PRODUCT
+  DAY_USE
 }
