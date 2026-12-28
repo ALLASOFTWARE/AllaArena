@@ -372,3 +372,9 @@
   .sale-bottom-bar { padding:10px 12px; }
   .sale-panel { padding:12px; }
 }
+
+/* Day Use: serviço no mesmo catálogo dos produtos */
+.sale-day-use > .sale-product-button { border-color:var(--border-strong); }
+.sale-day-use-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); gap:10px; }
+.sales-page .sale-day-use-more { justify-self:start; width:auto; background:transparent; color:var(--primary); padding:8px 0; text-decoration:underline; }
+.sale-day-use-empty { grid-column:1/-1; padding:12px; border:1px dashed var(--border-strong); border-radius:9px; font-size:14px; }

@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import arenaService from '../services/arenaService.js';
 import authService from '../services/authService.js';
 
+import DayUsePreco from '../components/comandas/DayUsePreco.jsx';
 import CampoInput from '../components/CampoInput.jsx';
 
 import { hasPermission } from '../utils/permissoes.js';
@@ -167,6 +168,8 @@ export default function Arena({
           </p>
         )}
       </section>
+
+      {canEdit && hasPermission(user, 'sales.read') && <DayUsePreco csrf={csrf} />}
 
       {/* Configurações da arena */}
 
