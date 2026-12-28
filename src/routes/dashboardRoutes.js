@@ -1,3 +1,4 @@
+import { getPeopleReport } from '../services/relatorioPessoasService.js';
 import { Router } from 'express';
 import { createArenaAdminAccess } from '../middlewares/arenaAdminAccess.js';
 import {
@@ -101,6 +102,30 @@ export function createDashboardRouter({ config, database }) {
 
       return res.json({ report });
 
+    } catch (error) {
+      if (error instanceof DashboardQueryError) {
+        return res.status(400).json({
+          error: error.message,
+        });
+      }
+
+      if (error.message === 'Acesso negado') {
+        return res.status(403).json({
+          error: error.message,
+        });
+      }
+
+      throw error;
+    }
+  });
+
+  router.get('/reports/people', async (req, res) => {
+    try {
+      const report = await getPeopleReport(
+        database, req.actor, req.query
+      );
+
+      return res.json({ report });
     } catch (error) {
       if (error instanceof DashboardQueryError) {
         return res.status(400).json({
