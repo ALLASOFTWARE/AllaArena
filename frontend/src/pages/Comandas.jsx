@@ -9,6 +9,8 @@ import {hasPermission} from '../utils/permissoes.js';
 import {formatCurrency,formatDateTime,financialError,paymentMethodLabel} from '../utils/financeiro.js';
 import {stockQuantity,formatQuantity,stockMilli,stockDecimal} from '../utils/estoque.js';
 import {saleQuantityInput,stepSaleQuantity,saleCents,saleDecimal,equalSplit,checkoutData,checkoutDiscount,transferPreview,openingParticipant,rentalCheckoutData} from '../utils/comandas.js';
+import DayUseCard from '../components/comandas/DayUseCard.jsx';
+import {dayUseDetails,dayUseLine,unitLabel,wholePeople} from '../utils/dayUse.js';
 import '../components/financeiro/financeiro.css';
 import './Comandas.css';
 
@@ -25,7 +27,7 @@ const pendingKey=user=>'alla-sales-pending:'+user.arena.id+':'+user.id;
 function readPending(user){
   try {
     const v=JSON.parse(sessionStorage.getItem(pendingKey(user)));
-    if(v?.data?.operationKey&&['open','add','close','cancel','correct','transfer'].includes(v.kind)) return v;
+    if(v?.data?.operationKey&&['open','add','dayUse','close','cancel','correct','transfer'].includes(v.kind)) return v;
   }catch{/* envio exige armazenamento */}
   return null;
 }
@@ -119,7 +121,14 @@ function useCategories(){
   },[]);
   return categories;
 }
-function Catalog({busy,items,onAdd}){
+function Catalog({busy,items,products,dayUse,onAdd,onAddDayUse}){
+  return <section className="sale-panel sale-catalog-panel">
+    <h3>Adicionar à conta</h3>
+    {products?<ProductCatalog busy={busy} items={items} dayUse={dayUse} onAdd={onAdd} onAddDayUse={onAddDayUse}/>
+      :<div className="sale-catalog"><DayUseCard busy={busy} items={items} permissions={dayUse} standalone onAdd={onAddDayUse}/></div>}
+  </section>;
+}
+function ProductCatalog({busy,items,dayUse,onAdd,onAddDayUse}){
   const categories=useCategories();
   const [categoryId,setCategoryId]=useState('');
   const load=useCallback(params=>categoryId
@@ -176,8 +185,10 @@ function Catalog({busy,items,onAdd}){
     setCategoryId(id);
   }
 
-  return <section className="sale-panel sale-catalog-panel">
-    <h3>Adicionar produto</h3>
+  const term=search.applied.trim().toLowerCase();
+  const showDayUse=!categoryId&&(!term||'dayuse'.includes(term.replace(/[\s-]/g,'')));
+
+  return <>
 
     <form className="sale-search" role="search" onSubmit={e=>{
       e.preventDefault();
@@ -204,9 +215,11 @@ function Catalog({busy,items,onAdd}){
     <ErrorMessage error={search.error}/>
 
     <div className="sale-catalog">
+      {showDayUse&&<DayUseCard busy={busy} items={items} permissions={dayUse} onAdd={onAddDayUse}/>}
+
       {search.loading&&<p>Carregando produtos...</p>}
 
-      {!search.loading&&!search.error&&!search.items.length&&
+      {!search.loading&&!search.error&&!search.items.length&&!(term&&showDayUse)&&
         <p>Nenhum produto disponível.</p>}
 
       {search.items.map(p=>{
@@ -298,7 +311,7 @@ function Catalog({busy,items,onAdd}){
           search.setPage(page);
         }}/>}
 
-  </section>;
+  </>;
 }
 
 function ClientPicker({share,onChange,disabled,opening=false,onlyRegistered=false,startExpanded=false}){
@@ -599,6 +612,7 @@ function ItemRow({item,busy,canEdit,canTransfer,onChange,onTransfer}){
   function save(value){
     try{
       const next=stockQuantity(value,{allowZero:false});
+      if(item.itemKind==='DAY_USE')wholePeople(next);
       setError('');
       if(stockMilli(next)!==stockMilli(item.quantity))onChange(item.id,next);
     }catch(err){setError(err.message);}
@@ -607,7 +621,7 @@ function ItemRow({item,busy,canEdit,canTransfer,onChange,onTransfer}){
     try{save(stepSaleQuantity(saved,delta).replace(',','.'));}catch(err){setError(err.message);}
   }
   return <div className="sale-item">
-    <div className="sale-item-name"><strong>{item.productName}</strong><small>{formatCurrency(item.unitPrice)} / {item.unit}</small></div>
+    <div className="sale-item-name"><strong>{item.productName}</strong><small>{formatCurrency(item.unitPrice)} / {item.unit}</small>{item.itemKind==='DAY_USE'&&<small>{dayUseDetails(item)}</small>}</div>
     <strong className="sale-item-amount">{formatCurrency(item.amount)}</strong>
     {canEdit?<form className="sale-item-quantity" onSubmit={e=>{e.preventDefault();save(qty);}}>
       <button type="button" className="secondary sale-icon" aria-label={'Diminuir '+item.productName} disabled={busy||stockMilli(item.quantity)<=1000n} onClick={()=>step(-1)}><Minus size={18}/></button>
@@ -615,7 +629,7 @@ function ItemRow({item,busy,canEdit,canTransfer,onChange,onTransfer}){
       {qty!==saved
         ?<button type="submit" className="sale-icon" title="Salvar quantidade" aria-label="Salvar quantidade" disabled={busy}><Check size={18}/></button>
         :<button type="button" className="secondary sale-icon" aria-label={'Aumentar '+item.productName} disabled={busy} onClick={()=>step(1)}><Plus size={18}/></button>}
-    </form>:<span>{formatQuantity(item.quantity)} {item.unit}</span>}
+    </form>:<span>{formatQuantity(item.quantity)} {unitLabel(item.unit,item.quantity)}</span>}
     {(canEdit||canTransfer)&&<div className="sale-item-actions">
       {canTransfer&&<button type="button" className="sale-item-action" disabled={busy} onClick={()=>onTransfer(item)}><ArrowLeftRight size={16}/> Transferir</button>}
       {canEdit&&<button type="button" className="sale-item-action danger" aria-label={'Remover '+item.productName} disabled={busy} onClick={()=>onChange(item.id,'0.000')}><Trash2 size={16}/><span className="sale-item-remove-label">Remover</span></button>}
@@ -629,11 +643,11 @@ function TransferForm({order,item,busy,error,onSave,onClose}){
   const [destination,setDestination]=useState(null);
   const [quantity,setQuantity]=useState(saleQuantityInput(item.quantity));
   let preview=null,validation='';
-  try{preview=transferPreview(item,quantity);}catch(err){validation=err.message;}
+  try{if(item.itemKind==='DAY_USE')wholePeople(stockQuantity(saleQuantityInput(quantity),{allowZero:false}));preview=transferPreview(item,quantity);}catch(err){validation=err.message;}
   const options=search.items.filter(o=>o.id!==order.id);
   return <Modal title="Transferir item" size="medium" busy={busy} onClose={onClose}>
     <form className="sale-form sale-transfer-form" onSubmit={e=>{e.preventDefault();if(!busy&&destination&&preview)onSave({itemId:item.id,destinationOrderId:destination.id,quantity:preview.quantity,expectedVersion:order.version,expectedDestinationVersion:destination.version});}}>
-      <div className="sale-share-result"><div><strong>{item.productName}</strong><small>Origem: #{order.number} · {order.name}</small></div><strong>{formatQuantity(item.quantity)} {item.unit}</strong></div>
+      <div className="sale-share-result"><div><strong>{item.productName}</strong><small>Origem: #{order.number} · {order.name}</small></div><strong>{formatQuantity(item.quantity)} {unitLabel(item.unit,item.quantity)}</strong></div>
       <label>Quantidade a transferir<input inputMode="decimal" value={quantity} onChange={e=>setQuantity(e.target.value)} disabled={busy} /></label>
       <ErrorMessage error={validation}/>
       <label>Buscar comanda de destino</label>
@@ -711,10 +725,10 @@ function CorrectionForm({order,kind,busy,error,onSave,onClose}){
     </form>
   </Modal>;
 }
-function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onCancel,onCorrect,onView,onTransfer}){
+function Detail({order,controls,busy,onBack,onRefresh,onAdd,onAddDayUse,onUpdate,onClose,onCancel,onCorrect,onView,onTransfer}){
   const open=order.status==='OPEN';
   const noun=order.kind==='DIRECT'?'venda':'comanda';
-  const canAdd=open&&controls.edit&&controls.products;
+  const canAdd=open&&controls.edit;
   const [pane,setPane]=useState('products');
   const count=order.items?.length||0;
   const canClose=open&&controls.close;
@@ -773,15 +787,15 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
       {order.reopenedFrom&&<section className="sale-panel sale-correction-history"><div><strong>Reabertura da venda #{order.reopenedFrom.order.number}</strong><p className="sale-note">Itens e preços recuperados do fechamento anterior. Se houver desconto, reaplique no novo fechamento.</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>onView(order.reopenedFrom.order.id)}>Ver venda original</button></section>}
     {order.correction&&<section className="sale-panel sale-correction-history"><div><strong>{order.correction.kind==='REOPEN'?'Venda reaberta':'Venda estornada'}</strong><p>Devolvido: <b>{formatCurrency(order.correction.refundedAmount)}</b></p><p className="sale-note">{formatDateTime(order.correction.createdAt)} · {order.correction.actor?.name}</p><p>{order.correction.reason}</p></div>{order.correction.replacement&&<button type="button" disabled={busy} onClick={()=>onView(order.correction.replacement.id)}>Ver nova comanda #{order.correction.replacement.number}</button>}</section>}
     <StockWarnings order={order}/>
-    {canAdd&&<div className="sale-pane-tabs" role="group" aria-label="Alternar entre produtos e conta">
-      <button type="button" aria-pressed={pane==='products'} onClick={()=>setPane('products')}>Produtos</button>
+    {canAdd&&<div className="sale-pane-tabs" role="group" aria-label="Alternar entre adicionar e conta">
+      <button type="button" aria-pressed={pane==='products'} onClick={()=>setPane('products')}>Adicionar</button>
       <button type="button" aria-pressed={pane==='items'} onClick={()=>setPane('items')}>Conta ({count})</button>
     </div>}
     <div className={'sale-detail-grid'+(canAdd?' with-catalog show-'+pane:'')}>
-      {canAdd&&<Catalog busy={busy} items={order.items??[]} onAdd={onAdd}/>}
+      {canAdd&&<Catalog busy={busy} items={order.items??[]} products={controls.products} dayUse={{price:controls.discount,configure:controls.dayUsePrice}} onAdd={onAdd} onAddDayUse={onAddDayUse}/>}
       <section className="sale-panel sale-items-panel">
         <div className="sale-section-header"><h3>Itens da {noun}</h3><span className="sale-note">{count} {count===1?'item':'itens'}</span></div>
-        {!count&&<p className="sale-empty">{canAdd?'Nenhum produto lançado. Toque em um produto para começar.':'Nenhum produto lançado.'}</p>}
+        {!count&&<p className="sale-empty">{canAdd?'Nenhum item lançado. Toque em um item para começar.':'Nenhum item lançado.'}</p>}
         {order.items?.map(item=><ItemRow key={item.id+':'+item.quantity} item={item} busy={busy} canEdit={open&&controls.edit} canTransfer={open&&controls.transfer} onChange={onUpdate} onTransfer={onTransfer}/>)}
         {open&&controls.cancel&&<button type="button" className="sale-item-action danger sale-cancel-order" disabled={busy} onClick={onCancel}><X size={16}/> Cancelar {noun}</button>}
       </section>
@@ -793,7 +807,7 @@ function Detail({order,controls,busy,onBack,onRefresh,onAdd,onUpdate,onClose,onC
     {!!order.transfers?.length&&<section className="sale-panel">
       <h3>Transferências recentes</h3>
       {order.transfers.map(t=>{const outgoing=t.sourceOrder.id===order.id;const counterpart=outgoing?t.destinationOrder:t.sourceOrder;
-        return <div className="sale-share-result" key={t.id}><div><strong>{outgoing?'Enviado':'Recebido'} · {formatQuantity(t.quantity)} {t.sourceItem.unit} {t.sourceItem.productName}</strong><small>{formatDateTime(t.createdAt)} · {t.actor.name} · {formatCurrency(t.destinationAmount)}</small></div><button type="button" className="secondary" disabled={busy} onClick={()=>onView(counterpart.id)}>{outgoing?'Destino':'Origem'} #{counterpart.number}</button></div>;
+        return <div className="sale-share-result" key={t.id}><div><strong>{outgoing?'Enviado':'Recebido'} · {formatQuantity(t.quantity)} {unitLabel(t.sourceItem.unit,t.quantity)} {t.sourceItem.productName}</strong><small>{formatDateTime(t.createdAt)} · {t.actor.name} · {formatCurrency(t.destinationAmount)}</small></div><button type="button" className="secondary" disabled={busy} onClick={()=>onView(counterpart.id)}>{outgoing?'Destino':'Origem'} #{counterpart.number}</button></div>;
       })}
     </section>}
     {order.status==='CLOSED'&&<section className="sale-panel">
@@ -848,6 +862,7 @@ export default function Comandas({user,csrf}){
     rentalClose:['reservations.read','reservations.manage','courts.read','charges.read'].every(p=>hasPermission(user,p)),
     rentalBill:hasPermission(user,'charges.create'),
     rentalReceive:hasPermission(user,'payments.receive'),
+    dayUsePrice:hasPermission(user,'arena.edit'),
     discount:hasPermission(user,'sales.discount'),transfer:hasPermission(user,'sales.transfer'),open:hasPermission(user,'sales.open'),edit:hasPermission(user,'sales.edit'),close:hasPermission(user,'sales.close'),fiado:hasPermission(user,'sales.fiado'),cancel:hasPermission(user,'sales.cancel'),correct:hasPermission(user,'sales.reverse'),reopen:['sales.reverse','sales.reopen','sales.open','sales.edit'].every(p=>hasPermission(user,p)),tables:hasPermission(user,'tables.manage'),products:hasPermission(user,'products.read')};
   const [tab,setTab]=useState('orders');
   const [status,setStatus]=useState('OPEN');
@@ -893,7 +908,7 @@ export default function Comandas({user,csrf}){
       catch(err){
         const definitive=[400,403,404,409,422].includes(err.status);
         if(operation){
-          if(definitive&&(!resumed||['correct','transfer'].includes(operation.kind)||([409].includes(err.status)&&err.detail==='Comanda alterada. Atualize os dados')))clearPending();
+          if(definitive&&(!resumed||['correct','transfer','dayUse'].includes(operation.kind)||([409].includes(err.status)&&err.detail==='Comanda alterada. Atualize os dados')))clearPending();
           else setModal(null);
         }
         setError(financialError(err,operation?'Operação não confirmada. Retome com a mesma chave.':'Não foi possível concluir. Atualize a consulta.'));
@@ -912,9 +927,10 @@ export default function Comandas({user,csrf}){
     finally{executing.current=false;setBusy(false);}
   }
   function send(operation,resumed=false){
-    if(!controls[operation.kind==='add'?'edit':operation.kind]||(operation.kind==='correct'&&operation.data.kind==='REOPEN'&&!controls.reopen))return;
+    if(!controls[['add','dayUse'].includes(operation.kind)?'edit':operation.kind]||(operation.kind==='correct'&&operation.data.kind==='REOPEN'&&!controls.reopen))return;
     return run(()=>operation.kind==='open'?service.open(operation.data,csrf):
       operation.kind==='add'?service.add(operation.id,operation.data,csrf):
+      operation.kind==='dayUse'?service.addDayUse(operation.id,operation.data,csrf):
       operation.kind==='close'?service.close(operation.id,operation.data,csrf):
       operation.kind==='correct'?service.correct(operation.id,operation.data,csrf):
       operation.kind==='transfer'?service.transfer(operation.id,operation.data,csrf):
@@ -930,6 +946,15 @@ export default function Comandas({user,csrf}){
     const line=order.items?.find(i=>i.productId===product.id&&saleCents(i.unitPrice)===saleCents(product.salePrice));
     if(!line)return request('add',{productId:product.id,quantity,expectedVersion:order.version},order.id);
     const next=stockDecimal(stockMilli(line.quantity)+stockMilli(quantity));
+    return run(()=>service.update(order.id,line.id,{quantity:next,expectedVersion:order.version},csrf));
+  }
+  // Mesma data, horário e preço soma na linha existente, como nos produtos.
+  function addDayUse(data){
+    if(blocked)return;
+    const {unitPrice,...input}=data;
+    const line=dayUseLine(order.items,data);
+    if(!line)return request('dayUse',{...input,expectedVersion:order.version},order.id);
+    const next=stockDecimal(stockMilli(line.quantity)+stockMilli(data.quantity));
     return run(()=>service.update(order.id,line.id,{quantity:next,expectedVersion:order.version},csrf));
   }
   function view(id){if(busy)return;run(()=>service.get(id));}
@@ -951,7 +976,7 @@ export default function Comandas({user,csrf}){
     {!modal&&<ErrorMessage error={error}/>}
     {order?<Detail key={order.id} order={order} controls={controls} busy={blocked}
       onBack={onBack} onRefresh={()=>view(order.id)}
-      onAdd={addProduct}
+      onAdd={addProduct} onAddDayUse={addDayUse}
       onUpdate={(id,quantity)=>{if(!blocked)run(()=>service.update(order.id,id,{quantity,expectedVersion:order.version},csrf));}}
       onClose={()=>openModal('close')} onCancel={()=>openModal('cancel')} onCorrect={openModal} onView={view} onTransfer={item=>openModal('transfer',item)}/>
     :<>

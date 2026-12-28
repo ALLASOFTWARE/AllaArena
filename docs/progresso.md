@@ -735,3 +735,15 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - A retomada de operação não confirmada continua igual (mesma chave, sem duplicar).
 - Regras, API, banco, permissões e dependências sem alteração.
 - Pendente: homologação da Laura e teste em aparelho físico.
+
+### 28/12/2026 — Interface: Day Use na comanda
+
+- Fluxo aprovado pela Laura: Day Use é o primeiro cartão do catálogo, em comandas e vendas diretas, com o mesmo gesto dos produtos. O "+" lança 1 pessoa para hoje.
+- Tocar no cartão permite informar a quantidade de pessoas e, se preciso, data, horário e preço. Alterar o preço exige `sales.discount`.
+- Mesma data, horário e preço soma na linha existente. Só aceita número inteiro de pessoas, também na conta e na transferência.
+- Preço padrão em Configurações, para quem tem `arena.edit` e `sales.read`. Sem preço definido, o Day Use não pode ser lançado.
+- Lançamento sem resposta usa a retomada das comandas (mesma chave, sem duplicar).
+- Quem edita comandas sem `products.read` passa a ver o catálogo apenas com o Day Use.
+- Regras, API, banco, permissões e dependências sem alteração.
+- Regra atual do backend: comanda com Day Use e produtos entra no financeiro como Consumo; só a que tem apenas Day Use entra como Day Use.
+- Pendente: homologação da Laura e teste em aparelho físico.
