@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import usuarioService from '../../services/usuarioService.js';
 import {
-  PERMISSION_LIMIT, assignableRoles, effectivePermissions, hasPermission, permissionChanges, personLockReason, roleLabel,
+  assignableRoles, effectivePermissions, hasPermission, permissionChanges, personLockReason, roleLabel,
 } from '../../utils/permissoes.js';
 
 import Modal from '../Modal.jsx';
@@ -73,7 +73,6 @@ export default function PessoaAcesso({ user, csrf, person, roles, onBack, onSave
   const roleName = roleLabel[kind] || kind;
   const lockReason = access ? personLockReason(user, { ...person, role: { kind } }, [...access.effective]) : '';
   const roleChoices = assignableRoles(user, roles).filter(role => role.kind !== kind);
-  const excess = changes.length - PERMISSION_LIMIT;
 
   function change(next) {
     setFeedback(null);
@@ -89,7 +88,7 @@ export default function PessoaAcesso({ user, csrf, person, roles, onBack, onSave
   }
 
   async function save() {
-    if (busy || lockReason || !changes.length || excess > 0) return;
+    if (busy || lockReason || !changes.length) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -157,8 +156,7 @@ export default function PessoaAcesso({ user, csrf, person, roles, onBack, onSave
       )}
       <BarraSalvar
         count={changes.length}
-        note={excess > 0 ? `Salve no máximo ${PERMISSION_LIMIT} mudanças por vez.` : `Valem só para ${person.name}, que vai precisar entrar de novo.`}
-        blocked={excess > 0}
+        note={`Valem só para ${person.name}, que vai precisar entrar de novo.`}
         busy={busy}
         onDiscard={() => change(access.effective)}
         onSave={save}

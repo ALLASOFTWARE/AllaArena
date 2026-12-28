@@ -40,7 +40,7 @@ export function TelaAcesso({ backLabel, title, subtitle, action, lockReason, fee
   );
 }
 
-export function BarraSalvar({ count, note, blocked = false, busy, onDiscard, onSave }) {
+export function BarraSalvar({ count, note, busy, onDiscard, onSave }) {
   if (count === 0) return null;
   return (
     <div className="bill-selection access-save">
@@ -50,7 +50,7 @@ export function BarraSalvar({ count, note, blocked = false, busy, onDiscard, onS
       </div>
       <div>
         <button type="button" className="secondary" disabled={busy} onClick={onDiscard}>Descartar</button>
-        <button type="button" disabled={busy || blocked} onClick={onSave}>{busy ? 'Salvando...' : 'Salvar'}</button>
+        <button type="button" disabled={busy} onClick={onSave}>{busy ? 'Salvando...' : 'Salvar'}</button>
       </div>
     </div>
   );
