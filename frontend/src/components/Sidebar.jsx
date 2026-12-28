@@ -23,6 +23,7 @@ import {
   Package,
   ShoppingBag,
   Volleyball,
+  ChartColumn,
 } from 'lucide-react';
 
 import BrandLogo from './BrandLogo.jsx';
@@ -31,6 +32,7 @@ export function getMenuIcon(item) {
   if (item.id === 'agenda') return AgendaIcon;
   const label = item.label.toLowerCase();
   if (item.id === 'lessons') return GraduationCap;
+  if (item.id === 'reports') return ChartColumn;
 
   if (label.includes('visão')) return LayoutDashboard;
   if (label.includes('assinatura')) return CreditCard;
