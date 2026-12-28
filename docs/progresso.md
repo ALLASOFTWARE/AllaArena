@@ -760,3 +760,10 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Limites do backend encontrados e não alterados: cada gravação aceita até 50 permissões, e o sistema já tem 55; não há rota para remover uma regra individual, só para liberar ou bloquear; a auditoria não guarda o nome do registro afetado.
 - `tests/browser-smoke.integration.js` procura formulários que deixaram de existir nestas telas; já estava desatualizado antes desta etapa e não foi executado.
 - Pendente: homologação da Laura e teste em aparelho físico.
+
+### 28/12/2026 — Correção: limite de permissões por gravação
+
+- Autorizada pela Laura. O servidor recusava mais de 50 permissões na mesma gravação, e o sistema tem 55: um Administrador com tudo liberado não podia ser salvo.
+- O limite passou para 200, no perfil e nas regras individuais. Continua existindo apenas para barrar listas abusivas.
+- O aviso e o bloqueio correspondentes saíram da tela de Perfis e permissões.
+- Quem pode conceder o quê, banco, rotas e dependências sem alteração.

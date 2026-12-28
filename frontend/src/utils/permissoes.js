@@ -126,9 +126,6 @@ export const permissionGroups = [
   },
 ];
 
-// O servidor recusa mais de 50 permissões na mesma gravação.
-export const PERMISSION_LIMIT = 50;
-
 const roleOrder = Object.keys(roleLabel);
 
 export function sortRoles(roles) {
