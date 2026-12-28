@@ -138,6 +138,12 @@ clients.read.
 
 Garçons não podem acessar relatórios gerais.
 
+## Exportação na interface
+
+A tela exporta cada relatório completo em PDF e em Excel (.xlsx), gerados no
+navegador a partir da resposta JSON já carregada, com as mesmas permissões e
+filtros. As rotas CSV abaixo permanecem disponíveis, mas a tela não as usa.
+
 ## Exportação CSV
 
 | Método | Rota |
@@ -186,7 +192,6 @@ A resposta é um arquivo para download, não JSON.
 - Não recalcular regras financeiras no navegador.
 - Não preencher seções ausentes com números inventados.
 - Usar o cliente HTTP autenticado existente.
-- Para CSV, receber a resposta como Blob e realizar download.
 - Consultar os serviços de origem para o contrato completo
   dos campos antes de desenvolver gráficos e tabelas.
 - Priorizar responsividade e acessibilidade.
@@ -196,5 +201,4 @@ A resposta é um arquivo para download, não JSON.
 - Remuneração automática de professores.
 - Lucro econômico sem base de custos suficiente.
 - Percentual de ocupação sem horários de funcionamento.
-- Exportação PDF.
 - Reconstrução histórica integral de recorrências.

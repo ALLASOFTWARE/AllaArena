@@ -11,7 +11,7 @@ import { currencyTick } from './formatos.js';
 
 const orders = total => count(total, 'venda', 'vendas');
 
-export default function RelatorioVendas({ report, exportar }) {
+export default function RelatorioVendas({ report }) {
   const { sales, products, dayUse, consumption } = report;
 
   if (!sales.closedCount) {
@@ -30,7 +30,7 @@ export default function RelatorioVendas({ report, exportar }) {
 
   return (
     <>
-      <Bloco title="Resumo das vendas" note="Pela data em que a comanda ou venda foi fechada." exportar={exportar} exportSection="summary">
+      <Bloco title="Resumo das vendas" note="Pela data em que a comanda ou venda foi fechada.">
         <Indicadores items={[
           { label: 'Vendido', value: formatCurrency(sales.netAmount), detail: 'Já com os descontos. Inclui o que ainda não foi pago.' },
           { label: 'Vendas fechadas', value: sales.closedCount.toLocaleString('pt-BR') },
@@ -42,13 +42,12 @@ export default function RelatorioVendas({ report, exportar }) {
         ]} />
       </Bloco>
 
-      <Bloco title="Vendido" note={daily.monthly ? 'Por mês' : 'Por dia'} exportar={exportar} exportSection="sales.byDay" exportName="vendas por dia">
+      <Bloco title="Vendido" note={daily.monthly ? 'Por mês' : 'Por dia'}>
         <GraficoColunas label="Vendido" rows={daily.rows} series={[{ key: 'netAmount', label: 'Vendido', color: 1 }]}
           format={formatCurrency} formatTick={currencyTick} rowLabel={daily.monthly ? 'Mês' : 'Dia'} />
       </Bloco>
 
-      <Bloco title="Produtos mais vendidos" note="Em ordem de quantidade. O valor já desconta a parte de cada produto nos descontos da venda."
-        exportar={exportar} exportSection={products.items.length ? 'products.items' : null}>
+      <Bloco title="Produtos mais vendidos" note="Em ordem de quantidade. O valor já desconta a parte de cada produto nos descontos da venda.">
         <Tabela
           label="Produtos mais vendidos"
           rows={products.items}
@@ -65,7 +64,7 @@ export default function RelatorioVendas({ report, exportar }) {
       </Bloco>
 
       <div className="report-pair">
-        <Bloco title="Comandas e vendas diretas" exportar={exportar} exportSection="sales.byKind">
+        <Bloco title="Comandas e vendas diretas">
           <Barras items={sales.byKind.map(row => ({
             key: row.kind,
             label: saleKindLabel[row.kind] ?? row.kind,
@@ -75,8 +74,7 @@ export default function RelatorioVendas({ report, exportar }) {
           }))} />
         </Bloco>
 
-        <Bloco title="Day Use" exportar={exportar} exportSection={dayUse.orderCount ? 'dayUse.byUsageDate' : null}
-          exportName="day use por data" note={dayUse.orderCount ? 'Por data de uso. Quem veio mais de uma vez conta em cada vez.' : null}>
+        <Bloco title="Day Use" note={dayUse.orderCount ? 'Por data de uso. Quem veio mais de uma vez conta em cada vez.' : null}>
           {dayUse.orderCount ? (
             <>
               <Indicadores items={[
@@ -100,8 +98,7 @@ export default function RelatorioVendas({ report, exportar }) {
       </div>
 
       {consumption && (
-        <Bloco title="Consumo por pessoa" note="Quem consumiu, conforme a divisão da conta. Pode não ser quem pagou."
-          exportar={exportar} exportSection={consumption.clients.length ? 'consumption.clients' : null}>
+        <Bloco title="Consumo por pessoa" note="Quem consumiu, conforme a divisão da conta. Pode não ser quem pagou.">
           <Tabela
             label="Consumo por pessoa"
             rows={consumption.clients}

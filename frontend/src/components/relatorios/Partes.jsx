@@ -1,37 +1,13 @@
 import React, { useState } from 'react';
-import { Download } from 'lucide-react';
 
 // Partes comuns dos relatórios: bloco, indicadores, barras e tabela.
 
-function BotaoExportar({ exportar, section, name }) {
-  const [busy, setBusy] = useState(false);
-
-  async function run() {
-    setBusy(true);
-    await exportar(section, name);
-    setBusy(false);
-  }
-
-  return (
-    <button type="button" className="secondary report-export" disabled={busy}
-      aria-label={`Exportar ${name} em CSV`} onClick={run}>
-      <Download size={16} aria-hidden="true" /> <span>{busy ? 'Exportando...' : 'Exportar'}</span>
-    </button>
-  );
-}
-
-// exportSection é o caminho da lista na resposta da API.
-export function Bloco({ title, note, exportar, exportSection, exportName, children }) {
+export function Bloco({ title, note, children }) {
   return (
     <section className="bill-card report-block" aria-label={title}>
       <header>
-        <div>
-          <h2>{title}</h2>
-          {note && <p>{note}</p>}
-        </div>
-        {exportSection && (
-          <BotaoExportar exportar={exportar} section={exportSection} name={exportName ?? title.toLowerCase()} />
-        )}
+        <h2>{title}</h2>
+        {note && <p>{note}</p>}
       </header>
       {children}
     </section>

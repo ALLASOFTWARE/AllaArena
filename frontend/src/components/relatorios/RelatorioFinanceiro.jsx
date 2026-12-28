@@ -18,7 +18,7 @@ const reversals = ({ grossAmount, reversedAmount }) => (isZero(reversedAmount)
   : `${formatCurrency(grossAmount)} menos ${formatCurrency(reversedAmount)} em estornos`);
 
 // Um bloco só, com a divisão escolhida nos botões.
-function Divisao({ title, options, exportar }) {
+function Divisao({ title, options }) {
   const [selected, setSelected] = useState(options[0].value);
   const option = options.find(item => item.value === selected);
   const items = option.rows
@@ -32,17 +32,16 @@ function Divisao({ title, options, exportar }) {
     .sort((a, b) => b.size - a.size);
 
   return (
-    <Bloco title={title} exportar={exportar} exportSection={items.length ? option.section : null}
-      exportName={`${title.toLowerCase()} por ${option.label.toLowerCase()}`}>
+    <Bloco title={title}>
       <FiltroSituacao label={`Dividir ${title.toLowerCase()} por`} options={options} value={selected} onChange={setSelected} />
       <Barras items={items} />
     </Bloco>
   );
 }
 
-function EmAberto({ title, data, open, today, to, linkLabel, children, ...block }) {
+function EmAberto({ title, data, open, today, to, linkLabel, children }) {
   return (
-    <Bloco title={title} note={`Posição de hoje, ${formatDateOnly(today)}. Não muda com o período.`} {...block}>
+    <Bloco title={title} note={`Posição de hoje, ${formatDateOnly(today)}. Não muda com o período.`}>
       <Indicadores items={[
         { label: 'Em aberto', value: formatCurrency(data.outstandingAmount), detail: count(data.openCount, open[0], open[1]) },
         {
@@ -58,7 +57,7 @@ function EmAberto({ title, data, open, today, to, linkLabel, children, ...block 
   );
 }
 
-export default function RelatorioFinanceiro({ report, exportar }) {
+export default function RelatorioFinanceiro({ report }) {
   const { sales, receipts, expenses, receivables, payables } = report;
 
   const series = [
@@ -75,7 +74,7 @@ export default function RelatorioFinanceiro({ report, exportar }) {
   return (
     <>
       {(sales || receipts || expenses) && (
-        <Bloco title="Resumo do período" exportar={exportar} exportSection="summary" exportName="resumo financeiro">
+        <Bloco title="Resumo do período">
           <Indicadores items={[
             receipts && { label: 'Recebido', value: formatCurrency(receipts.netAmount), detail: reversals(receipts) },
             expenses && { label: 'Despesas pagas', value: formatCurrency(expenses.netAmount), detail: reversals(expenses) },
@@ -96,7 +95,7 @@ export default function RelatorioFinanceiro({ report, exportar }) {
 
       {daily && (
         <Bloco title={series.length > 1 ? 'Recebido e despesas pagas' : `${series[0].label} no período`}
-          note={daily.monthly ? 'Por mês' : 'Por dia'} exportar={exportar} exportSection={moved ? 'daily' : null} exportName="movimento por dia">
+          note={daily.monthly ? 'Por mês' : 'Por dia'}>
           {moved
             ? <GraficoColunas
                 label={series.map(item => item.label).join(' e ')}
@@ -110,18 +109,18 @@ export default function RelatorioFinanceiro({ report, exportar }) {
 
       {(receipts || expenses) && (
         <div className="report-pair">
-          {receipts && <Divisao title="Recebimentos" exportar={exportar} options={[
-            { value: 'method', label: 'Forma de pagamento', section: 'receipts.byMethod', rows: receipts.byMethod, name: row => paymentMethodLabel[row.method] ?? row.method },
-            { value: 'category', label: 'Tipo', section: 'receipts.byCategory', rows: receipts.byCategory, name: row => chargeCategoryLabel[row.category] ?? row.category },
+          {receipts && <Divisao title="Recebimentos" options={[
+            { value: 'method', label: 'Forma de pagamento', rows: receipts.byMethod, name: row => paymentMethodLabel[row.method] ?? row.method },
+            { value: 'category', label: 'Tipo', rows: receipts.byCategory, name: row => chargeCategoryLabel[row.category] ?? row.category },
             {
-              value: 'origin', label: 'Origem', section: 'receipts.byOrigin', rows: receipts.byOrigin,
+              value: 'origin', label: 'Origem', rows: receipts.byOrigin,
               name: row => `${originLabel[row.origin] ?? row.origin} (${(chargeCategoryLabel[row.category] ?? row.category).toLowerCase()})`,
             },
           ]} />}
-          {expenses && <Divisao title="Despesas pagas" exportar={exportar} options={[
-            { value: 'category', label: 'Categoria', section: 'expenses.byCategory', rows: expenses.byCategory, name: row => row.category },
-            { value: 'method', label: 'Forma de pagamento', section: 'expenses.byMethod', rows: expenses.byMethod, name: row => paymentMethodLabel[row.method] ?? row.method },
-            { value: 'source', label: 'Saída', section: 'expenses.bySource', rows: expenses.bySource, name: row => paymentSourceLabel[row.source] ?? row.source },
+          {expenses && <Divisao title="Despesas pagas" options={[
+            { value: 'category', label: 'Categoria', rows: expenses.byCategory, name: row => row.category },
+            { value: 'method', label: 'Forma de pagamento', rows: expenses.byMethod, name: row => paymentMethodLabel[row.method] ?? row.method },
+            { value: 'source', label: 'Saída', rows: expenses.bySource, name: row => paymentSourceLabel[row.source] ?? row.source },
           ]} />}
         </div>
       )}
@@ -130,8 +129,7 @@ export default function RelatorioFinanceiro({ report, exportar }) {
         <div className="report-pair">
           {receivables && (
             <EmAberto title="A receber" data={receivables} open={['cobrança', 'cobranças']} today={report.asOf}
-              to={arenaPaths.receivables} linkLabel="Abrir contas a receber"
-              exportar={exportar} exportSection={receivables.openCount ? 'receivables.byCategory' : null} exportName="a receber por tipo">
+              to={arenaPaths.receivables} linkLabel="Abrir contas a receber">
               {receivables.openCount > 0 && <Barras items={receivables.byCategory
                 .filter(row => row.openCount > 0)
                 .map(row => ({

@@ -798,3 +798,11 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Validação: testes unitários, build e fluxo no navegador com backend e PostgreSQL isolados e dados fictícios.
 - Limite do backend, não alterado: o CSV sai com os nomes técnicos dos campos e categorias em inglês, datas como AAAA-MM-DD e decimais com ponto.
 - Pendente: homologação da Laura e teste em aparelho físico.
+
+### 28/12/2026 — Relatórios: exportação em PDF e Excel
+
+- Decisão da Laura: exportar em PDF e Excel, não em CSV. Os botões de CSV de cada bloco saíram; cada aba tem um botão PDF e um Excel, com o relatório inteiro.
+- Excel: uma aba por seção, em português, com valores, horas e datas no formato da planilha. PDF: A4, com tabelas, avisos de cobertura e numeração de páginas; os gráficos não entram, só os valores.
+- Os arquivos são gerados no navegador com os dados já carregados (`utils/relatorioDocumento.js`, `arquivoPdf.js` e `arquivoExcel.js`). Sem biblioteca nova.
+- No PDF, caracteres fora do alfabeto latino, como emojis, aparecem como "?".
+- As rotas CSV do backend continuam existindo, sem uso pela tela. Regras, API, banco, permissões e dependências sem alteração.
