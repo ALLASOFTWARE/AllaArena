@@ -4,9 +4,12 @@ const baseURL =
   'http://127.0.0.1:3000';
 
 export async function api(path, options = {}) {
+  // responseType 'blob' atende downloads; as demais respostas são JSON.
+  const { responseType, ...request } = options;
+
   const response = await fetch(`${baseURL}${path}`, {
     credentials: 'include',
-    ...options,
+    ...request,
   });
 
 if (!response.ok) {
@@ -33,6 +36,8 @@ if (!response.ok) {
 
   throw error;
 }
+
+  if (responseType === 'blob') return response.blob();
 
   return response.status === 204
     ? null

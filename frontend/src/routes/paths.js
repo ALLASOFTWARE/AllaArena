@@ -10,6 +10,7 @@ export const arenaPaths = {
   cash: '/caixas',
   receivables: '/contas-receber',
   payables: '/contas-pagar',
+  reports: '/relatorios',
   products: '/produtos',
   sales: '/comandas',
   associations: '/associacoes',

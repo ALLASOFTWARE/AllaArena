@@ -36,6 +36,7 @@ import { arenaPaths } from './routes/paths.js';
 
 const Agenda = React.lazy(() => import('./pages/Agenda.jsx'));
 import { hasPermission } from './utils/permissoes.js';
+import { reportTabs } from './utils/relatorios.js';
 
 // Organização do menu. Itens sem permissão já foram removidos da lista.
 // Grupos com collapsible ficam recolhidos até serem abertos ou visitados.
@@ -45,7 +46,7 @@ const menuGroups = [
     label: 'Atendimento',
     ids: ['sales', 'agenda', 'clients', 'products', 'associations', 'lessons'],
   },
-  { label: 'Financeiro', ids: ['cash', 'receivables', 'payables'] },
+  { label: 'Financeiro', ids: ['cash', 'receivables', 'payables', 'reports'] },
   {
     label: 'Administração',
     ids: ['users', 'permissions', 'audit', 'settings'],
@@ -70,6 +71,7 @@ const quickAccess = [
 ];
 
 const Aulas = React.lazy(() => import('./pages/Aulas.jsx'));
+const Relatorios = React.lazy(() => import('./pages/Relatorios.jsx'));
 
 export function ArenaPanel({
   user,
@@ -201,6 +203,14 @@ export function ArenaPanel({
             description: 'Gerencie despesas, pagamentos e vencimentos.',
           },
         ]
+      : []),
+
+    ...(reportTabs(user).length
+      ? [{
+          id: 'reports',
+          label: 'Relatórios',
+          description: 'Acompanhe os resultados da arena por período.',
+        }]
       : []),
 
     ...(hasPermission(user, 'products.read')
@@ -435,6 +445,14 @@ export function ArenaPanel({
             csrf={csrf}
           />
         </PermissaoRoute>
+      )}
+
+      {/* Relatórios: o acesso depende do perfil e muda por aba */}
+
+      {currentPage === 'reports' && (
+        <React.Suspense fallback={<p>Carregando relatórios...</p>}>
+          <Relatorios key={sessionKey} user={user} />
+        </React.Suspense>
       )}
 
       {/* Produtos e estoque */}

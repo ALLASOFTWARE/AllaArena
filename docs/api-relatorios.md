@@ -2,7 +2,7 @@
 
 ## Módulo 07 — Dashboard e relatórios
 
-Backend implementado. Interface dos relatórios pendente.
+Backend implementado. Interface em `/relatorios`, com homologação visual pendente.
 
 A rota existente GET /dashboard/summary permanece preservada.
 

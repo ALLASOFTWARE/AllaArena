@@ -21,7 +21,7 @@ Fundação técnica implementada; os responsáveis confirmaram bancos independen
 - Módulo 04 — Associações, alunos e professores: EM DESENVOLVIMENTO.
 - Módulo 05 — Produtos, estoque e mesas: NÃO INICIADO.
 - Módulo 06 — Comandas, rateio, fichas e Day Use: NÃO INICIADO.
-- Módulo 07 — Dashboard e relatórios: BACKEND VALIDADO — FRONTEND PENDENTE
+- Módulo 07 — Dashboard e relatórios: BACKEND VALIDADO — INTERFACE EM HOMOLOGAÇÃO
 - Módulo 08 — Evolution API e automações: NÃO INICIADO.
 - Módulo 09 — PWA, homologação e publicação: NÃO INICIADO.
 
@@ -784,3 +784,17 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - O limite passou para 200, no perfil e nas regras individuais. Continua existindo apenas para barrar listas abusivas.
 - O aviso e o bloqueio correspondentes saíram da tela de Perfis e permissões.
 - Quem pode conceder o quê, banco, rotas e dependências sem alteração.
+
+### 28/12/2026 — Módulo 07: interface dos relatórios
+
+- Nova área Relatórios (`/relatorios`), no grupo Financeiro do menu, com as abas Financeiro, Vendas, Quadras e Pessoas. Contrato em docs/api-relatorios.md.
+- Aparece só para Proprietário, Administrador e Financeiro. Cada aba e cada bloco seguem as permissões; seção que a API não devolve não aparece.
+- Períodos: Hoje, 7 dias, Este mês, Mês passado e Outro período (até 366 dias). Quadras tem também Próximos 7 dias e filtro por quadra. Aba e período ficam no endereço da página.
+- Os valores vêm prontos da API. A tela só soma por mês os valores diários dos gráficos quando o período passa de 62 dias, em centavos inteiros.
+- Quadras preserva os avisos de cobertura e não mostra percentual de ocupação.
+- Gráficos com leitura por mouse, toque e teclado, e tabela com todos os valores. Sem biblioteca nova.
+- Cada bloco exporta o CSV da própria seção. `services/api.js` passou a aceitar `responseType: 'blob'` para downloads.
+- Regras, API, banco, permissões e dependências sem alteração.
+- Validação: testes unitários, build e fluxo no navegador com backend e PostgreSQL isolados e dados fictícios.
+- Limite do backend, não alterado: o CSV sai com os nomes técnicos dos campos e categorias em inglês, datas como AAAA-MM-DD e decimais com ponto.
+- Pendente: homologação da Laura e teste em aparelho físico.
