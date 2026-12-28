@@ -21,7 +21,7 @@ Fundação técnica implementada; os responsáveis confirmaram bancos independen
 - Módulo 04 — Associações, alunos e professores: EM DESENVOLVIMENTO.
 - Módulo 05 — Produtos, estoque e mesas: NÃO INICIADO.
 - Módulo 06 — Comandas, rateio, fichas e Day Use: NÃO INICIADO.
-- Módulo 07 — Dashboard e relatórios: NÃO INICIADO.
+- Módulo 07 — Dashboard e relatórios: BACKEND VALIDADO — FRONTEND PENDENTE
 - Módulo 08 — Evolution API e automações: NÃO INICIADO.
 - Módulo 09 — PWA, homologação e publicação: NÃO INICIADO.
 
@@ -747,3 +747,20 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Regras, API, banco, permissões e dependências sem alteração.
 - Regra atual do backend: comanda com Day Use e produtos entra no financeiro como Consumo; só a que tem apenas Day Use entra como Day Use.
 - Pendente: homologação da Laura e teste em aparelho físico.
+
+
+### 28/12/2026 — Módulo 07: backend de relatórios
+
+- Relatório financeiro implementado.
+- Relatório de vendas, produtos, consumo e Day Use implementado.
+- Relatório de quadras e agendamentos implementado.
+- Relatório de clientes, associados, alunos e inadimplência implementado.
+- Exportação CSV integrada às quatro APIs.
+- Isolamento por arena e permissões efetivas preservados.
+- Nenhuma nova migration necessária.
+- 186 testes da suíte geral aprovados, incluindo 7 de exportação.
+- 5 testes de integração dos relatórios aprovados.
+- Contrato de integração registrado em docs/api-relatorios.md.
+- Frontend dos relatórios e homologação visual pendentes.
+- Remuneração de professores permanece adiada.
+- Aviso de depreciação do driver pg permanece como débito técnico.

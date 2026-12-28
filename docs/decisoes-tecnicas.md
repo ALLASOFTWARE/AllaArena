@@ -395,3 +395,18 @@ Uma comanda pode ser aberta com cliente cadastrado, nome avulso ou sem identific
 - Mensalidades integradas ao núcleo financeiro existente.
 - Horários semanais cadastrados por grupo, sem frequência individual.
 - Integração com as quadras e agenda na etapa correspondente.
+
+
+### 28/12/2026 — Critérios dos relatórios (D19)
+
+- Faturamento, recebimentos e valores pendentes são separados.
+- Resultado financeiro corresponde aos recebimentos líquidos
+  menos as despesas efetivamente pagas, líquidas de estornos.
+- Resultado financeiro não é lucro econômico nem saldo de caixa.
+- Não apresentar margem de lucro sem base confiável de custos.
+- Descontos de vendas são distribuídos proporcionalmente,
+  preservando os centavos.
+- Contagens de pessoas únicas não duplicam vínculos.
+- Day Use não implica ocupação automática de quadras.
+- Não calcular percentual de ocupação sem horários operacionais.
+- Exportação CSV reutiliza os filtros e permissões das APIs.
