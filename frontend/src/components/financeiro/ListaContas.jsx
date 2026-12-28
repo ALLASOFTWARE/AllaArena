@@ -28,9 +28,9 @@ export function ResumoContas({ label, amount, overdueAmount, loading, error }) {
   );
 }
 
-export function FiltroSituacao({ options, value, onChange, disabled = false }) {
+export function FiltroSituacao({ label = 'Situação', options, value, onChange, disabled = false }) {
   return (
-    <div className="bill-chips" role="group" aria-label="Situação">
+    <div className="bill-chips" role="group" aria-label={label}>
       {options.map(option => (
         <button
           type="button"

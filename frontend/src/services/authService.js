@@ -30,6 +30,15 @@ export const authService = {
     });
   },
 
+  changePassword(data, csrfToken) {
+    const options = jsonPost(data);
+
+    return api('/auth/password/change', {
+      ...options,
+      headers: { ...options.headers, 'X-CSRF-Token': csrfToken },
+    });
+  },
+
   forgotPassword({ slug, email }) {
     return api(
       '/auth/password/forgot',

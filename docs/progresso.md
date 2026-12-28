@@ -747,3 +747,16 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Regras, API, banco, permissões e dependências sem alteração.
 - Regra atual do backend: comanda com Day Use e produtos entra no financeiro como Consumo; só a que tem apenas Day Use entra como Day Use.
 - Pendente: homologação da Laura e teste em aparelho físico.
+
+### 28/12/2026 — Interface: Auditoria, Perfis e permissões e Configurações
+
+- As três telas seguem a organização das demais: listas de uma linha, situação em botões e detalhes ao tocar.
+- Auditoria: cada operação virou uma frase (quem, o que fez e em quê), agrupada por dia, com o motivo abaixo. Cancelamentos, estornos, descontos e reaberturas têm destaque. Caixa, aulas, agenda, despesas e produtos, que apareciam como "Operação" ou "Registro", agora têm nome. Filtros por operação (parâmetro que a API já aceitava) e por área.
+- Perfis e permissões: abas Perfis e Pessoas. As permissões aparecem separadas por área do sistema. Na pessoa, a tela mostra o acesso final e o que foi liberado ou bloqueado só para ela. Casos que o servidor recusa ficam só para consulta, com o motivo escrito. A tela avisa quem precisará entrar de novo e pede confirmação ao voltar sem salvar.
+- Configurações: Arena, Day Use e Minha conta, uma configuração por linha. O identificador usado no login aparece para quem tem `arena.read`.
+- Correção: "Alterar senha" da arena falhava sempre, porque `authService` não tinha a função que chama a rota existente `/auth/password/change`. Função adicionada; rota e regras de senha sem alteração.
+- Regras, API, banco, permissões e dependências sem alteração.
+- Validação: testes unitários, build e fluxo no navegador com backend e PostgreSQL isolados.
+- Limites do backend encontrados e não alterados: cada gravação aceita até 50 permissões, e o sistema já tem 55; não há rota para remover uma regra individual, só para liberar ou bloquear; a auditoria não guarda o nome do registro afetado.
+- `tests/browser-smoke.integration.js` procura formulários que deixaram de existir nestas telas; já estava desatualizado antes desta etapa e não foi executado.
+- Pendente: homologação da Laura e teste em aparelho físico.

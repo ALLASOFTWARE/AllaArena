@@ -1,0 +1,22 @@
+/* Configurações: blocos por assunto, uma configuração por linha. */
+.settings-page { display: grid; gap: 22px; width: 100%; max-width: 860px; }
+.settings-page > * { min-width: 0; }
+.settings-page .financial-feedback { margin: 0; }
+.settings-block h2 { margin: 0 0 8px; font-size: 17px; }
+.settings-block dl { margin: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; min-height: 68px; padding: 12px 18px; }
+.setting-row + .setting-row { border-top: 1px solid var(--border); }
+.setting-row > div { min-width: 0; }
+.setting-row dt { color: var(--text-muted); font-size: 13px; }
+.setting-row dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.setting-row small { display: block; margin-top: 2px; color: var(--text-muted); font-size: 13px; font-weight: 400; }
+.setting-row > button { flex-shrink: 0; margin: 0; }
+
+.settings-form { display: grid; gap: 14px; }
+.settings-form p { margin: 0; }
+.settings-form .campo-formulario label { margin-top: 0; }
+
+@media (max-width: 640px) {
+  .settings-page { gap: 18px; }
+  .setting-row { padding: 12px 14px; }
+}

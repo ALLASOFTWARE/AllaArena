@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '../Modal.jsx';
 import CampoInput from '../CampoInput.jsx';
+import LinhaConfiguracao from '../configuracoes/LinhaConfiguracao.jsx';
 import service from '../../services/comandaService.js';
 import { formatCurrency, financialError } from '../../utils/financeiro.js';
 import { saleCents, saleDecimal } from '../../utils/comandas.js';
@@ -34,20 +35,31 @@ export default function DayUsePreco({ csrf }) {
     } finally { setBusy(false); }
   }
 
-  return <section>
+  const undefinedPrice = settings?.price === null;
+
+  return <div className="settings-block" role="group" aria-label="Day Use">
     <h2>Day Use</h2>
-    {settings && <p><strong>Preço por pessoa:</strong> {settings.price === null ? 'não definido, o Day Use não aparece nas comandas' : formatCurrency(settings.price)}</p>}
-    {!open && error && <p role="alert">{error} <button type="button" className="secondary" onClick={load}>Tentar de novo</button></p>}
-    {settings && <button type="button" className="secondary" onClick={() => { setPrice(settings.price?.replace('.', ',') ?? ''); setError(''); setOpen(true); }}>
-      {settings.price === null ? 'Definir preço' : 'Alterar preço'}</button>}
-    {open && <Modal title="Preço do Day Use" busy={busy} onClose={() => setOpen(false)}>
-      <form onSubmit={event => { event.preventDefault(); save(price); }}>
+    <dl>
+      <LinhaConfiguracao
+        label="Preço por pessoa"
+        value={settings ? (undefinedPrice ? 'Não definido' : formatCurrency(settings.price)) : error ? 'Não carregou' : 'Carregando...'}
+        help={undefinedPrice ? 'Sem preço, o Day Use não aparece nas comandas.' : undefined}
+        action={settings
+          ? <button type="button" className="secondary" aria-label={undefinedPrice ? 'Definir preço do Day Use' : 'Alterar preço do Day Use'} onClick={() => { setPrice(settings.price?.replace('.', ',') ?? ''); setError(''); setOpen(true); }}>{undefinedPrice ? 'Definir' : 'Alterar'}</button>
+          : error && <button type="button" className="secondary" onClick={load}>Tentar de novo</button>}
+      />
+    </dl>
+    {!open && error && <p className="financial-feedback error" role="alert">{error}</p>}
+    {open && <Modal title="Preço do Day Use" size="small" busy={busy} onClose={() => { setError(''); setOpen(false); }}>
+      <form className="settings-form" onSubmit={event => { event.preventDefault(); save(price); }}>
         <CampoInput label="Preço por pessoa (R$)" required inputMode="decimal" value={price} disabled={busy} onChange={event => setPrice(event.target.value)} />
         <p>Vale para os próximos lançamentos. O que já está nas comandas não muda.</p>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={busy}>{busy ? 'Salvando...' : 'Salvar preço'}</button>
-        {settings.price !== null && <button type="button" className="secondary" disabled={busy} onClick={() => save(null)}>Deixar de oferecer Day Use</button>}
+        {error && <p className="financial-feedback error" role="alert">{error}</p>}
+        <div className="financial-actions">
+          {settings.price !== null && <button type="button" className="secondary" disabled={busy} onClick={() => save(null)}>Deixar de oferecer Day Use</button>}
+          <button type="submit" disabled={busy}>{busy ? 'Salvando...' : 'Salvar preço'}</button>
+        </div>
       </form>
     </Modal>}
-  </section>;
+  </div>;
 }
