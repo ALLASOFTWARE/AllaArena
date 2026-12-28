@@ -1,538 +1,173 @@
-import Modal from '../components/Modal.jsx';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Search, X } from 'lucide-react';
 
 import usuarioService from '../services/usuarioService.js';
+import { permissionLabel, roleLabel, sortRoles } from '../utils/permissoes.js';
 
-import CampoSelect from '../components/CampoSelect.jsx';
+import ListaCadastros, { Abas } from '../components/cadastros/ListaCadastros.jsx';
+import PerfilAcesso from '../components/acessos/PerfilAcesso.jsx';
+import PessoaAcesso from '../components/acessos/PessoaAcesso.jsx';
+import { accessError } from '../components/acessos/TelaAcesso.jsx';
 
-import {
-  roleLabel,
-  permissionLabel,
-  hasPermission,
-} from '../utils/permissoes.js';
+const tabs = [{ value: 'roles', label: 'Perfis' }, { value: 'people', label: 'Pessoas' }];
+const permissionTotal = Object.keys(permissionLabel).length;
+const searchable = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export default function Permissoes({ user, csrf }) {
-  // Controle de acesso
-
-  const canManage =
-    hasPermission(user, 'users.read') &&
-    hasPermission(user, 'users.manage');
-
-  // Dados da página
-
-  const [dialog, setDialog] = useState(null);
-  const [users, setUsers] = useState([]);
-  const [roles, setRoles] = useState([]);
-
-  // Permissões individuais
-
-  const [permissionUser, setPermissionUser] = useState('');
-  const [permission, setPermission] = useState('clients.read');
-  const [allowed, setAllowed] = useState('true');
-  const [overrides, setOverrides] = useState([]);
-
-  // Alteração de perfil
-
-  const [accessUser, setAccessUser] = useState('');
-  const [newRole, setNewRole] = useState('');
-
-  // Permissões dos perfis
-
-  const [editRole, setEditRole] = useState('');
-  const [rolePermissions, setRolePermissions] = useState([]);
-
-  // Controle da interface
-
-  const [loading, setLoading] = useState(true);
-  const [loadingPermissions, setLoadingPermissions] =
-    useState(false);
-
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
-
-  const permissionRequest = useRef(0);
-
-  // Carregar usuários e perfis
-
-  async function loadData() {
-    if (!canManage) return;
-
-    setLoading(true);
-
-    try {
-      const allUsers = [];
-
-      let page = 1;
-      let hasMore = true;
-
-      while (hasMore) {
-        const result = await usuarioService.list(page, '');
-
-        allUsers.push(...result.users);
-
-        hasMore = result.hasMore;
-        page += 1;
-      }
-
-      const roleResult = await usuarioService.listRoles();
-
-      setUsers(allUsers);
-      setRoles(roleResult.roles);
-    } catch {
-      setMessage(
-        'Não foi possível carregar os usuários e perfis.'
-      );
-    } finally {
-      setLoading(false);
-    }
+async function loadAccess() {
+  const users = [];
+  let page = 1;
+  let hasMore = true;
+  while (hasMore) {
+    const result = await usuarioService.list(page, '');
+    users.push(...result.users);
+    hasMore = result.hasMore;
+    page += 1;
   }
+  const { roles } = await usuarioService.listRoles();
+  return { users, roles: sortRoles(roles) };
+}
+
+// O acesso a esta tela (users.read e users.manage) é conferido em ArenaPanel.
+export default function Permissoes({ user, csrf }) {
+  const [tab, setTab] = useState('roles');
+  const [data, setData] = useState({ users: [], roles: [] });
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [opened, setOpened] = useState(null);
+  const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
-    if (canManage) {
-      loadData();
-    }
-  }, [user.id, user.arena.id, canManage]);
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    loadAccess()
+      .then(result => { if (active) setData(result); })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [revision]);
 
-  // Opções dos campos
+  const reload = () => setRevision(previous => previous + 1);
+  const members = useMemo(() => {
+    const count = {};
+    for (const { role } of data.users) count[role?.id] = (count[role?.id] ?? 0) + 1;
+    return count;
+  }, [data.users]);
 
-  const userOptions = users
-    .filter((item) => item.id !== user.id)
-    .map((item) => ({
-      value: item.id,
-      label: `${item.name} (${item.email})`,
-    }));
-
-  const roleOptions = roles.map((role) => ({
-    value: role.id,
-    label: roleLabel[role.kind] || role.kind,
-  }));
-
-  const permissionOptions = Object.entries(
-    permissionLabel
-  ).map(([value, label]) => ({
-    value,
-    label,
-  }));
-
-  // Carregar permissões individuais
-
-  async function selectPermissionUser(id) {
-    const requestId = ++permissionRequest.current;
-
-    setPermissionUser(id);
-    setOverrides([]);
-    setMessage('');
-    setLoadingPermissions(Boolean(id));
-
-    if (!id) return;
-
-    try {
-      const result =
-        await usuarioService.getPermissions(id);
-
-      if (requestId === permissionRequest.current) {
-        setOverrides(result.user.permissions);
-      }
-    } catch {
-      if (requestId === permissionRequest.current) {
-        setMessage(
-          'Não foi possível carregar as permissões.'
-        );
-      }
-    } finally {
-      if (requestId === permissionRequest.current) {
-        setLoadingPermissions(false);
-      }
-    }
+  function open(kind, id) {
+    setFeedback(null);
+    setOpened({ kind, id });
+    window.scrollTo(0, 0);
   }
-
-  // Salvar permissão individual
-
-  async function changePermission(event) {
-    event.preventDefault();
-
-    if (
-      !canManage ||
-      !permissionUser ||
-      permissionUser === user.id ||
-      loadingPermissions ||
-      saving
-    ) {
-      return;
-    }
-
-    setSaving(true);
-    setMessage('');
-
-    try {
-      await usuarioService.updatePermissions(
-        permissionUser,
-        [
-          {
-            permission,
-            allowed: allowed === 'true',
-          },
-        ],
-        csrf
-      );
-
-      const result =
-        await usuarioService.getPermissions(permissionUser);
-
-      setOverrides(result.user.permissions);
-
-      setMessage('Permissão atualizada.');
-    } catch {
-      setMessage(
-        'Não foi possível concluir a atualização da permissão.'
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // Alterar perfil de um usuário
-
-  async function changeRole(event) {
-    event.preventDefault();
-
-    if (
-      !canManage ||
-      !accessUser ||
-      accessUser === user.id ||
-      !newRole ||
-      saving
-    ) {
-      return;
-    }
-
-    setSaving(true);
-    setMessage('');
-
-    try {
-      await usuarioService.changeRole(
-        accessUser,
-        newRole,
-        csrf
-      );
-
-      setAccessUser('');
-      setNewRole('');
-
-      setMessage('Perfil do usuário atualizado.');
-
-      await loadData();
-    } catch {
-      setMessage(
-        'Não foi possível alterar o perfil do usuário.'
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // Selecionar perfil para edição
-
-  function selectRole(id) {
-    setEditRole(id);
-
-    const selectedRole = roles.find(
-      (role) => role.id === id
-    );
-
-    setRolePermissions(
-      selectedRole?.permissions?.map(
-        (item) => item.permission
-      ) || []
-    );
-  }
-
-  // Marcar ou desmarcar permissão
-
-  function toggleRolePermission(permissionKey, checked) {
-    setRolePermissions((previous) =>
-      checked
-        ? [...new Set([...previous, permissionKey])]
-        : previous.filter(
-            (item) => item !== permissionKey
-          )
-    );
-  }
-
-  // Salvar permissões do perfil
-
-  async function saveRole(event) {
-    event.preventDefault();
-
-    if (!canManage || !editRole || saving) return;
-
-    setSaving(true);
-    setMessage('');
-
-    try {
-      await usuarioService.updateRolePermissions(
-        editRole,
-        rolePermissions,
-        csrf
-      );
-
-      setMessage('Perfil atualizado.');
-
-      await loadData();
-    } catch {
-      setMessage(
-        'Não foi possível atualizar o perfil.'
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  // Criar perfil de estoque
 
   async function addStockRole() {
-    if (!canManage || saving) return;
-
-    setSaving(true);
-    setMessage('');
-
+    if (creating) return;
+    setCreating(true);
+    setFeedback(null);
     try {
       await usuarioService.createStockRole(csrf);
-
-      setMessage(
-        'Perfil de estoque criado. Configure suas permissões.'
-      );
-
-      await loadData();
-    } catch {
-      setMessage(
-        'Não foi possível criar o perfil de estoque.'
-      );
+      setFeedback({ type: 'success', text: 'Perfil Estoque criado, ainda sem permissões. Abra o perfil para liberar o que for preciso.' });
+      reload();
+    } catch (error) {
+      setFeedback({ type: 'error', text: accessError(error) });
     } finally {
-      setSaving(false);
+      setCreating(false);
     }
   }
 
-  // Controle de acesso
-
-  if (!canManage) {
+  const role = opened?.kind === 'role' && data.roles.find(item => item.id === opened.id);
+  if (role) {
     return (
-      <section>
-        <h2>Acesso negado</h2>
-
-        <p>
-          Você não possui permissão para gerenciar
-          perfis e permissões.
-        </p>
-      </section>
+      <PerfilAcesso
+        key={role.id} user={user} csrf={csrf} role={role} memberCount={members[role.id] ?? 0}
+        onBack={() => setOpened(null)} onSaved={reload}
+      />
     );
   }
 
-  if (loading) {
-    return <p>Carregando usuários e perfis...</p>;
+  const person = opened?.kind === 'person' && data.users.find(item => item.id === opened.id);
+  if (person) {
+    return (
+      <PessoaAcesso
+        key={person.id} user={user} csrf={csrf} person={person} roles={data.roles}
+        onBack={() => setOpened(null)} onSaved={reload}
+      />
+    );
   }
 
+  const term = searchable(search.trim());
+  const people = term
+    ? data.users.filter(item => searchable(`${item.name} ${item.email ?? ''}`).includes(term))
+    : data.users;
+  const canAddStock = !loading && !failed && ['OWNER', 'ADMIN'].includes(user.role) &&
+    !data.roles.some(item => item.kind === 'STOCK');
+  const list = {
+    loading, error: failed ? 'Verifique a conexão.' : '', onRetry: reload, page: 1, hasMore: false,
+  };
+
   return (
-    <>
-      {/* Permissões individuais */}
-
-      <button type="button" className="secondary" disabled={saving} onClick={() => { setMessage(''); setDialog('permission'); }}>Permissão individual</button>
-      {dialog === 'permission' && <Modal title="Permissão individual" busy={saving} onClose={() => setDialog(null)}>
-      {message && <p role="status">{message}</p>}
-      <form onSubmit={changePermission}>
-        <h2>Permissão individual</h2>
-
-        <CampoSelect
-          label="Usuário"
-          required
-          value={permissionUser}
-          options={userOptions}
-          disabled={saving}
-          onChange={(event) =>
-            selectPermissionUser(event.target.value)
-          }
-        />
-
-        {loadingPermissions && (
-          <p>Carregando permissões...</p>
+    <div className="record-page">
+      <div className="bill-toolbar">
+        <Abas label="Perfis e permissões" tabs={tabs} value={tab} onChange={value => { setTab(value); setFeedback(null); }} />
+        {tab === 'roles' && canAddStock && (
+          <div className="bill-toolbar-actions">
+            <button type="button" className="secondary" disabled={creating} onClick={addStockRole}>{creating ? 'Criando...' : 'Criar perfil Estoque'}</button>
+          </div>
         )}
+      </div>
 
-        {permissionUser && !loadingPermissions && (
-          <section>
-            <h3>Permissões individuais cadastradas</h3>
+      {feedback && <p className={`financial-feedback ${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>{feedback.text}</p>}
 
-            {overrides.length === 0 ? (
-              <p>Nenhuma regra individual encontrada.</p>
-            ) : (
-              <ul>
-                {overrides.map((item) => (
-                  <li key={item.permission}>
-                    {permissionLabel[item.permission] ||
-                      item.permission}
-
-                    {' — '}
-
-                    {item.allowed
-                      ? 'Permitido'
-                      : 'Negado'}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
-        <CampoSelect
-          label="Permissão"
-          value={permission}
-          options={permissionOptions}
-          placeholder=""
-          disabled={saving}
-          onChange={(event) =>
-            setPermission(event.target.value)
-          }
+      {tab === 'roles' ? (
+        <ListaCadastros
+          {...list}
+          label="Perfis de acesso"
+          items={data.roles}
+          emptyTitle="Nenhum perfil cadastrado"
+          emptyText="Os perfis da arena aparecem aqui."
+          onOpen={item => open('role', item.id)}
+          describe={item => {
+            const count = members[item.id] ?? 0;
+            return {
+              title: roleLabel[item.kind] || item.kind,
+              subtitle: count === 0 ? 'Ninguém com este perfil' : count === 1 ? '1 pessoa' : `${count} pessoas`,
+              badge: item.kind === user.role ? { label: 'Seu perfil' } : null,
+              value: `${item.permissions.length} de ${permissionTotal}`,
+              note: 'permissões',
+            };
+          }}
         />
-
-        <CampoSelect
-          label="Regra"
-          value={allowed}
-          placeholder=""
-          disabled={saving}
-          options={[
-            {
-              value: 'true',
-              label: 'Permitir',
-            },
-            {
-              value: 'false',
-              label: 'Negar',
-            },
-          ]}
-          onChange={(event) =>
-            setAllowed(event.target.value)
-          }
-        />
-
-        <button
-          type="submit"
-          disabled={
-            saving ||
-            loadingPermissions ||
-            !permissionUser
-          }
-        >
-          Salvar permissão
-        </button>
-      </form>
-      </Modal>}
-
-      {/* Alteração de perfil */}
-
-      <button type="button" className="secondary" disabled={saving} onClick={() => { setMessage(''); setDialog('role'); }}>Alterar perfil do usuário</button>
-      {dialog === 'role' && <Modal title="Alterar perfil do usuário" busy={saving} onClose={() => setDialog(null)}>
-      {message && <p role="status">{message}</p>}
-      <form onSubmit={changeRole}>
-        <h2>Alterar perfil do usuário</h2>
-
-        <CampoSelect
-          label="Usuário"
-          required
-          value={accessUser}
-          options={userOptions}
-          disabled={saving}
-          onChange={(event) =>
-            setAccessUser(event.target.value)
-          }
-        />
-
-        <CampoSelect
-          label="Novo perfil"
-          required
-          value={newRole}
-          options={roleOptions}
-          disabled={saving}
-          onChange={(event) =>
-            setNewRole(event.target.value)
-          }
-        />
-
-        <button
-          type="submit"
-          disabled={saving || !accessUser || !newRole}
-        >
-          Alterar perfil
-        </button>
-      </form>
-      </Modal>}
-
-      {/* Permissões dos perfis */}
-
-      <button type="button" className="secondary" disabled={saving} onClick={() => { setMessage(''); setDialog('rolePermissions'); }}>Permissões do perfil</button>
-      {dialog === 'rolePermissions' && <Modal title="Permissões do perfil" busy={saving} onClose={() => setDialog(null)}>
-      {message && <p role="status">{message}</p>}
-      <form onSubmit={saveRole}>
-        <h2>Permissões do perfil</h2>
-
-        <CampoSelect
-          label="Perfil"
-          required
-          value={editRole}
-          options={roleOptions}
-          disabled={saving}
-          onChange={(event) =>
-            selectRole(event.target.value)
-          }
-        />
-
-        {editRole && (
-          <fieldset>
-            <legend>Permissões</legend>
-
-            {Object.entries(permissionLabel).map(
-              ([key, label]) => (
-                <label key={key}>
-                  <input
-                    type="checkbox"
-                    disabled={saving}
-                    checked={rolePermissions.includes(key)}
-                    onChange={(event) =>
-                      toggleRolePermission(
-                        key,
-                        event.target.checked
-                      )
-                    }
-                  />
-
-                  {label}
-                </label>
-              )
-            )}
-          </fieldset>
-        )}
-
-        <button
-          type="submit"
-          disabled={saving || !editRole}
-        >
-          Salvar perfil
-        </button>
-      </form>
-      </Modal>}
-
-      {/* Perfil de estoque */}
-
-      {!roles.some((role) => role.kind === 'STOCK') && (
-        <button
-          type="button"
-          className="secondary"
-          disabled={saving}
-          onClick={addStockRole}
-        >
-          Adicionar perfil de estoque
-        </button>
+      ) : (
+        <>
+          {data.users.length > 6 && (
+            <div className="bill-search">
+              <div className="bill-search-field">
+                <input aria-label="Buscar por nome ou e-mail" placeholder="Buscar por nome ou e-mail" value={search} maxLength={100} onChange={event => setSearch(event.target.value)} />
+                {search
+                  ? <button type="button" aria-label="Limpar busca" onClick={() => setSearch('')}><X size={18} /></button>
+                  : <span className="access-search-icon"><Search size={18} aria-hidden="true" /></span>}
+              </div>
+            </div>
+          )}
+          <ListaCadastros
+            {...list}
+            label="Pessoas"
+            items={people}
+            emptyTitle="Ninguém encontrado"
+            emptyText="Confira a busca. Novos usuários são cadastrados em Usuários."
+            onOpen={item => open('person', item.id)}
+            describe={item => ({
+              title: `${item.name}${item.id === user.id ? ' (você)' : ''}`,
+              subtitle: item.email || 'Sem e-mail',
+              badge: item.active ? null : { label: 'Inativo' },
+              value: roleLabel[item.role?.kind] || item.role?.kind,
+            })}
+          />
+        </>
       )}
-
-      <p role="status">{message}</p>
-    </>
+    </div>
   );
 }

@@ -227,6 +227,7 @@ export function ArenaPanel({
           {
             id: 'permissions',
             label: 'Perfis e permissões',
+            description: 'Escolha o que cada perfil e cada pessoa pode fazer.',
           },
         ]
       : []),
@@ -236,6 +237,7 @@ export function ArenaPanel({
           {
             id: 'audit',
             label: 'Auditoria',
+            description: 'Veja quem fez cada operação na arena e quando.',
           },
         ]
       : []),

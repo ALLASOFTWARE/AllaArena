@@ -1,267 +1,80 @@
-import Modal from '../components/Modal.jsx';
-
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import arenaService from '../services/arenaService.js';
-import authService from '../services/authService.js';
+import { hasPermission, roleLabel } from '../utils/permissoes.js';
 
 import DayUsePreco from '../components/comandas/DayUsePreco.jsx';
-import CampoInput from '../components/CampoInput.jsx';
+import AlterarNomeArena from '../components/configuracoes/AlterarNomeArena.jsx';
+import AlterarSenha from '../components/configuracoes/AlterarSenha.jsx';
+import LinhaConfiguracao from '../components/configuracoes/LinhaConfiguracao.jsx';
 
-import { hasPermission } from '../utils/permissoes.js';
+import '../components/financeiro/financeiro.css';
+import './Arena.css';
 
-export default function Arena({
-  user,
-  csrf,
-  onArenaUpdated,
-  onSessionEnded,
-}) {
+export default function Arena({ user, csrf, onArenaUpdated, onSessionEnded }) {
+  const canRead = hasPermission(user, 'arena.read');
   const canEdit = hasPermission(user, 'arena.edit');
 
-  // Dados da arena
-
+  const [slug, setSlug] = useState(user.arena.slug ?? '');
   const [dialog, setDialog] = useState(null);
-  const [arenaName, setArenaName] = useState(
-    user.arena.name
-  );
+  const [saved, setSaved] = useState('');
 
-  // Alteração de senha
+  // O identificador só completa a tela; sem ele, a linha não aparece.
+  useEffect(() => {
+    if (!canRead) return undefined;
+    let active = true;
+    arenaService.get()
+      .then(({ arena }) => { if (active) setSlug(arena.slug); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [canRead]);
 
-  const [currentPassword, setCurrentPassword] =
-    useState('');
-
-  const [newPassword, setNewPassword] =
-    useState('');
-
-  const [confirmPassword, setConfirmPassword] =
-    useState('');
-
-  // Controle da interface
-
-  const [savingArena, setSavingArena] = useState(false);
-
-  const [savingPassword, setSavingPassword] =
-    useState(false);
-
-  const [arenaMessage, setArenaMessage] = useState('');
-
-  const [passwordMessage, setPasswordMessage] =
-    useState('');
-
-  // Atualizar dados da arena
-
-  async function saveArena(event) {
-    event.preventDefault();
-
-    if (!canEdit || savingArena) return;
-
-    const name = arenaName.trim();
-
-    if (!name) {
-      setArenaMessage('Informe o nome da arena.');
-      return;
-    }
-
-    setSavingArena(true);
-    setArenaMessage('');
-
-    try {
-      const result = await arenaService.update(
-        { name },
-        csrf
-      );
-
-      onArenaUpdated(result.arena);
-
-      setArenaName(result.arena.name);
-
-      setArenaMessage(
-        'Dados da arena atualizados com sucesso.'
-      );
-    } catch {
-      setArenaMessage(
-        'Não foi possível atualizar a arena.'
-      );
-    } finally {
-      setSavingArena(false);
-    }
-  }
-
-  // Alterar senha
-
-  async function changePassword(event) {
-    event.preventDefault();
-
-    if (savingPassword) return;
-
-    setPasswordMessage('');
-
-    if (newPassword.length < 12) {
-      setPasswordMessage(
-        'A nova senha deve possuir pelo menos 12 caracteres.'
-      );
-
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordMessage(
-        'As senhas informadas não coincidem.'
-      );
-
-      return;
-    }
-
-    if (currentPassword === newPassword) {
-      setPasswordMessage(
-        'A nova senha deve ser diferente da senha atual.'
-      );
-
-      return;
-    }
-
-    setSavingPassword(true);
-
-    try {
-      await authService.changePassword(
-        {
-          currentPassword,
-          newPassword,
-        },
-        csrf
-      );
-
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-
-      onSessionEnded();
-    } catch {
-      setPasswordMessage(
-        'Não foi possível alterar a senha. Verifique os dados informados.'
-      );
-    } finally {
-      setSavingPassword(false);
-    }
+  function open(name) {
+    setSaved('');
+    setDialog(name);
   }
 
   return (
-    <>
-      {/* Dados da arena */}
+    <div className="settings-page">
+      {saved && <p className="financial-feedback success" role="status">{saved}</p>}
 
-      <section>
-        <h2>Informações da arena</h2>
-
-        <p>
-          Consulte as informações do seu ambiente
-          de trabalho.
-        </p>
-
-        <p>
-          <strong>Nome:</strong> {user.arena.name}
-        </p>
-
-        {user.arena.slug && (
-          <p>
-            <strong>Identificador:</strong>{' '}
-            {user.arena.slug}
-          </p>
-        )}
-      </section>
+      <div className="settings-block" role="group" aria-label="Arena">
+        <h2>Arena</h2>
+        <dl>
+          <LinhaConfiguracao
+            label="Nome" value={user.arena.name}
+            action={canEdit && <button type="button" className="secondary" aria-label="Alterar nome da arena" onClick={() => open('name')}>Alterar</button>}
+          />
+          {slug && <LinhaConfiguracao label="Identificador da arena" value={slug} help="Usado por toda a equipe para entrar no sistema." />}
+        </dl>
+      </div>
 
       {canEdit && hasPermission(user, 'sales.read') && <DayUsePreco csrf={csrf} />}
 
-      {/* Configurações da arena */}
-
-      {canEdit && (
-        <><button type="button" className="secondary" disabled={savingArena} onClick={() => setDialog('saveArena')}>Editar arena</button>
-        {dialog === 'saveArena' && <Modal title="Editar arena" busy={savingArena} onClose={() => setDialog(null)}><form onSubmit={saveArena}>
-          <h2>Dados da arena</h2>
-
-          <CampoInput
-            label="Nome da arena"
-            required
-            maxLength={200}
-            value={arenaName}
-            disabled={savingArena}
-            onChange={(event) =>
-              setArenaName(event.target.value)
-            }
+      <div className="settings-block" role="group" aria-label="Minha conta">
+        <h2>Minha conta</h2>
+        <dl>
+          <LinhaConfiguracao label="Usuário" value={user.name} help={roleLabel[user.role] || user.role} />
+          <LinhaConfiguracao
+            label="Senha" value="••••••••"
+            action={<button type="button" className="secondary" aria-label="Alterar senha" onClick={() => open('password')}>Alterar</button>}
           />
+        </dl>
+      </div>
 
-          <button
-            type="submit"
-            disabled={savingArena}
-          >
-            {savingArena
-              ? 'Salvando...'
-              : 'Salvar alterações'}
-          </button>
-
-          <p role="status">{arenaMessage}</p>
-        </form></Modal>}</>
+      {dialog === 'name' && (
+        <AlterarNomeArena
+          csrf={csrf}
+          currentName={user.arena.name}
+          onClose={() => setDialog(null)}
+          onSaved={arena => {
+            onArenaUpdated(arena);
+            setDialog(null);
+            setSaved('Nome da arena salvo.');
+          }}
+        />
       )}
-
-      {/* Alteração de senha */}
-
-      <><button type="button" className="secondary" disabled={savingPassword} onClick={() => setDialog('changePassword')}>Alterar senha</button>
-        {dialog === 'changePassword' && <Modal title="Alterar senha" busy={savingPassword} onClose={() => setDialog(null)}><form onSubmit={changePassword}>
-        <h2>Alterar senha</h2>
-
-        <p>
-          Após alterar sua senha, será necessário
-          entrar novamente no sistema.
-        </p>
-
-        <CampoInput
-          label="Senha atual"
-          type="password"
-          required
-          autoComplete="current-password"
-          value={currentPassword}
-          disabled={savingPassword}
-          onChange={(event) =>
-            setCurrentPassword(event.target.value)
-          }
-        />
-
-        <CampoInput
-          label="Nova senha"
-          type="password"
-          required
-          minLength={12}
-          autoComplete="new-password"
-          value={newPassword}
-          disabled={savingPassword}
-          onChange={(event) =>
-            setNewPassword(event.target.value)
-          }
-        />
-
-        <CampoInput
-          label="Confirmar nova senha"
-          type="password"
-          required
-          minLength={12}
-          autoComplete="new-password"
-          value={confirmPassword}
-          disabled={savingPassword}
-          onChange={(event) =>
-            setConfirmPassword(event.target.value)
-          }
-        />
-
-        <button
-          type="submit"
-          disabled={savingPassword}
-        >
-          {savingPassword
-            ? 'Alterando senha...'
-            : 'Alterar senha e sair'}
-        </button>
-
-        <p role="status">{passwordMessage}</p>
-      </form></Modal>}</>
-    </>
+      {dialog === 'password' && <AlterarSenha csrf={csrf} onClose={() => setDialog(null)} onSessionEnded={onSessionEnded} />}
+    </div>
   );
 }
