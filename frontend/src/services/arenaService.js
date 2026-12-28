@@ -2,6 +2,12 @@
 import { api } from './api.js';
 
 const arenaService = {
+  // Consultar dados da arena
+
+  get() {
+    return api('/arena-admin/arena');
+  },
+
   // Atualizar dados da arena
 
   update(data, csrf) {
@@ -17,9 +23,9 @@ const arenaService = {
 
   // Consultar registros de auditoria
 
-  listAudit(page = 1, entity = '') {
+  listAudit(page = 1, entity = '', action = '') {
     return api(
-      `/arena-admin/audit?page=${page}&entity=${encodeURIComponent(entity)}`
+      `/arena-admin/audit?page=${page}&entity=${encodeURIComponent(entity)}&action=${encodeURIComponent(action)}`
     );
   },
 };

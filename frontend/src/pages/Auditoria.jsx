@@ -1,234 +1,121 @@
-
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
 
 import arenaService from '../services/arenaService.js';
-
-import CampoSelect from '../components/CampoSelect.jsx';
-import PaginacaoLista from '../components/PaginacaoLista.jsx';
-
+import { clientPath } from '../routes/paths.js';
 import { hasPermission } from '../utils/permissoes.js';
+import {
+  auditActions, auditActor, auditEntities, auditHighlight, describeAudit, groupAuditByDay,
+} from '../utils/auditoria.js';
 
-const entityLabel = {
-  Client: 'Cliente',
-  AssociationPlan: 'Plano de associação',
-  AssociationGroup: 'Grupo de associação',
-  AssociationMember: 'Associado',
-  User: 'Usuário',
-  Role: 'Perfil',
-  Arena: 'Arena',
-  Subscription: 'Assinatura',
-  UserSession: 'Sessão',
-  DiningTable: 'Mesa',
-  SalesItemTransfer: 'Transferência de item',
-  SalesCorrection: 'Correção de venda',
-  SalesOrder: 'Comanda ou venda',
-  SalesOrderItem: 'Item de comanda',
-  StockMovement: 'Movimentação de estoque',
-  Charge: 'Cobrança',
-  Payment: 'Recebimento',
-};
+import PaginacaoLista from '../components/PaginacaoLista.jsx';
+import { FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
 
-const actionLabel = {
-  CREATE: 'Cadastro',
-  UPDATE: 'Atualização',
-  CLOSE: 'Fechamento',
-  CANCEL: 'Cancelamento',
-  REVERSE: 'Estorno',
-  DISCOUNT: 'Desconto',
-  TRANSFER: 'Transferência',
-  REOPEN: 'Reabertura',
-  UPDATE_PROFILE: 'Atualização de dados',
-  UPDATE_ACCESS: 'Alteração de acesso',
-  UPDATE_PERMISSIONS: 'Alteração de permissão',
-  UPDATE_ROLE_PERMISSIONS: 'Alteração de perfil',
-  CREATE_ROLE: 'Cadastro de perfil',
-  LOGIN: 'Entrada',
-  LOGOUT: 'Saída',
-  PASSWORD_CHANGE: 'Alteração de senha',
-  PASSWORD_RESET: 'Redefinição de senha',
-  PASSWORD_RESET_REQUEST: 'Solicitação de recuperação',
-};
+import '../components/financeiro/financeiro.css';
+import '../components/cadastros/cadastros.css';
+import './Auditoria.css';
 
-const entityOptions = [
-  { value: '', label: 'Todos' },
-  { value: 'Client', label: 'Clientes' },
-  { value: 'AssociationPlan', label: 'Planos de associação' },
-  { value: 'AssociationGroup', label: 'Grupos de associação' },
-  { value: 'AssociationMember', label: 'Associados' },
-  { value: 'User', label: 'Usuários' },
-  { value: 'Role', label: 'Perfis' },
-  { value: 'Arena', label: 'Arena' },
-  { value: 'Subscription', label: 'Assinaturas' },
-  { value: 'SalesOrder', label: 'Comandas e vendas' },
-  { value: 'SalesItemTransfer', label: 'Transferências de itens' },
-  { value: 'SalesCorrection', label: 'Correções de vendas' },
-  { value: 'DiningTable', label: 'Mesas' },
-  { value: 'SalesOrderItem', label: 'Itens de comandas' },
-];
-
-function formatAction(action) {
-  return (
-    actionLabel[action] ||
-    (action?.startsWith('SUBSCRIPTION_')
-      ? 'Alteração de assinatura'
-      : 'Operação')
-  );
-}
+const allRecords = { page: 1, entity: '', action: '' };
 
 export default function Auditoria({ user }) {
-  const canAudit = hasPermission(user, 'audit.read');
+  const canOpenClient = hasPermission(user, 'clients.read');
 
+  const [query, setQuery] = useState(allRecords);
   const [events, setEvents] = useState([]);
-
-  const [entity, setEntity] = useState('');
-  const [appliedEntity, setAppliedEntity] = useState('');
-
-  const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-
-  const [loading, setLoading] = useState(canAudit);
-  const [message, setMessage] = useState('');
-
-  // Carregar registros
-
-  async function loadAudit(
-    targetPage = page,
-    selectedEntity = appliedEntity
-  ) {
-    if (!canAudit) return;
-
-    setLoading(true);
-    setMessage('');
-
-    try {
-      const result = await arenaService.listAudit(
-        targetPage,
-        selectedEntity
-      );
-
-      setEvents(result.events);
-      setPage(result.page);
-      setHasMore(result.hasMore);
-      setAppliedEntity(selectedEntity);
-    } catch {
-      setMessage(
-        'Não foi possível carregar a auditoria.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (canAudit) {
-      loadAudit(1, '');
-    }
-  }, [user.id, user.arena.id, canAudit]);
+    let active = true;
+    setLoading(true);
+    setFailed(false);
 
-  // Filtrar registros
+    arenaService.listAudit(query.page, query.entity, query.action)
+      .then(result => {
+        if (!active) return;
+        setEvents(result.events);
+        setHasMore(result.hasMore);
+      })
+      .catch(() => {
+        if (!active) return;
+        setEvents([]);
+        setHasMore(false);
+        setFailed(true);
+      })
+      .finally(() => { if (active) setLoading(false); });
 
-  function handleFilter(event) {
-    event.preventDefault();
+    return () => { active = false; };
+  }, [query]);
 
-    loadAudit(1, entity);
-  }
-
-  if (!canAudit) {
-    return (
-      <section>
-        <h2>Acesso negado</h2>
-
-        <p>
-          Você não possui permissão para consultar
-          a auditoria.
-        </p>
-      </section>
-    );
-  }
+  const filtered = Boolean(query.entity || query.action);
+  const filter = change => setQuery(previous => ({ ...previous, ...change, page: 1 }));
+  const refresh = () => setQuery(previous => ({ ...previous }));
 
   return (
-    <>
-      <section>
-        <h2>Auditoria</h2>
-
-        <p>
-          Consulte o histórico de operações realizadas
-          na arena.
-        </p>
-
-        <form onSubmit={handleFilter}>
-          <CampoSelect
-            label="Tipo de registro"
-            value={entity}
-            options={entityOptions}
-            placeholder=""
-            onChange={(event) =>
-              setEntity(event.target.value)
-            }
-          />
-
-          <button
-            type="submit"
-            disabled={loading}
-          >
-            Filtrar
-          </button>
-        </form>
-
-        {loading ? (
-          <p>Carregando registros...</p>
-        ) : message ? (
-          <p>
-            Não foi possível consultar os registros.
-          </p>
-        ) : events.length === 0 ? (
-          <p>Nenhum registro encontrado.</p>
-        ) : (
-          <ul>
-            {events.map((event) => (
-              <li key={event.id}>
-                <strong>
-                  {formatAction(event.action)}
-                </strong>
-
-                {' — '}
-
-                {entityLabel[event.entity] ||
-                  'Registro'}
-
-                {' — '}
-
-                {['EXPENSE_RECURRENCE', 'MEMBERSHIP_RECURRENCE', 'LESSON_RECURRENCE'].includes(event.systemActor)
-                  ? 'Sistema'
-                  : event.user?.name ||
-                    event.platformUser?.name ||
-                    'Ator indisponível'}
-
-                {' — '}
-
-                {new Date(
-                  event.createdAt
-                ).toLocaleString('pt-BR')}
-
-                {event.reason
-                  ? ` — ${event.reason}`
-                  : ''}
-              </li>
+    <div className="record-page audit-page">
+      <div className="audit-filters">
+        <FiltroSituacao label="Operação" options={auditActions} value={query.action} onChange={action => filter({ action })} />
+        <div className="audit-area">
+          <select aria-label="Área do sistema" value={query.entity} onChange={event => filter({ entity: event.target.value })}>
+            <option value="">Todas as áreas</option>
+            {auditEntities.map(([area, options]) => (
+              <optgroup key={area} label={area}>
+                {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </optgroup>
             ))}
-          </ul>
+          </select>
+          <button type="button" className="secondary bill-icon-button" aria-label="Atualizar" disabled={loading} onClick={refresh}>
+            <RefreshCw size={17} />
+          </button>
+        </div>
+      </div>
+
+      <section className="bill-card" aria-label="Registros de auditoria" aria-busy={loading}>
+        {loading ? (
+          <p className="financial-empty" role="status">Carregando...</p>
+        ) : failed ? (
+          <div className="financial-empty">
+            <strong>A lista não carregou</strong>
+            <p role="alert">Verifique a conexão.</p>
+            <button type="button" className="secondary" onClick={refresh}>Tentar de novo</button>
+          </div>
+        ) : events.length === 0 ? (
+          <div className="financial-empty">
+            <strong>Nenhum registro encontrado</strong>
+            <p>{filtered ? 'Não há operações com estes filtros.' : 'As operações da arena aparecem aqui.'}</p>
+            {filtered && <button type="button" className="secondary" onClick={() => setQuery(allRecords)}>Limpar filtros</button>}
+          </div>
+        ) : groupAuditByDay(events).map(day => (
+          <div className="audit-day" key={day.key}>
+            <h2>{day.label}</h2>
+            <ul>
+              {day.events.map(event => {
+                const highlight = auditHighlight(event.action);
+                return (
+                  <li key={event.id}>
+                    <time dateTime={event.createdAt}>
+                      {new Date(event.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    </time>
+                    <div>
+                      <p><strong>{auditActor(event)}</strong> {describeAudit(event)}</p>
+                      {event.reason && <p className="audit-reason">{event.reason}</p>}
+                    </div>
+                    {highlight && <span className="status-badge status-badge--warning">{highlight}</span>}
+                    {event.entity === 'Client' && event.entityId && canOpenClient && (
+                      <Link to={clientPath(event.entityId)}>Abrir ficha</Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {!failed && (query.page > 1 || hasMore) && (
+          <PaginacaoLista page={query.page} hasMore={hasMore} loading={loading} onPageChange={page => setQuery(previous => ({ ...previous, page }))} />
         )}
-
-        <PaginacaoLista
-          page={page}
-          hasMore={hasMore}
-          loading={loading}
-          onPageChange={(targetPage) =>
-            loadAudit(targetPage)
-          }
-        />
       </section>
-
-      <p role="status">{message}</p>
-    </>
+    </div>
   );
 }

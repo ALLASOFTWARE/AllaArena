@@ -8,6 +8,9 @@ import {
   requireOperationalSubscription,
 } from './assinaturaService.js';
 
+// Protege contra listas abusivas; fica bem acima do total de permissões do sistema.
+const MAX_PERMISSIONS = 200;
+
 // Execute somente depois da autenticação e da validação de CSRF na camada HTTP.
 export async function updateUserAccess(db, actor, targetId, change) {
   if (!actor?.arenaId || !actor.userId || typeof targetId !== 'string') throw new Error('Acesso negado');
@@ -58,7 +61,7 @@ export async function updateUserAccess(db, actor, targetId, change) {
 }
 
 export async function updateUserPermissions(db, actor, targetId, changes) {
-  if (!actor?.arenaId || !actor.userId || actor.userId === targetId || !Array.isArray(changes) || changes.length < 1 || changes.length > 50 ||
+  if (!actor?.arenaId || !actor.userId || actor.userId === targetId || !Array.isArray(changes) || changes.length < 1 || changes.length > MAX_PERMISSIONS ||
       changes.some(item => !item || typeof item.permission !== 'string' || !/^[a-z][a-z0-9.]{0,79}$/.test(item.permission) || typeof item.allowed !== 'boolean') ||
       new Set(changes.map(item => item.permission)).size !== changes.length) throw new Error('Dados inválidos');
   return db.$transaction(async tx => {
@@ -87,7 +90,7 @@ export async function updateUserPermissions(db, actor, targetId, changes) {
 }
 
 export async function updateRolePermissions(db, actor, roleId, permissions) {
-  if (!actor?.arenaId || !actor.userId || !Array.isArray(permissions) || permissions.length > 50 ||
+  if (!actor?.arenaId || !actor.userId || !Array.isArray(permissions) || permissions.length > MAX_PERMISSIONS ||
       permissions.some(p => typeof p !== 'string' || !/^[a-z][a-z0-9.]{0,79}$/.test(p)) || new Set(permissions).size !== permissions.length) throw new Error('Dados inválidos');
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Arena" WHERE id = ${actor.arenaId}::uuid FOR UPDATE`;
