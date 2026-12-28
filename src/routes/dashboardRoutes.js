@@ -7,6 +7,8 @@ import {
 
 import { getFinancialReport } from '../services/relatorioFinanceiroService.js';
 
+import { getSalesReport } from '../services/relatorioVendasService.js';
+
 export function createDashboardRouter({ config, database }) {
   const router = Router();
 
@@ -36,6 +38,33 @@ export function createDashboardRouter({ config, database }) {
   router.get('/reports/financial', async (req, res) => {
     try {
       const report = await getFinancialReport(
+        database,
+        req.actor,
+        req.query
+      );
+
+      return res.json({ report });
+
+    } catch (error) {
+      if (error instanceof DashboardQueryError) {
+        return res.status(400).json({
+          error: error.message,
+        });
+      }
+
+      if (error.message === 'Acesso negado') {
+        return res.status(403).json({
+          error: error.message,
+        });
+      }
+
+      throw error;
+    }
+  });
+
+  router.get('/reports/sales', async (req, res) => {
+    try {
+      const report = await getSalesReport(
         database,
         req.actor,
         req.query
