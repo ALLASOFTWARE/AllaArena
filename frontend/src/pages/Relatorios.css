@@ -13,10 +13,9 @@
 
 .report-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 14px; }
 .report-pair > * { min-width: 0; }
-.report-block > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; }
+.report-block > header { padding: 16px 18px 12px; }
 .report-block h2 { margin: 0; font-size: 17px; font-weight: 700; }
 .report-block header p { margin: 3px 0 0; color: var(--text-muted); font-size: 13px; line-height: 1.45; }
-.report-block .report-export { flex-shrink: 0; min-height: 40px; padding: 8px 12px; }
 .report-block .bill-chips { margin: 0 18px 6px; }
 .report-block .bill-chips button { min-height: 40px; padding: 6px 12px; }
 .report-block .report-empty { margin: 0; padding: 4px 18px 18px; color: var(--text-muted); font-size: 14px; }
@@ -82,15 +81,11 @@
   .report-filters { flex-wrap: wrap; }
   .report-filters .bill-chips { max-width: calc(100% + 28px); }
   .report-filters select { flex: 1 0 100%; }
-  .report-page .bill-toolbar { flex-wrap: nowrap; }
-  .report-page .bill-toolbar .receivables-tabs { flex: 1; min-width: 0; }
-  .report-page .bill-toolbar-actions { width: auto; }
+  .report-page .bill-toolbar-actions button { flex: 1; }
   .report-dates .campo-formulario { flex: 1 1 130px; }
   .report-dates > div:last-of-type { flex: 1 0 100%; }
   .report-dates > div:last-of-type button { flex: 1; }
   .report-block > header { padding: 14px 14px 10px; }
-  .report-block .report-export { width: 44px; min-height: 44px; padding: 0; }
-  .report-block .report-export span { display: none; }
   .report-block .bill-chips { margin: 0 0 6px; }
   .report-block .bill-chips button { min-height: 44px; }
   .report-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 2px 14px 16px; }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 
 import agendaService from '../services/agendaService.js';
 import relatorioService from '../services/relatorioService.js';
@@ -46,14 +46,25 @@ function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-const fileText = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const formats = {
+  pdf: {
+    extension: 'pdf',
+    type: 'application/pdf',
+    load: () => import('../utils/arquivoPdf.js').then(module => module.buildPdf),
+  },
+  excel: {
+    extension: 'xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    load: () => import('../utils/arquivoExcel.js').then(module => module.buildExcel),
+  },
+};
 
 export default function Relatorios({ user }) {
   const tabs = reportTabs(user);
-  return tabs.length ? <Conteudo tabs={tabs} /> : <AcessoNegado />;
+  return tabs.length ? <Conteudo tabs={tabs} arena={user.arena.name} /> : <AcessoNegado />;
 }
 
-function Conteudo({ tabs }) {
+function Conteudo({ tabs, arena }) {
   // Aba e filtros ficam no endereço: atualizar a página ou voltar mantém a consulta.
   const [params, setParams] = useSearchParams();
   const tab = tabs.find(item => item.value === params.get('aba')) ?? tabs[0];
@@ -119,13 +130,20 @@ function Conteudo({ tabs }) {
     change({ periodo: 'outro', de: draft.from, ate: draft.to });
   }
 
-  async function exportar(section, name) {
+  // Os arquivos saem do relatório que está na tela, sem nova consulta.
+  async function exportar(format) {
     setExportError('');
     try {
-      const blob = await relatorioService.exportCsv(tab.kind, { from, to, courtId }, section);
-      download(blob, `relatorio-${fileText(name)}-${from}-a-${to}.csv`);
-    } catch (error) {
-      setExportError(error.detail || 'Não foi possível exportar. Tente novamente.');
+      const file = formats[format];
+      const [{ reportDocument }, build] = await Promise.all([
+        import('../utils/relatorioDocumento.js'), file.load(),
+      ]);
+      const court = courts.find(item => item.id === courtId)?.name ??
+        (courtId && current.report.schedule?.byCourt[0]?.name);
+      const bytes = build(reportDocument(tab, current.report, { arena, court }));
+      download(new Blob([bytes], { type: file.type }), `relatorio-${tab.value}-${from}-a-${to}.${file.extension}`);
+    } catch {
+      setExportError('Não foi possível gerar o arquivo. Tente novamente.');
     }
   }
 
@@ -140,6 +158,12 @@ function Conteudo({ tabs }) {
             change({ aba: value });
           }} />
         <div className="bill-toolbar-actions">
+          <button type="button" className="secondary" aria-label="Exportar em PDF" disabled={!current?.report} onClick={() => exportar('pdf')}>
+            <FileText size={17} aria-hidden="true" /> PDF
+          </button>
+          <button type="button" className="secondary" aria-label="Exportar em Excel" disabled={!current?.report} onClick={() => exportar('excel')}>
+            <FileSpreadsheet size={17} aria-hidden="true" /> Excel
+          </button>
           <button type="button" className="secondary bill-icon-button" aria-label="Atualizar" disabled={!current}
             onClick={() => setRevision(value => value + 1)}>
             <RefreshCw size={17} />
@@ -188,7 +212,7 @@ function Conteudo({ tabs }) {
         </section>
       )}
 
-      {current?.report && <Relatorio key={key} report={current.report} exportar={exportar} />}
+      {current?.report && <Relatorio key={key} report={current.report} />}
     </div>
   );
 }

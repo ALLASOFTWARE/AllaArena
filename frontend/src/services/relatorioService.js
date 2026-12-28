@@ -12,14 +12,6 @@ const relatorioService = {
   get(kind, params) {
     return api(`/dashboard/reports/${kind}?${query(params)}`);
   },
-
-  // Devolve o CSV pronto do servidor, com os mesmos filtros da tela.
-  exportCsv(kind, params, section) {
-    return api(
-      `/dashboard/reports/${kind}/export?${query({ ...params, section })}`,
-      { responseType: 'blob' }
-    );
-  },
 };
 
 export default relatorioService;

@@ -10,10 +10,10 @@ import { Barras, Bloco, Indicadores, Tabela, Vazio } from './Partes.jsx';
 const number = value => value.toLocaleString('pt-BR');
 const people = total => count(total, 'pessoa', 'pessoas');
 
-function Vinculos({ title, data, today, links, groupLabel, section, exportar }) {
+function Vinculos({ title, data, today, links, groupLabel }) {
   const lists = [
-    { title: groupLabel, rows: data.byGroup, section: `${section}.byGroup` },
-    { title: 'Por plano', rows: data.byPlan, section: `${section}.byPlan` },
+    { title: groupLabel, rows: data.byGroup },
+    { title: 'Por plano', rows: data.byPlan },
   ];
   const others = [
     data.scheduledLinks && count(data.scheduledLinks, 'começa depois de hoje', 'começam depois de hoje'),
@@ -22,8 +22,7 @@ function Vinculos({ title, data, today, links, groupLabel, section, exportar }) 
   ].filter(Boolean);
 
   return (
-    <Bloco title={title} note={`Situação de hoje, ${formatDateOnly(today)}.`} exportar={exportar}
-      exportSection={data.byGroup.length ? lists[0].section : null} exportName={`${title.toLowerCase()} ${groupLabel.toLowerCase()}`}>
+    <Bloco title={title} note={`Situação de hoje, ${formatDateOnly(today)}.`}>
       <Indicadores items={[
         {
           label: 'Pessoas ativas', value: number(data.activePeople),
@@ -44,15 +43,14 @@ function Vinculos({ title, data, today, links, groupLabel, section, exportar }) 
   );
 }
 
-export default function RelatorioPessoas({ report, exportar }) {
+export default function RelatorioPessoas({ report }) {
   const { clients, associations, lessons, combined, debts, monthlyCharges, monthlyReceipts } = report;
   const daily = clients && dateSeries(report.period, clients.daily, 'date', { count: 0 });
 
   return (
     <>
       {debts && (
-        <Bloco title="Quem está devendo" note={`Posição de hoje, ${formatDateOnly(report.asOf)}. Não muda com o período.`}
-          exportar={exportar} exportSection={debts.ranking?.length ? 'debts.ranking' : null} exportName="clientes em atraso">
+        <Bloco title="Quem está devendo" note={`Posição de hoje, ${formatDateOnly(report.asOf)}. Não muda com o período.`}>
           <Indicadores items={[
             {
               label: 'Em atraso', value: formatCurrency(debts.overdueAmount),
@@ -85,8 +83,7 @@ export default function RelatorioPessoas({ report, exportar }) {
       {(monthlyCharges || monthlyReceipts) && (
         <div className="report-pair">
           {monthlyCharges && (
-            <Bloco title="Mensalidades cobradas" note="Associações e aulas, pelo mês a que a mensalidade se refere." exportar={exportar}
-              exportSection={monthlyCharges.byCategory.length ? 'monthlyCharges.byCategory' : null}>
+            <Bloco title="Mensalidades cobradas" note="Associações e aulas, pelo mês a que a mensalidade se refere.">
               <Indicadores items={[
                 { label: 'Cobrado', value: formatCurrency(monthlyCharges.billedAmount), detail: count(monthlyCharges.chargeCount, 'mensalidade', 'mensalidades') },
                 {
@@ -104,8 +101,7 @@ export default function RelatorioPessoas({ report, exportar }) {
             </Bloco>
           )}
           {monthlyReceipts && (
-            <Bloco title="Mensalidades recebidas" note="Pagamentos feitos no período, de mensalidades de qualquer mês." exportar={exportar}
-              exportSection={monthlyReceipts.byCategory.length ? 'monthlyReceipts.byCategory' : null}>
+            <Bloco title="Mensalidades recebidas" note="Pagamentos feitos no período, de mensalidades de qualquer mês.">
               <Indicadores items={[{
                 label: 'Recebido', value: formatCurrency(monthlyReceipts.netAmount),
                 detail: isZero(monthlyReceipts.reversedAmount) ? null : `Já descontados ${formatCurrency(monthlyReceipts.reversedAmount)} em estornos`,
@@ -130,14 +126,14 @@ export default function RelatorioPessoas({ report, exportar }) {
       {(associations || lessons) && (
         <div className="report-pair">
           {associations && <Vinculos title="Associados" data={associations} today={report.asOf} links={['associação', 'associações']}
-            groupLabel="Por grupo" section="associations" exportar={exportar} />}
+            groupLabel="Por grupo" />}
           {lessons && <Vinculos title="Alunos" data={lessons} today={report.asOf} links={['matrícula', 'matrículas']}
-            groupLabel="Por turma" section="lessons" exportar={exportar} />}
+            groupLabel="Por turma" />}
         </div>
       )}
 
       {clients && (
-        <Bloco title="Clientes cadastrados" exportar={exportar} exportSection={clients.newCount ? 'clients.daily' : null} exportName="novos clientes por dia">
+        <Bloco title="Clientes cadastrados">
           <Indicadores items={[
             { label: 'Novos no período', value: number(clients.newCount) },
             { label: 'Ativos hoje', value: number(clients.activeCount) },

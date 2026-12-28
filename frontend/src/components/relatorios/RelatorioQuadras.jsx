@@ -12,7 +12,7 @@ const hours = minutes => minutes / 60;
 const hourTick = value => `${value.toLocaleString('pt-BR')}h`;
 const scheduled = [{ key: 'scheduledMinutes', label: 'Agendado', color: 1 }];
 
-export default function RelatorioQuadras({ report, exportar }) {
+export default function RelatorioQuadras({ report }) {
   const { schedule, reservations, billing, receipts, coverage } = report;
   const { totals } = schedule;
   const warning = courtCoverageText(report.period, coverage);
@@ -24,8 +24,7 @@ export default function RelatorioQuadras({ report, exportar }) {
     <>
       {warning && <p className="report-warning"><Info size={18} aria-hidden="true" /> {warning}</p>}
 
-      <Bloco title="Resumo das quadras" note="Horário agendado não quer dizer que as pessoas compareceram. Day Use não ocupa quadra."
-        exportar={exportar} exportSection="summary">
+      <Bloco title="Resumo das quadras" note="Horário agendado não quer dizer que as pessoas compareceram. Day Use não ocupa quadra.">
         <Indicadores items={[
           {
             label: 'Horas agendadas', value: formatMinutes(totals.scheduledMinutes),
@@ -40,8 +39,7 @@ export default function RelatorioQuadras({ report, exportar }) {
         <p className="report-footnote">O percentual de ocupação não aparece porque o horário de funcionamento da arena não está cadastrado no sistema.</p>
       )}
 
-      <Bloco title="Horas agendadas" note={daily.monthly ? 'Por mês' : 'Por dia'} exportar={exportar}
-        exportSection={totals.scheduledMinutes ? 'schedule.daily' : null} exportName="horas agendadas por dia">
+      <Bloco title="Horas agendadas" note={daily.monthly ? 'Por mês' : 'Por dia'}>
         {totals.scheduledMinutes
           ? <GraficoColunas label="Horas agendadas" rows={daily.rows} series={scheduled} size={hours}
               format={formatMinutes} formatTick={hourTick} rowLabel={daily.monthly ? 'Mês' : 'Dia'} />
@@ -50,11 +48,11 @@ export default function RelatorioQuadras({ report, exportar }) {
 
       {totals.scheduledMinutes > 0 && (
         <div className="report-pair">
-          <Bloco title="Horários mais procurados" note="Total de horas agendadas em cada faixa." exportar={exportar} exportSection="schedule.hourly">
+          <Bloco title="Horários mais procurados" note="Total de horas agendadas em cada faixa.">
             <GraficoColunas label="Horas agendadas por horário" rows={busyHours(schedule.hourly)} series={scheduled} size={hours}
               format={formatMinutes} formatTick={hourTick} rowLabel="Horário" />
           </Bloco>
-          <Bloco title="Dias da semana" exportar={exportar} exportSection="schedule.weekdays">
+          <Bloco title="Dias da semana">
             <Barras items={schedule.weekdays.filter(row => row.days > 0).map(row => ({
               key: row.weekDay,
               label: weekDays[row.weekDay],
@@ -66,7 +64,7 @@ export default function RelatorioQuadras({ report, exportar }) {
         </div>
       )}
 
-      <Bloco title="Por quadra" exportar={exportar} exportSection={schedule.byCourt.length ? 'schedule.byCourt' : null} exportName="uso por quadra">
+      <Bloco title="Por quadra">
         <Tabela
           label="Uso por quadra"
           rows={schedule.byCourt}
