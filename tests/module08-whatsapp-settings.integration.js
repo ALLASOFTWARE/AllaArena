@@ -887,6 +887,444 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         },
       });
 
+
+      // NOTIFICAÇÕES DE FIADO, RESERVAS E RECEBIMENTOS
+
+      {
+        const whatsapp = await import(
+          '../src/services/whatsappService.js'
+        );
+
+        const notifications = await import(
+          '../src/services/whatsappNotificationsService.js'
+        );
+
+        const dates = await import(
+          '../src/utils/whatsappNotifications.js'
+        );
+
+        const clock = await import(
+          '../src/utils/whatsappMonthly.js'
+        );
+
+        const calendar = await import(
+          '../src/utils/mensalidade.js'
+        );
+
+        const charges = await import(
+          '../src/services/cobrancaService.js'
+        );
+
+        const payments = await import(
+          '../src/services/pagamentoService.js'
+        );
+
+        const reversals = await import(
+          '../src/services/estornoService.js'
+        );
+
+        const courts = await import(
+          '../src/services/quadraService.js'
+        );
+
+        const agenda = await import(
+          '../src/services/agendaService.js'
+        );
+
+        const queue = await import(
+          '../src/services/whatsappQueueService.js'
+        );
+
+        // Horário sintético dentro da janela permitida.
+
+        let date = calendar.todayBrazil();
+
+        let now = clock.brazilScheduledAt(
+          date, 1079
+        );
+
+        if (now.getTime() <= Date.now() + 60000) {
+          date = dates.addDays(date, 1);
+          now = clock.brazilScheduledAt(date, 540);
+        }
+
+        const dateText = d =>
+          d.toISOString().slice(0, 10);
+
+        const current = await whatsapp.getWhatsAppSettings(
+          db, actor
+        );
+
+        const configured =
+          await whatsapp.saveWhatsAppNotificationPolicy(
+            db, actor, {
+              expectedVersion: current.version,
+              creditWeekDay: date.getUTCDay(),
+              reservationReminderDays: 1,
+            }
+          );
+
+        assert.equal(
+          configured.creditWeekDay,
+          date.getUTCDay()
+        );
+
+        await assert.rejects(
+          whatsapp.saveWhatsAppNotificationPolicy(
+            db, actor, {
+              expectedVersion: current.version,
+              creditWeekDay: 1,
+              reservationReminderDays: 1,
+            }
+          ),
+          /Configuração alterada/
+        );
+
+        for (const kind of dates.notificationKinds) {
+          await whatsapp.saveWhatsAppTemplate(
+            db, actor, kind, {
+              expectedVersion: 0,
+              providerName: kind.toLowerCase(),
+              language: 'pt_BR',
+              bodyParameters: ['CLIENT_NAME'],
+              enabled: true,
+            }
+          );
+        }
+
+        // Ativação exclusivamente sintética.
+        // Não existe comunicação externa neste teste.
+
+        const startedAt = new Date(Date.now() - 3600000);
+
+        await tx.whatsAppConnection.update({
+          where: { arenaId: actor.arenaId },
+          data: {
+            active: true,
+            automationEnabled: true,
+            status: 'CONNECTED',
+            automationStartedAt: startedAt,
+          },
+        });
+
+        await tx.whatsAppTemplate.updateMany({
+          where: {
+            arenaId: actor.arenaId,
+            kind: { in: dates.notificationKinds },
+          },
+          data: {
+            updatedAt: startedAt,
+          },
+        });
+
+        const customer = await tx.client.create({
+          data: {
+            arenaId: actor.arenaId,
+            name: 'Cliente notificações',
+            phone: '83999995678',
+          },
+        });
+
+        const consent =
+          await whatsapp.saveWhatsAppPreference(
+            db, actor, customer.id, {
+              expectedVersion: 0,
+              action: 'GRANT',
+              consentPhone: '+5583999995678',
+              consentSource: 'Consentimento sintético',
+            }
+          );
+
+        await whatsapp.saveWhatsAppPreference(
+          db, actor, customer.id, {
+            expectedVersion: consent.version,
+            action: 'ENABLE',
+          }
+        );
+
+        const debt = await charges.createManualCharge(
+          db, actor, {
+            clientId: customer.id,
+            amount: '100.00',
+            description: 'Consumo para teste',
+            competenceDate: dateText(calendar.todayBrazil()),
+            operationKey: randomUUID(),
+          }
+        );
+
+        const session = await tx.cashSession.findFirstOrThrow({
+          where: {
+            arenaId: actor.arenaId,
+            operatorId: actor.userId,
+            closedAt: null,
+          },
+        });
+
+        async function pay(amount) {
+          return payments.receivePayment(db, actor, {
+            sessionId: session.id,
+            payerClientId: customer.id,
+            method: 'CASH',
+            amount,
+            tenderedAmount: amount,
+            changeAmount: '0.00',
+            operationKey: randomUUID(),
+            allocations: [{
+              chargeId: debt.id,
+              amount,
+            }],
+          });
+        }
+
+        await pay('40.00');
+
+        const payment = await tx.payment.findFirstOrThrow({
+          where: {
+            arenaId: actor.arenaId,
+            payerClientId: customer.id,
+            allocations: {
+              some: { chargeId: debt.id },
+            },
+          },
+        });
+
+        const court = await courts.createCourt(
+          db, actor, {
+            name: 'Quadra notificações',
+            modalities: ['Beach Tennis'],
+            hourlyRate: '60.00',
+          }
+        );
+
+        const reservations = await agenda.createReservation(
+          db, actor, {
+            courtId: court.id,
+            clientId: customer.id,
+            date: dateText(dates.addDays(date, 1)),
+            startMinute: 1080,
+            endMinute: 1140,
+            weeks: 2,
+            operationKey: randomUUID(),
+          }
+        );
+
+        const reservation = reservations[0];
+
+        // Cliente sem consentimento não recebe notificações.
+
+        const unauthorized = await tx.client.create({
+          data: {
+            arenaId: actor.arenaId,
+            name: 'Sem consentimento',
+            phone: '83999995679',
+          },
+        });
+
+        await charges.createManualCharge(db, actor, {
+          clientId: unauthorized.id,
+          amount: '80.00',
+          description: 'Fiado sem autorização',
+          competenceDate: dateText(calendar.todayBrazil()),
+          operationKey: randomUUID(),
+        });
+
+        await notifications.generateWhatsAppNotifications(
+          db, actor.arenaId, now
+        );
+
+        const messages = await tx.whatsAppMessage.findMany({
+          where: {
+            arenaId: actor.arenaId,
+            clientId: customer.id,
+          },
+        });
+
+        assert.deepEqual(
+          messages.map(m => m.kind).sort(),
+          [...dates.notificationKinds].sort()
+        );
+
+        const message = kind =>
+          messages.find(m => m.kind === kind);
+
+        const credit = message('CREDIT_REMINDER');
+        const receipt = message('PAYMENT_CONFIRMATION');
+        const confirmation = message('RESERVATION_CONFIRMATION');
+        const reminder = message('RESERVATION_REMINDER');
+
+        const source = m =>
+          notifications.getNotificationSource(db, m, now);
+
+        assert.equal(
+          (await source(credit)).creditBalance,
+          '60.00'
+        );
+
+        assert.equal(
+          (await source(receipt)).paymentAmount,
+          '40.00'
+        );
+
+        assert.equal(
+          (await source(confirmation)).reservationId,
+          reservation.id
+        );
+
+        assert.equal(
+          (await source(reminder)).reservationId,
+          reservation.id
+        );
+
+        assert.equal(await tx.whatsAppMessage.count({
+          where: {
+            arenaId: actor.arenaId,
+            clientId: unauthorized.id,
+          },
+        }), 0);
+
+        // Reprocessamento não duplica mensagens.
+
+        await notifications.generateWhatsAppNotifications(
+          db, actor.arenaId, now
+        );
+
+        assert.equal(await tx.whatsAppMessage.count({
+          where: {
+            arenaId: actor.arenaId,
+            clientId: customer.id,
+          },
+        }), 4);
+
+        // Confirmação única mesmo em outra data.
+
+        const tomorrow = dates.addDays(date, 1);
+
+        const duplicate = await queue.enqueueWhatsAppMessage(
+          tx, {
+            arenaId: actor.arenaId,
+            clientId: customer.id,
+            sourceId: payment.id,
+            kind: 'PAYMENT_CONFIRMATION',
+            occurrenceDate: tomorrow,
+            scheduledAt: clock.brazilScheduledAt(
+              tomorrow, 540
+            ),
+          }
+        );
+
+        assert.equal(duplicate.queued, false);
+        assert.equal(duplicate.reason, 'DUPLICATE');
+
+        // Estornos atualizam a mensagem a ser enviada.
+
+        async function reverse(amount) {
+          await reversals.reversePayment(
+            db, actor, payment.id, {
+              sessionId: session.id,
+              reason: 'Estorno sintético',
+              operationKey: randomUUID(),
+              allocations: [{
+                chargeId: debt.id,
+                amount,
+              }],
+            }
+          );
+        }
+
+        await reverse('10.00');
+
+        assert.equal(
+          (await source(receipt)).paymentAmount,
+          '30.00'
+        );
+
+        assert.equal(
+          (await source(credit)).creditBalance,
+          '70.00'
+        );
+
+        await reverse('30.00');
+
+        assert.equal(await source(receipt), null);
+
+        assert.equal(
+          (await source(credit)).creditBalance,
+          '100.00'
+        );
+
+        await agenda.cancelReservation(
+          db, actor, reservation.id, {
+            expectedVersion: reservation.version,
+            reason: 'Cancelamento sintético',
+          }
+        );
+
+        assert.equal(await source(confirmation), null);
+        assert.equal(await source(reminder), null);
+
+        await pay('100.00');
+
+        assert.equal(await source(credit), null);
+
+        // Alterar o dia semanal não permite novo
+        // lembrete dentro do intervalo de sete dias.
+
+        await charges.createManualCharge(
+          db, actor, {
+            clientId: customer.id,
+            amount: '10.00',
+            description: 'Novo fiado',
+            competenceDate: dateText(calendar.todayBrazil()),
+            operationKey: randomUUID(),
+          }
+        );
+
+        const latest = await whatsapp.getWhatsAppSettings(
+          db, actor
+        );
+
+        await whatsapp.saveWhatsAppNotificationPolicy(
+          db, actor, {
+            expectedVersion: latest.version,
+            creditWeekDay: tomorrow.getUTCDay(),
+            reservationReminderDays: 1,
+          }
+        );
+
+        await notifications.generateWhatsAppNotifications(
+          db,
+          actor.arenaId,
+          clock.brazilScheduledAt(tomorrow, 540)
+        );
+
+        assert.equal(await tx.whatsAppMessage.count({
+          where: {
+            arenaId: actor.arenaId,
+            clientId: customer.id,
+            kind: 'CREDIT_REMINDER',
+          },
+        }), 1);
+
+        assert.equal(
+          await notifications.getNotificationSource(
+            db, {
+              ...credit,
+              arenaId: other.arenaId,
+            }, now
+          ),
+          null
+        );
+
+        await tx.whatsAppConnection.update({
+          where: { arenaId: actor.arenaId },
+          data: {
+            active: false,
+            automationEnabled: false,
+            automationStartedAt: null,
+          },
+        });
+      }
+
       // Alteração cadastral não autoriza automaticamente
       // o envio para um novo telefone.
 

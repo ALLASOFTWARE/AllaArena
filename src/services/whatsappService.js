@@ -1,4 +1,8 @@
 import {
+  parseNotificationPolicy,
+} from '../utils/whatsappNotifications.js';
+
+import {
   parseMonthlyReminderPolicy,
 } from '../utils/whatsappMonthly.js';
 
@@ -71,6 +75,10 @@ function settingsJSON(row, arenaId) {
     windowStartMinute: row?.windowStartMinute ?? 480,
     windowEndMinute: row?.windowEndMinute ?? 1080,
     defaultSendMinute: row?.defaultSendMinute ?? 540,
+    creditWeekDay: row?.creditWeekDay ?? 1,
+    reservationReminderDays: row?.reservationReminderDays ?? 1,
+    automationStartedAt: row?.automationStartedAt ?? null,
+
     monthlyBeforeDays: row?.monthlyBeforeDays ?? 3,
     monthlyAfterDays: row?.monthlyAfterDays ?? 3,
 
@@ -709,6 +717,59 @@ export async function saveWhatsAppMonthlyPolicy(
         'WhatsAppConnection',
         row.id,
         'Configuração dos lembretes de mensalidade'
+      );
+
+      return settingsJSON(row, actor.arenaId);
+    }
+  );
+}
+
+
+export async function saveWhatsAppNotificationPolicy(
+  db, actor, input
+) {
+  const { expectedVersion, ...values } =
+    parseNotificationPolicy(input);
+
+  return withFinancialTransaction(
+    db,
+    actor,
+    ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+      ]);
+
+      await requireOperationalSubscription(
+        tx, actor.arenaId
+      );
+
+      const previous = await tx.whatsAppConnection.findUnique({
+        where: { arenaId: actor.arenaId },
+      });
+
+      if (!previous) {
+        fail(409, 'Configure a conexão primeiro');
+      }
+
+      checkVersion(previous, expectedVersion);
+
+      const row = await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          ...values,
+          version: { increment: 1 },
+        },
+      });
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        'UPDATE',
+        'WhatsAppConnection',
+        row.id,
+        'Configuração das notificações do WhatsApp'
       );
 
       return settingsJSON(row, actor.arenaId);

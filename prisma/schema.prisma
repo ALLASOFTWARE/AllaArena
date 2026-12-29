@@ -1592,6 +1592,10 @@ enum WhatsAppConsentStatus {
 }
 
 model WhatsAppConnection {
+  creditWeekDay Int @default(1)
+  reservationReminderDays Int @default(1)
+  automationStartedAt DateTime? @db.Timestamptz(3)
+
   monthlyBeforeDays Int @default(3)
   monthlyAfterDays  Int @default(3)
   messages WhatsAppMessage[]
