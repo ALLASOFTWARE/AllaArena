@@ -1,6 +1,7 @@
 // Textos da auditoria. Cada operação vira uma frase: quem, o que fez, em quê.
 
 const entities = {
+  WhatsAppTemplate: 'um modelo de mensagem do WhatsApp',
   Client: 'um cliente',
   AssociationPlan: 'um plano de associação',
   AssociationGroup: 'um grupo de associação',
@@ -127,6 +128,7 @@ export const auditEntities = [
   ]],
   ['WhatsApp', [
     ['WhatsAppConnection', 'Configuração da conexão'],
+    ['WhatsAppTemplate', 'Modelos de mensagens'],
     ['WhatsAppPreference', 'Consentimento e preferências'],
   ]],
   ['WhatsApp', [

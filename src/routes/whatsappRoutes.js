@@ -12,6 +12,8 @@ import {
   getWhatsAppSettings,
   saveWhatsAppSettings,
   verifyWhatsAppConnection,
+  listWhatsAppTemplates,
+  saveWhatsAppTemplate,
   getWhatsAppPreference,
   saveWhatsAppPreference,
 } from '../services/whatsappService.js';
@@ -64,6 +66,21 @@ export function createWhatsAppRouter({ config, database }) {
       database, req.actor, req.body
     )
   ));
+
+  router.get('/templates', handle(async req => ({
+    templates: await listWhatsAppTemplates(
+      database, req.actor
+    ),
+  })));
+
+  router.patch('/templates/:kind', handle(async req => ({
+    template: await saveWhatsAppTemplate(
+      database,
+      req.actor,
+      req.params.kind,
+      req.body
+    ),
+  })));
 
   router.get('/clients/:id/preference', handle(async req => ({
     preference: await getWhatsAppPreference(

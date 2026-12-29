@@ -24,6 +24,8 @@ enum RoleKind {
 }
 
 model Arena {
+  whatsAppTemplates WhatsAppTemplate[]
+  whatsAppMessages  WhatsAppMessage[]
   whatsAppConnection WhatsAppConnection?
   whatsAppPreferences WhatsAppPreference[]
   dayUsePrice Decimal? @db.Decimal(18, 2)
@@ -237,6 +239,7 @@ model Subscription {
 }
 
 model Client {
+  whatsAppMessages WhatsAppMessage[]
   whatsAppPreference WhatsAppPreference?
   lessonEnrollments LessonEnrollment[]
   courtReservations CourtReservation[]
@@ -1589,6 +1592,7 @@ enum WhatsAppConsentStatus {
 }
 
 model WhatsAppConnection {
+  messages WhatsAppMessage[]
   id                String                   @id @default(uuid()) @db.Uuid
   arenaId           String                   @unique @db.Uuid
   instanceName      String                   @unique @db.VarChar(100)
@@ -1637,4 +1641,95 @@ model WhatsAppPreference {
 
   @@id([arenaId, clientId])
   @@index([arenaId, enabled])
+}
+
+
+enum WhatsAppMessageKind {
+  MONTHLY_BEFORE_DUE
+  MONTHLY_DUE
+  MONTHLY_OVERDUE
+  CREDIT_REMINDER
+  RESERVATION_CONFIRMATION
+  RESERVATION_REMINDER
+  PAYMENT_CONFIRMATION
+  BIRTHDAY
+}
+
+enum WhatsAppMessageStatus {
+  PENDING
+  PROCESSING
+  RETRY_WAIT
+  ACCEPTED
+  DELIVERED
+  READ
+  FAILED
+  UNKNOWN
+  CANCELED
+}
+
+model WhatsAppTemplate {
+  id             String              @id @default(uuid()) @db.Uuid
+  arenaId        String              @db.Uuid
+  kind           WhatsAppMessageKind
+  providerName   String              @db.VarChar(120)
+  language       String              @default("pt_BR") @db.VarChar(10)
+  bodyParameters String[]            @default([])
+  enabled        Boolean             @default(false)
+  version        Int                 @default(1)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  messages WhatsAppMessage[]
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, id, kind])
+  @@unique([arenaId, kind])
+}
+
+model WhatsAppMessage {
+  id                String                @id @default(uuid()) @db.Uuid
+  arenaId           String                @db.Uuid
+  connectionId      String                @db.Uuid
+  clientId          String                @db.Uuid
+  templateId        String                @db.Uuid
+  kind              WhatsAppMessageKind
+  sourceId          String                @db.Uuid
+  occurrenceDate    DateTime              @db.Date
+
+  recipientPhone    String                @db.VarChar(16)
+  templateName      String                @db.VarChar(120)
+  templateVersion   Int
+  language          String                @db.VarChar(10)
+
+  status            WhatsAppMessageStatus @default(PENDING)
+  scheduledAt       DateTime              @db.Timestamptz(3)
+  nextAttemptAt     DateTime?             @db.Timestamptz(3)
+  attemptCount      Int                   @default(0)
+  leaseToken        String?               @db.Uuid
+  leaseExpiresAt    DateTime?             @db.Timestamptz(3)
+
+  providerMessageId String?               @db.VarChar(255)
+  lastErrorCode     String?               @db.VarChar(64)
+  acceptedAt        DateTime?             @db.Timestamptz(3)
+  deliveredAt       DateTime?             @db.Timestamptz(3)
+  readAt            DateTime?             @db.Timestamptz(3)
+
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  connection WhatsAppConnection @relation(fields: [arenaId, connectionId], references: [arenaId, id], onDelete: Restrict)
+
+  client Client @relation(fields: [arenaId, clientId], references: [arenaId, id], onDelete: Restrict)
+
+  template WhatsAppTemplate @relation(fields: [arenaId, templateId, kind], references: [arenaId, id, kind], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+  @@unique([arenaId, kind, sourceId, clientId, occurrenceDate], map: "WhatsAppMessage_occurrence_key")
+  @@unique([arenaId, connectionId, providerMessageId], map: "WhatsAppMessage_provider_key")
+  @@index([status, nextAttemptAt])
+  @@index([arenaId, createdAt])
+  @@index([arenaId, clientId])
 }

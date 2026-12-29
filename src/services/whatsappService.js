@@ -1,4 +1,10 @@
 import {
+  templateParameters,
+  parseTemplateKind,
+  parseTemplateSettings,
+} from '../validators/whatsappTemplateValidator.js';
+
+import {
   checkEvolutionConnection,
 } from './evolutionAdapter.js';
 
@@ -543,6 +549,110 @@ export async function verifyWhatsAppConnection(
         settings: settingsJSON(row, actor.arenaId),
         reason: result.reason,
       };
+    }
+  );
+}
+
+
+function templateJSON(kind, row) {
+  return {
+    id: row?.id ?? null,
+    kind,
+    providerName: row?.providerName ?? null,
+    language: row?.language ?? 'pt_BR',
+    bodyParameters: row?.bodyParameters ?? [],
+    supportedParameters: templateParameters[kind],
+    enabled: row?.enabled ?? false,
+    version: row?.version ?? 0,
+
+    // Configuração local não comprova aprovação da Meta.
+    providerApproval: 'NOT_VERIFIED',
+  };
+}
+
+export async function listWhatsAppTemplates(db, actor) {
+  const context = await loadFinancialActor(
+    db, actor, ['whatsapp.read']
+  );
+
+  authorize(context, ['whatsapp.read']);
+
+  const rows = await db.whatsAppTemplate.findMany({
+    where: { arenaId: actor.arenaId },
+  });
+
+  const byKind = new Map(
+    rows.map(row => [row.kind, row])
+  );
+
+  return Object.keys(templateParameters).map(kind =>
+    templateJSON(kind, byKind.get(kind))
+  );
+}
+
+export async function saveWhatsAppTemplate(
+  db, actor, kind, input
+) {
+  kind = parseTemplateKind(kind);
+
+  const { expectedVersion, ...values } =
+    parseTemplateSettings(kind, input);
+
+  return withFinancialTransaction(
+    db,
+    actor,
+    ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+      ]);
+
+      if (values.enabled) {
+        await requireOperationalSubscription(
+          tx, actor.arenaId
+        );
+      }
+
+      const where = {
+        arenaId_kind: {
+          arenaId: actor.arenaId,
+          kind,
+        },
+      };
+
+      const previous = await tx.whatsAppTemplate.findUnique({
+        where,
+      });
+
+      checkVersion(previous, expectedVersion);
+
+      const row = previous
+        ? await tx.whatsAppTemplate.update({
+            where,
+            data: {
+              ...values,
+              version: { increment: 1 },
+            },
+          })
+        : await tx.whatsAppTemplate.create({
+            data: {
+              arenaId: actor.arenaId,
+              kind,
+              ...values,
+            },
+          });
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        previous ? 'UPDATE' : 'CREATE',
+        'WhatsAppTemplate',
+        row.id,
+        'Configuração de modelo de mensagem'
+      );
+
+      return templateJSON(kind, row);
     }
   );
 }

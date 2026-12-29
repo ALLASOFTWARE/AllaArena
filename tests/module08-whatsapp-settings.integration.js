@@ -12,6 +12,8 @@ import {
   getWhatsAppSettings,
   saveWhatsAppSettings,
   verifyWhatsAppConnection,
+  listWhatsAppTemplates,
+  saveWhatsAppTemplate,
   getWhatsAppPreference,
   saveWhatsAppPreference,
 } from '../src/services/whatsappService.js';
@@ -288,6 +290,47 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         },
       });
 
+
+      const templates = await listWhatsAppTemplates(db, actor);
+
+      assert.equal(templates.length, 8);
+      assert.ok(templates.every(t => !t.enabled));
+
+      const templateInput = {
+        expectedVersion: 0,
+        providerName: 'mensalidade_vencimento',
+        language: 'pt_BR',
+        bodyParameters: [
+          'CLIENT_NAME',
+          'AMOUNT_DUE',
+          'DUE_DATE',
+        ],
+        enabled: true,
+      };
+
+      const template = await saveWhatsAppTemplate(
+        db, actor, 'MONTHLY_DUE', templateInput
+      );
+
+      assert.equal(template.version, 1);
+      assert.equal(template.enabled, true);
+      assert.equal(template.providerApproval, 'NOT_VERIFIED');
+
+      await assert.rejects(
+        saveWhatsAppTemplate(
+          db, actor, 'MONTHLY_DUE', templateInput
+        ),
+        /Configuração alterada/
+      );
+
+      const externalTemplates = await listWhatsAppTemplates(
+        db, other
+      );
+
+      assert.ok(
+        externalTemplates.every(t => t.version === 0)
+      );
+
       const starting = await getWhatsAppPreference(
         db, actor, client.id
       );
@@ -329,6 +372,42 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
 
       assert.equal(enabled.enabled, true);
       assert.equal(enabled.eligible, true);
+
+      // Registro estritamente sintético para validar
+      // a unicidade da fila no PostgreSQL.
+
+      const scheduledAt = new Date('2026-12-29T12:00:00Z');
+
+      const message = {
+        arenaId: actor.arenaId,
+        connectionId: stored.id,
+        clientId: client.id,
+        templateId: template.id,
+        kind: 'MONTHLY_DUE',
+        sourceId: randomUUID(),
+        occurrenceDate: new Date('2026-12-29T00:00:00Z'),
+        recipientPhone: '+5583999991234',
+        templateName: template.providerName,
+        templateVersion: template.version,
+        language: template.language,
+        scheduledAt,
+        nextAttemptAt: scheduledAt,
+      };
+
+      const firstMessage = await tx.whatsAppMessage.createMany({
+        data: [message],
+        skipDuplicates: true,
+      });
+
+      const duplicateMessage = await tx.whatsAppMessage.createMany({
+        data: [message],
+        skipDuplicates: true,
+      });
+
+      assert.equal(firstMessage.count, 1);
+      assert.equal(duplicateMessage.count, 0);
+
+
 
       // Alteração cadastral não autoriza automaticamente
       // o envio para um novo telefone.
