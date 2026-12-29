@@ -1,4 +1,8 @@
 import {
+  checkEvolutionConnection,
+} from './evolutionAdapter.js';
+
+import {
   loadFinancialActor,
   withFinancialTransaction,
   auditFinancialOperation,
@@ -410,6 +414,135 @@ export async function saveWhatsAppPreference(
       );
 
       return preferenceJSON(client, row);
+    }
+  );
+}
+
+
+export async function verifyWhatsAppConnection(
+  db, actor, input, options = {}
+) {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Array.isArray(input) ||
+    Object.keys(input).length !== 1 ||
+    !Object.hasOwn(input, 'expectedVersion') ||
+    !Number.isInteger(input.expectedVersion) ||
+    input.expectedVersion < 1
+  ) {
+    fail(400, 'Dados inválidos');
+  }
+
+  const snapshot = await withFinancialTransaction(
+    db,
+    actor,
+    ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+      ]);
+
+      await requireOperationalSubscription(
+        tx, actor.arenaId
+      );
+
+      const previous = await tx.whatsAppConnection.findUnique({
+        where: { arenaId: actor.arenaId },
+      });
+
+      if (
+        !previous?.apiKeyCiphertext ||
+        !previous.baseUrl
+      ) {
+        fail(409, 'Configure a conexão primeiro');
+      }
+
+      checkVersion(previous, input.expectedVersion);
+
+      const now = new Date();
+
+      if (
+        previous.lastCheckedAt &&
+        now - previous.lastCheckedAt < 15000
+      ) {
+        fail(429, 'Aguarde antes de verificar novamente');
+      }
+
+      return tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          status: 'CONNECTING',
+          lastCheckedAt: now,
+          providerVersion: null,
+          active: false,
+          automationEnabled: false,
+          version: { increment: 1 },
+        },
+      });
+    }
+  );
+
+  // A comunicação externa ocorre fora da transação.
+
+  const result = await checkEvolutionConnection(
+    snapshot, options
+  );
+
+  return withFinancialTransaction(
+    db,
+    actor,
+    ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+      ]);
+
+      await requireOperationalSubscription(
+        tx, actor.arenaId
+      );
+
+      const previous = await tx.whatsAppConnection.findUnique({
+        where: { arenaId: actor.arenaId },
+      });
+
+      // Descarta a resposta caso a configuração tenha
+      // sido alterada durante a consulta externa.
+
+      checkVersion(previous, snapshot.version);
+
+      const row = await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+
+        data: {
+          status: result.status,
+          providerVersion: result.providerVersion,
+          lastCheckedAt: new Date(),
+
+          // Verificar conexão não autoriza disparos.
+
+          active: false,
+          automationEnabled: false,
+
+          version: { increment: 1 },
+        },
+      });
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        'UPDATE',
+        'WhatsAppConnection',
+        row.id,
+        'Verificação da conexão: ' + result.status
+      );
+
+      return {
+        settings: settingsJSON(row, actor.arenaId),
+        reason: result.reason,
+      };
     }
   );
 }

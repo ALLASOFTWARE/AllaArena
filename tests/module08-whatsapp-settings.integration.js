@@ -11,6 +11,7 @@ import { assignSubscription } from '../src/services/assinaturaService.js';
 import {
   getWhatsAppSettings,
   saveWhatsAppSettings,
+  verifyWhatsAppConnection,
   getWhatsAppPreference,
   saveWhatsAppPreference,
 } from '../src/services/whatsappService.js';
@@ -156,6 +157,128 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         external.instanceName,
         settings.instanceName
       );
+
+
+      // Verificação da conexão sem comunicação externa.
+
+      const fetchImpl = async url => {
+        if (url === input.baseUrl + '/') {
+          return Response.json({ version: '2.4.0' });
+        }
+
+        if (url.includes('/fetchInstances?')) {
+          return Response.json([{
+            name: settings.instanceName,
+            integration: 'WHATSAPP-BUSINESS',
+          }]);
+        }
+
+        return Response.json({
+          instance: {
+            instanceName: settings.instanceName,
+            state: 'open',
+          },
+        });
+      };
+
+      await assert.rejects(
+        verifyWhatsAppConnection(db, other, {
+          expectedVersion: 1,
+        }, { env, fetchImpl }),
+        /Configure a conexão primeiro/
+      );
+
+      const verified = await verifyWhatsAppConnection(
+        db, actor, {
+          expectedVersion: settings.version,
+        }, { env, fetchImpl }
+      );
+
+      assert.equal(verified.settings.status, 'CONNECTED');
+      assert.equal(verified.settings.providerVersion, '2.4.0');
+      assert.equal(verified.settings.active, false);
+      assert.equal(verified.settings.automationEnabled, false);
+      assert.equal(verified.settings.apiKeyCiphertext, undefined);
+      assert.equal(verified.reason, null);
+
+      const checked = await getWhatsAppSettings(db, actor);
+
+      assert.equal(checked.status, 'CONNECTED');
+      assert.equal(checked.version, verified.settings.version);
+
+      await assert.rejects(
+        verifyWhatsAppConnection(db, actor, {
+          expectedVersion: checked.version,
+        }, { env, fetchImpl }),
+        /Aguarde antes de verificar novamente/
+      );
+
+      await assert.rejects(
+        verifyWhatsAppConnection(db, actor, {
+          expectedVersion: settings.version,
+        }, { env, fetchImpl }),
+        /Configuração alterada/
+      );
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          lastCheckedAt: new Date(Date.now() - 60000),
+        },
+      });
+
+      const failed = await verifyWhatsAppConnection(
+        db, actor, {
+          expectedVersion: checked.version,
+        }, {
+          env,
+          fetchImpl: async () =>
+            Response.json({}, { status: 401 }),
+        }
+      );
+
+      assert.equal(failed.settings.status, 'ERROR');
+      assert.equal(failed.settings.active, false);
+      assert.equal(failed.settings.automationEnabled, false);
+      assert.equal(failed.reason, 'AUTH_FAILED');
+
+
+      // Uma resposta antiga não pode sobrescrever
+      // credenciais alteradas durante a verificação.
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          lastCheckedAt: new Date(Date.now() - 60000),
+        },
+      });
+
+      await assert.rejects(
+        verifyWhatsAppConnection(db, actor, {
+          expectedVersion: failed.settings.version,
+        }, {
+          env,
+          fetchImpl: async url => {
+            if (url === input.baseUrl + '/') {
+              await saveWhatsAppSettings(db, actor, {
+                ...input,
+                expectedVersion: failed.settings.version + 1,
+                apiKey: 'nova-chave-sintetica',
+              }, env);
+            }
+
+            return fetchImpl(url);
+          },
+        }),
+        /Configuração alterada/
+      );
+
+      const replaced = await getWhatsAppSettings(db, actor);
+
+      assert.equal(replaced.status, 'DISCONNECTED');
+      assert.equal(replaced.active, false);
+      assert.equal(replaced.automationEnabled, false);
+      assert.equal(replaced.providerVersion, null);
 
       const client = await tx.client.create({
         data: {

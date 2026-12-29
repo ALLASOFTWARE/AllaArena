@@ -11,6 +11,7 @@ import {
 import {
   getWhatsAppSettings,
   saveWhatsAppSettings,
+  verifyWhatsAppConnection,
   getWhatsAppPreference,
   saveWhatsAppPreference,
 } from '../services/whatsappService.js';
@@ -57,6 +58,12 @@ export function createWhatsAppRouter({ config, database }) {
       database, req.actor, req.body
     ),
   })));
+
+  router.post('/settings/check', handle(async req =>
+    verifyWhatsAppConnection(
+      database, req.actor, req.body
+    )
+  ));
 
   router.get('/clients/:id/preference', handle(async req => ({
     preference: await getWhatsAppPreference(
