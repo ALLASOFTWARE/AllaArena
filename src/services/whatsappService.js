@@ -196,6 +196,7 @@ export async function saveWhatsAppSettings(
           status: 'DISCONNECTED',
           active: false,
           automationEnabled: false,
+          automationStartedAt: null,
           providerVersion: null,
           lastCheckedAt: null,
         } : {}),
@@ -565,6 +566,7 @@ export async function verifyWhatsAppConnection(
           providerVersion: null,
           active: false,
           automationEnabled: false,
+          automationStartedAt: null,
           version: { increment: 1 },
         },
       });
@@ -612,6 +614,7 @@ export async function verifyWhatsAppConnection(
 
           active: false,
           automationEnabled: false,
+          automationStartedAt: null,
 
           version: { increment: 1 },
         },
@@ -842,4 +845,286 @@ export async function saveWhatsAppNotificationPolicy(
       return settingsJSON(row, actor.arenaId);
     }
   );
+}
+
+export async function saveWhatsAppActivation(
+  db, actor, input, env = process.env
+) {
+  const fields = [
+    'expectedVersion',
+    'active',
+    'automationEnabled',
+  ];
+
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Array.isArray(input) ||
+    Object.keys(input).length !== fields.length ||
+    !fields.every(field => Object.hasOwn(input, field)) ||
+    !Number.isInteger(input.expectedVersion) ||
+    input.expectedVersion < 0 ||
+    input.expectedVersion >= 2147483647 ||
+    typeof input.active !== 'boolean' ||
+    typeof input.automationEnabled !== 'boolean' ||
+    (input.automationEnabled && !input.active)
+  ) {
+    fail(400, 'Configuração de ativação inválida');
+  }
+
+  return withFinancialTransaction(
+    db, actor, ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+      ]);
+
+      const previous = await tx.whatsAppConnection.findUnique({
+        where: { arenaId: actor.arenaId },
+      });
+
+      if (!previous) {
+        fail(409, 'Configure a conexão primeiro');
+      }
+
+      checkVersion(previous, input.expectedVersion);
+
+      const now = new Date();
+
+      if (input.active) {
+        await requireOperationalSubscription(
+          tx, actor.arenaId
+        );
+
+        if (
+          env.WHATSAPP_DELIVERY_ENABLED !== 'true' ||
+          env.EVOLUTION_DELIVERY_HOMOLOGATED !== 'true'
+        ) {
+          fail(409, 'Envio WhatsApp ainda não homologado');
+        }
+
+        if (
+          previous.status !== 'CONNECTED' ||
+          previous.providerVersion !== '2.4.0' ||
+          !previous.lastCheckedAt ||
+          previous.lastCheckedAt > now ||
+          now.getTime() -
+            previous.lastCheckedAt.getTime() > 300000
+        ) {
+          fail(409, 'Verifique a conexão novamente');
+        }
+
+        try {
+          const baseUrl = allowedEvolutionUrl(
+            previous.baseUrl, env
+          );
+
+          decryptApiKey(
+            previous.apiKeyCiphertext,
+            env.WHATSAPP_ENCRYPTION_KEY,
+            {
+              arenaId: actor.arenaId.toLowerCase(),
+              instanceName: previous.instanceName,
+              baseUrl,
+            }
+          );
+        } catch {
+          fail(409, 'Credenciais ou servidor inválidos');
+        }
+      }
+
+      const row = await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+
+        data: {
+          active: input.active,
+          automationEnabled: input.automationEnabled,
+
+          automationStartedAt: input.automationEnabled
+            ? (
+                previous.automationEnabled
+                  ? previous.automationStartedAt ?? now
+                  : now
+              )
+            : null,
+
+          version: { increment: 1 },
+        },
+      });
+
+      // Desativar é permitido mesmo com assinatura suspensa.
+      // Mensagens já em processamento não são reenviadas.
+
+      if (!input.automationEnabled) {
+        await tx.whatsAppMessage.updateMany({
+          where: {
+            arenaId: actor.arenaId,
+            status: {
+              in: ['PENDING', 'RETRY_WAIT'],
+            },
+          },
+
+          data: {
+            status: 'CANCELED',
+            nextAttemptAt: null,
+            lastErrorCode: 'AUTOMATION_DISABLED',
+          },
+        });
+      }
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        'UPDATE',
+        'WhatsAppConnection',
+        row.id,
+        input.automationEnabled
+          ? 'Automação WhatsApp ativada'
+          : 'Automação WhatsApp desativada'
+      );
+
+      return settingsJSON(row, actor.arenaId);
+    }
+  );
+}
+
+const messageStatuses = [
+  'PENDING',
+  'PROCESSING',
+  'RETRY_WAIT',
+  'ACCEPTED',
+  'DELIVERED',
+  'READ',
+  'FAILED',
+  'UNKNOWN',
+  'CANCELED',
+];
+
+export async function listWhatsAppMessages(
+  db, actor, input = {}
+) {
+  const context = await loadFinancialActor(
+    db, actor, ['whatsapp.read']
+  );
+
+  authorize(context, [
+    'whatsapp.read',
+    'clients.read',
+  ]);
+
+  const fields = [
+    'page',
+    'status',
+    'kind',
+    'clientId',
+  ];
+
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Array.isArray(input) ||
+    Object.keys(input).some(
+      key => !fields.includes(key)
+    )
+  ) {
+    fail(400, 'Consulta inválida');
+  }
+
+  const rawPage = input.page ?? 1;
+
+  if (
+    !['string', 'number'].includes(typeof rawPage) ||
+    !/^[1-9]\d{0,3}$/.test(String(rawPage))
+  ) {
+    fail(400, 'Página inválida');
+  }
+
+  const page = Number(rawPage);
+
+  if (
+    input.status !== undefined &&
+    !messageStatuses.includes(input.status)
+  ) {
+    fail(400, 'Situação inválida');
+  }
+
+  if (input.kind !== undefined) {
+    parseTemplateKind(input.kind);
+  }
+
+  if (
+    input.clientId !== undefined &&
+    !isValidId(input.clientId)
+  ) {
+    fail(400, 'Cliente inválido');
+  }
+
+  const rows = await db.whatsAppMessage.findMany({
+    where: {
+      arenaId: actor.arenaId,
+
+      ...(input.status
+        ? { status: input.status }
+        : {}),
+
+      ...(input.kind
+        ? { kind: input.kind }
+        : {}),
+
+      ...(input.clientId
+        ? { clientId: input.clientId }
+        : {}),
+    },
+
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      sourceId: true,
+      clientId: true,
+      recipientPhone: true,
+      templateName: true,
+      language: true,
+      occurrenceDate: true,
+      scheduledAt: true,
+      nextAttemptAt: true,
+      attemptCount: true,
+      lastErrorCode: true,
+      acceptedAt: true,
+      deliveredAt: true,
+      readAt: true,
+      createdAt: true,
+
+      client: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+
+    orderBy: [
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ],
+
+    skip: (page - 1) * 50,
+    take: 51,
+  });
+
+  return {
+    page,
+    hasMore: rows.length > 50,
+
+    messages: rows.slice(0, 50).map(row => {
+      const { recipientPhone, ...fields } = row;
+
+      return {
+        ...fields,
+        recipientPhoneMasked:
+          '+55 ••••• ' + recipientPhone.slice(-4),
+      };
+    }),
+  };
 }

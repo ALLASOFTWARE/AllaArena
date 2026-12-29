@@ -13,6 +13,9 @@ import {
   saveWhatsAppSettings,
   saveWhatsAppMonthlyPolicy,
   saveWhatsAppNotificationPolicy,
+  saveWhatsAppActivation,
+  listWhatsAppMessages,
+
   verifyWhatsAppConnection,
   listWhatsAppTemplates,
   saveWhatsAppTemplate,
@@ -80,6 +83,18 @@ export function createWhatsAppRouter({ config, database }) {
       database, req.actor, req.body
     ),
   })));
+
+  router.patch('/settings/activation', handle(async req => ({
+    settings: await saveWhatsAppActivation(
+      database, req.actor, req.body
+    ),
+  })));
+
+  router.get('/messages', handle(async req =>
+    listWhatsAppMessages(
+      database, req.actor, req.query
+    )
+  ));
 
   router.get('/templates', handle(async req => ({
     templates: await listWhatsAppTemplates(

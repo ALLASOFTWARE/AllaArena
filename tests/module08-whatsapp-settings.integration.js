@@ -2052,6 +2052,240 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         });
       }
 
+
+      {
+      // ATIVAÇÃO E HISTÓRICO DO WHATSAPP
+
+      const wa = await import(
+        '../src/services/whatsappService.js'
+      );
+
+      const queue = await import(
+        '../src/services/whatsappQueueService.js'
+      );
+
+      const { todayBrazil } = await import(
+        '../src/utils/mensalidade.js'
+      );
+
+      const { brazilScheduledAt } = await import(
+        '../src/utils/whatsappMonthly.js'
+      );
+
+      const activationActor = await arena('activation');
+
+      const activationSettings = await saveWhatsAppSettings(
+        db, activationActor, input, env
+      );
+
+      const activationInput = {
+        expectedVersion: activationSettings.version,
+        active: true,
+        automationEnabled: true,
+      };
+
+      await assert.rejects(
+        wa.saveWhatsAppActivation(
+          db, activationActor, activationInput, env
+        ),
+        /ainda não homologado/
+      );
+
+      // Flags exclusivamente sintéticas, sem envio externo.
+
+      const authorizedEnv = {
+        ...env,
+        WHATSAPP_DELIVERY_ENABLED: 'true',
+        EVOLUTION_DELIVERY_HOMOLOGATED: 'true',
+      };
+
+      await assert.rejects(
+        wa.saveWhatsAppActivation(
+          db, activationActor, activationInput, authorizedEnv
+        ),
+        /Verifique a conexão novamente/
+      );
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: activationActor.arenaId },
+        data: {
+          status: 'CONNECTED',
+          providerVersion: '2.4.0',
+          lastCheckedAt: new Date(Date.now() - 600000),
+        },
+      });
+
+      await assert.rejects(
+        wa.saveWhatsAppActivation(
+          db, activationActor, activationInput, authorizedEnv
+        ),
+        /Verifique a conexão novamente/
+      );
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: activationActor.arenaId },
+        data: {
+          lastCheckedAt: new Date(),
+        },
+      });
+
+      const activated = await wa.saveWhatsAppActivation(
+        db, activationActor, activationInput, authorizedEnv
+      );
+
+      assert.equal(activated.active, true);
+      assert.equal(activated.automationEnabled, true);
+
+      const activeConnection =
+        await tx.whatsAppConnection.findUniqueOrThrow({
+          where: { arenaId: activationActor.arenaId },
+        });
+
+      assert.ok(activeConnection.automationStartedAt);
+
+      await assert.rejects(
+        wa.saveWhatsAppActivation(
+          db, activationActor, activationInput, authorizedEnv
+        ),
+        /Configuração alterada/
+      );
+
+      const historyClient = await tx.client.create({
+        data: {
+          arenaId: activationActor.arenaId,
+          name: 'Cliente de histórico',
+          phone: '83999995682',
+        },
+      });
+
+      const historyConsent = await saveWhatsAppPreference(
+        db, activationActor, historyClient.id, {
+          expectedVersion: 0,
+          action: 'GRANT',
+          consentPhone: '+5583999995682',
+          consentSource: 'Autorização sintética',
+        }
+      );
+
+      await saveWhatsAppPreference(
+        db, activationActor, historyClient.id, {
+          expectedVersion: historyConsent.version,
+          action: 'ENABLE',
+        }
+      );
+
+      await wa.saveWhatsAppTemplate(
+        db, activationActor, 'CREDIT_REMINDER', {
+          expectedVersion: 0,
+          providerName: 'lembrete_fiado',
+          language: 'pt_BR',
+          bodyParameters: ['CLIENT_NAME', 'CREDIT_BALANCE'],
+          enabled: true,
+        }
+      );
+
+      const historyDate = todayBrazil();
+
+      const queueResult = await queue.enqueueWhatsAppMessage(
+        tx, {
+          arenaId: activationActor.arenaId,
+          clientId: historyClient.id,
+          sourceId: historyClient.id,
+          kind: 'CREDIT_REMINDER',
+          occurrenceDate: historyDate,
+          scheduledAt: brazilScheduledAt(historyDate, 540),
+        }
+      );
+
+      assert.equal(queueResult.queued, true);
+
+      const history = await wa.listWhatsAppMessages(
+        db, activationActor, {
+          page: '1',
+          status: 'PENDING',
+          kind: 'CREDIT_REMINDER',
+          clientId: historyClient.id,
+        }
+      );
+
+      assert.equal(history.messages.length, 1);
+      assert.equal(history.page, 1);
+      assert.equal(history.hasMore, false);
+
+      const historyMessage = history.messages[0];
+
+      assert.equal(historyMessage.status, 'PENDING');
+      assert.equal(historyMessage.recipientPhone, undefined);
+      assert.equal(historyMessage.apiKeyCiphertext, undefined);
+      assert.equal(
+        historyMessage.recipientPhoneMasked,
+        '+55 ••••• 5682'
+      );
+
+      const foreignHistory = await wa.listWhatsAppMessages(
+        db, other, {
+          clientId: historyClient.id,
+        }
+      );
+
+      assert.equal(foreignHistory.messages.length, 0);
+
+      await assert.rejects(
+        wa.listWhatsAppMessages(db, activationActor, {
+          page: '0',
+        }),
+        /Página inválida/
+      );
+
+      await assert.rejects(
+        wa.listWhatsAppMessages(db, activationActor, {
+          status: 'INVALID',
+        }),
+        /Situação inválida/
+      );
+
+      const deactivated = await wa.saveWhatsAppActivation(
+        db, activationActor, {
+          expectedVersion: activated.version,
+          active: false,
+          automationEnabled: false,
+        }, env
+      );
+
+      assert.equal(deactivated.active, false);
+      assert.equal(deactivated.automationEnabled, false);
+
+      const inactiveConnection =
+        await tx.whatsAppConnection.findUniqueOrThrow({
+          where: { arenaId: activationActor.arenaId },
+        });
+
+      assert.equal(
+        inactiveConnection.automationStartedAt,
+        null
+      );
+
+      const canceledHistory = await wa.listWhatsAppMessages(
+        db, activationActor, {
+          status: 'CANCELED',
+          clientId: historyClient.id,
+        }
+      );
+
+      assert.equal(canceledHistory.messages.length, 1);
+
+      assert.equal(
+        canceledHistory.messages[0].lastErrorCode,
+        'AUTOMATION_DISABLED'
+      );
+
+      assert.equal(
+        canceledHistory.messages[0].nextAttemptAt,
+        null
+      );
+
+      }
+
       // Alteração cadastral não autoriza automaticamente
       // o envio para um novo telefone.
 
