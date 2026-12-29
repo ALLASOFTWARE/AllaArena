@@ -1,3 +1,10 @@
+import {
+  enqueueWhatsAppMessage,
+  claimWhatsAppMessage,
+  finishWhatsAppClaim,
+  recoverExpiredWhatsAppClaims,
+} from '../src/services/whatsappQueueService.js';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -406,6 +413,120 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
 
       assert.equal(firstMessage.count, 1);
       assert.equal(duplicateMessage.count, 0);
+
+      const queueEvent = {
+        arenaId: actor.arenaId,
+        clientId: client.id,
+        kind: 'MONTHLY_DUE',
+        sourceId: randomUUID(),
+        occurrenceDate: new Date('2026-12-29T00:00:00Z'),
+        scheduledAt: new Date('2026-12-29T11:45:00Z'),
+      };
+
+      assert.deepEqual(
+        await enqueueWhatsAppMessage(tx, queueEvent),
+        {
+          queued: false,
+          reason: 'CONNECTION_DISABLED',
+        }
+      );
+
+      // Ativação estritamente sintética, dentro do rollback.
+      // Não existe envio real.
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          status: 'CONNECTED',
+          active: true,
+          automationEnabled: true,
+          providerVersion: '2.4.0',
+        },
+      });
+
+      assert.equal(
+        (await enqueueWhatsAppMessage(tx, queueEvent)).queued,
+        true
+      );
+
+      assert.deepEqual(
+        await enqueueWhatsAppMessage(tx, queueEvent),
+        { queued: false, reason: 'DUPLICATE' }
+      );
+
+      const claim = await claimWhatsAppMessage(
+        tx, actor.arenaId, scheduledAt
+      );
+
+      assert.ok(claim);
+      assert.equal(claim.attemptCount, 1);
+
+      assert.equal(
+        await finishWhatsAppClaim(tx, claim, {
+          status: 'UNKNOWN',
+          errorCode: 'TEST_UNCERTAIN',
+        }, scheduledAt),
+        true
+      );
+
+      const uncertain = await tx.whatsAppMessage.findUniqueOrThrow({
+        where: { id: claim.id },
+      });
+
+      assert.equal(uncertain.status, 'UNKNOWN');
+      assert.equal(uncertain.leaseToken, null);
+      assert.equal(uncertain.nextAttemptAt, null);
+
+      const secondClaim = await claimWhatsAppMessage(
+        tx, actor.arenaId, scheduledAt
+      );
+
+      assert.ok(secondClaim);
+      assert.notEqual(secondClaim.id, claim.id);
+
+      const expiredAt = new Date(
+        scheduledAt.getTime() + 61000
+      );
+
+      assert.equal(
+        await recoverExpiredWhatsAppClaims(
+          tx, actor.arenaId, expiredAt
+        ),
+        1
+      );
+
+      assert.equal(
+        await finishWhatsAppClaim(tx, secondClaim, {
+          status: 'ACCEPTED',
+          providerMessageId: 'synthetic-message',
+        }, expiredAt),
+        false
+      );
+
+      const expired = await tx.whatsAppMessage.findUniqueOrThrow({
+        where: { id: secondClaim.id },
+      });
+
+      assert.equal(expired.status, 'UNKNOWN');
+      assert.equal(expired.lastErrorCode, 'LEASE_EXPIRED');
+
+      assert.equal(
+        await claimWhatsAppMessage(
+          tx, actor.arenaId, expiredAt
+        ),
+        null
+      );
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          status: 'DISCONNECTED',
+          active: false,
+          automationEnabled: false,
+        },
+      });
+
+
 
 
 
