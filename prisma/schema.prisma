@@ -1625,6 +1625,10 @@ model WhatsAppConnection {
 }
 
 model WhatsAppPreference {
+  birthdayConsentStatus WhatsAppConsentStatus @default(NOT_RECORDED)
+  birthdayConsentRecordedAt DateTime? @db.Timestamptz(3)
+  birthdayConsentSource String? @db.VarChar(200)
+
   arenaId           String                @db.Uuid
   clientId          String                @db.Uuid
 

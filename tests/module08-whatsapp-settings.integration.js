@@ -1325,6 +1325,283 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         });
       }
 
+
+      // ANIVERSÁRIOS E CONSENTIMENTO ESPECÍFICO
+
+      {
+        const whatsapp = await import(
+          '../src/services/whatsappService.js'
+        );
+
+        const birthdays = await import(
+          '../src/services/whatsappBirthdayService.js'
+        );
+
+        const calendar = await import(
+          '../src/utils/mensalidade.js'
+        );
+
+        const clock = await import(
+          '../src/utils/whatsappMonthly.js'
+        );
+
+        const dates = await import(
+          '../src/utils/whatsappNotifications.js'
+        );
+
+        const queue = await import(
+          '../src/services/whatsappQueueService.js'
+        );
+
+        let date = calendar.todayBrazil();
+        let now = clock.brazilScheduledAt(date, 1079);
+
+        if (now.getTime() <= Date.now() + 60000) {
+          date = dates.addDays(date, 1);
+          now = clock.brazilScheduledAt(date, 540);
+        }
+
+        const birthday = new Date(Date.UTC(
+          2000,
+          date.getUTCMonth(),
+          date.getUTCDate()
+        ));
+
+        const customer = await tx.client.create({
+          data: {
+            arenaId: actor.arenaId,
+            name: 'Cliente aniversário',
+            phone: '83999997890',
+            birthDate: birthday,
+          },
+        });
+
+        const grant = {
+          action: 'BIRTHDAY_GRANT',
+          consentPhone: '+5583999997890',
+          consentSource: 'Autorização de aniversário sintética',
+        };
+
+        await assert.rejects(
+          whatsapp.saveWhatsAppPreference(
+            db, actor, customer.id, {
+              ...grant,
+              expectedVersion: 0,
+            }
+          ),
+          /Consentimento geral válido necessário/
+        );
+
+        const general = await whatsapp.saveWhatsAppPreference(
+          db, actor, customer.id, {
+            expectedVersion: 0,
+            action: 'GRANT',
+            consentPhone: '+5583999997890',
+            consentSource: 'Autorização geral sintética',
+          }
+        );
+
+        const enabled = await whatsapp.saveWhatsAppPreference(
+          db, actor, customer.id, {
+            expectedVersion: general.version,
+            action: 'ENABLE',
+          }
+        );
+
+        assert.equal(enabled.eligible, true);
+        assert.equal(enabled.birthdayEligible, false);
+
+        await tx.whatsAppConnection.update({
+          where: { arenaId: actor.arenaId },
+          data: {
+            active: true,
+            automationEnabled: true,
+            status: 'CONNECTED',
+            automationStartedAt: new Date(
+              Date.now() - 3600000
+            ),
+          },
+        });
+
+        const input = {
+          expectedVersion: 0,
+          providerName: 'felicitacao_aniversario',
+          language: 'pt_BR',
+          bodyParameters: ['CLIENT_NAME'],
+          enabled: true,
+        };
+
+        const template = await whatsapp.saveWhatsAppTemplate(
+          db, actor, 'BIRTHDAY', input
+        );
+
+        // Autorização geral não autoriza aniversários.
+
+        assert.equal(
+          (await birthdays.generateWhatsAppBirthdays(
+            db, actor.arenaId, now
+          )).queued,
+          0
+        );
+
+        const specific = await whatsapp.saveWhatsAppPreference(
+          db, actor, customer.id, {
+            ...grant,
+            expectedVersion: enabled.version,
+          }
+        );
+
+        assert.equal(specific.birthdayEligible, true);
+
+        assert.equal(
+          (await birthdays.generateWhatsAppBirthdays(
+            db, actor.arenaId, now
+          )).queued,
+          1
+        );
+
+        assert.equal(
+          (await birthdays.generateWhatsAppBirthdays(
+            db, actor.arenaId, now
+          )).queued,
+          0
+        );
+
+        const message = await tx.whatsAppMessage.findFirstOrThrow({
+          where: {
+            arenaId: actor.arenaId,
+            clientId: customer.id,
+            kind: 'BIRTHDAY',
+          },
+        });
+
+        const source = await birthdays.getBirthdaySource(
+          db, message, now
+        );
+
+        assert.equal(source.clientId, customer.id);
+
+        // Uma alteração no aniversário não permite
+        // uma segunda mensagem no mesmo ano.
+
+        const anotherDate = dates.addDays(
+          date,
+          date.getUTCMonth() === 11 &&
+            date.getUTCDate() === 31 ? -1 : 1
+        );
+
+        const duplicate = await queue.enqueueWhatsAppMessage(
+          tx, {
+            arenaId: actor.arenaId,
+            clientId: customer.id,
+            sourceId: customer.id,
+            kind: 'BIRTHDAY',
+            occurrenceDate: anotherDate,
+            scheduledAt: clock.brazilScheduledAt(
+              anotherDate, 540
+            ),
+          }
+        );
+
+        assert.equal(duplicate.queued, false);
+        assert.equal(duplicate.reason, 'DUPLICATE');
+
+        // Revogar aniversários preserva a autorização geral.
+
+        const revokedBirthday =
+          await whatsapp.saveWhatsAppPreference(
+            db, actor, customer.id, {
+              expectedVersion: specific.version,
+              action: 'BIRTHDAY_REVOKE',
+              consentSource: 'Revogação sintética',
+            }
+          );
+
+        assert.equal(revokedBirthday.eligible, true);
+        assert.equal(revokedBirthday.birthdayEligible, false);
+
+        assert.equal(
+          await birthdays.getBirthdaySource(
+            db, message, now
+          ),
+          null
+        );
+
+        await whatsapp.saveWhatsAppPreference(
+          db, actor, customer.id, {
+            ...grant,
+            expectedVersion: revokedBirthday.version,
+          }
+        );
+
+        // Trocar o telefone invalida as duas autorizações.
+
+        await tx.client.update({
+          where: { id: customer.id },
+          data: { phone: '83999997891' },
+        });
+
+        const changed = await whatsapp.getWhatsAppPreference(
+          db, actor, customer.id
+        );
+
+        assert.equal(changed.consentStatus, 'REVOKED');
+        assert.equal(changed.birthdayConsentStatus, 'REVOKED');
+        assert.equal(changed.eligible, false);
+        assert.equal(changed.birthdayEligible, false);
+        assert.equal(changed.needsReconsent, true);
+
+        // Restaurar o telefone anterior não reativa consentimento.
+
+        await tx.client.update({
+          where: { id: customer.id },
+          data: { phone: '83999997890' },
+        });
+
+        const restored = await whatsapp.getWhatsAppPreference(
+          db, actor, customer.id
+        );
+
+        assert.equal(restored.eligible, false);
+        assert.equal(restored.birthdayEligible, false);
+
+        await assert.rejects(
+          whatsapp.saveWhatsAppPreference(
+            db, actor, customer.id, {
+              expectedVersion: restored.version,
+              action: 'ENABLE',
+            }
+          ),
+          /Consentimento válido necessário/
+        );
+
+        // Isolamento entre arenas.
+
+        assert.equal(
+          (await birthdays.generateWhatsAppBirthdays(
+            db, other.arenaId, now
+          )).queued,
+          0
+        );
+
+        await whatsapp.saveWhatsAppTemplate(
+          db, actor, 'BIRTHDAY', {
+            ...input,
+            expectedVersion: template.version,
+            enabled: false,
+          }
+        );
+
+        await tx.whatsAppConnection.update({
+          where: { arenaId: actor.arenaId },
+          data: {
+            active: false,
+            automationEnabled: false,
+            automationStartedAt: null,
+          },
+        });
+      }
+
       // Alteração cadastral não autoriza automaticamente
       // o envio para um novo telefone.
 

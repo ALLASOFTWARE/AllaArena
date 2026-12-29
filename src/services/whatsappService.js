@@ -33,6 +33,7 @@ import {
   parseWhatsAppPreference,
   normalizeWhatsAppPhone,
   canReceiveWhatsApp,
+  canReceiveWhatsAppBirthday,
 } from '../validators/whatsappValidator.js';
 
 import {
@@ -244,9 +245,28 @@ function preferenceJSON(client, row) {
 
     eligible: canReceiveWhatsApp(client, row),
 
-    needsReconsent:
-      row?.consentStatus === 'GRANTED' &&
-      row.consentPhone !== phone,
+    birthdayConsentStatus:
+      row?.birthdayConsentStatus ?? 'NOT_RECORDED',
+
+    birthdayConsentRecordedAt:
+      row?.birthdayConsentRecordedAt ?? null,
+
+    birthdayConsentSource:
+      row?.birthdayConsentSource ?? null,
+
+    birthdayEligible:
+      canReceiveWhatsAppBirthday(client, row),
+
+    needsReconsent: Boolean(
+      (
+        row?.consentStatus === 'GRANTED' &&
+        row.consentPhone !== phone
+      ) ||
+      (
+        row?.consentStatus === 'REVOKED' &&
+        row.consentSource === 'Alteração do telefone cadastrado'
+      )
+    ),
 
     version: row?.version ?? 0,
   };
@@ -329,7 +349,7 @@ export async function saveWhatsAppPreference(
 
       // Permite retirar autorização mesmo quando
       // a assinatura não permite novas operações.
-      if (['GRANT', 'ENABLE'].includes(data.action)) {
+      if (['GRANT', 'ENABLE', 'BIRTHDAY_GRANT'].includes(data.action)) {
         await requireOperationalSubscription(
           tx, actor.arenaId
         );
@@ -390,6 +410,37 @@ export async function saveWhatsAppPreference(
 
           break;
 
+        case 'BIRTHDAY_GRANT': {
+          const phone = normalizeWhatsAppPhone(client.phone);
+
+          if (
+            !client.active ||
+            !phone ||
+            phone !== data.consentPhone ||
+            previous?.consentStatus !== 'GRANTED' ||
+            previous.consentPhone !== phone
+          ) {
+            fail(409, 'Consentimento geral válido necessário');
+          }
+
+          values = {
+            birthdayConsentStatus: 'GRANTED',
+            birthdayConsentRecordedAt: new Date(),
+            birthdayConsentSource: data.consentSource,
+          };
+
+          break;
+        }
+
+        case 'BIRTHDAY_REVOKE':
+          values = {
+            birthdayConsentStatus: 'REVOKED',
+            birthdayConsentRecordedAt: new Date(),
+            birthdayConsentSource: data.consentSource,
+          };
+
+          break;
+
         case 'ENABLE':
           if (!canReceiveWhatsApp(client, {
             ...previous,
@@ -404,6 +455,22 @@ export async function saveWhatsAppPreference(
         case 'DISABLE':
           values = { enabled: false };
           break;
+      }
+
+      // Renovação ou revogação da autorização geral
+      // exige nova autorização específica para aniversários.
+
+      if (
+        ['GRANT', 'REVOKE'].includes(data.action) &&
+        previous?.birthdayConsentStatus === 'GRANTED'
+      ) {
+        values = {
+          ...values,
+          birthdayConsentStatus: 'REVOKED',
+          birthdayConsentRecordedAt: new Date(),
+          birthdayConsentSource:
+            'Alteração da autorização geral',
+        };
       }
 
       const row = previous

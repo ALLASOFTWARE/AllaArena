@@ -158,7 +158,26 @@ export function normalizeWhatsAppPhone(value) {
     return null;
   }
 
-  let digits = value.replace(/\D/g, '');
+  const normalized = value.trim();
+
+  if (
+    normalized.includes('+') &&
+    (
+      !normalized.startsWith('+') ||
+      normalized.indexOf('+', 1) !== -1
+    )
+  ) {
+    return null;
+  }
+
+  let digits = normalized.replace(/\D/g, '');
+
+  if (
+    normalized.startsWith('+') &&
+    !(digits.startsWith('55') && [12, 13].includes(digits.length))
+  ) {
+    return null;
+  }
 
   if (
     digits.startsWith('55') &&
@@ -186,11 +205,17 @@ export function parseWhatsAppPreference(input) {
 
   const action = input.action;
 
-  if (!['GRANT', 'REVOKE', 'ENABLE', 'DISABLE'].includes(action)) {
+  if (![
+    'GRANT', 'REVOKE', 'ENABLE', 'DISABLE',
+    'BIRTHDAY_GRANT', 'BIRTHDAY_REVOKE',
+  ].includes(action)) {
     fail('Ação de consentimento inválida');
   }
 
-  const recorded = ['GRANT', 'REVOKE'].includes(action);
+  const recorded = [
+    'GRANT', 'REVOKE',
+    'BIRTHDAY_GRANT', 'BIRTHDAY_REVOKE',
+  ].includes(action);
 
   if (recorded) {
     if (
@@ -204,7 +229,7 @@ export function parseWhatsAppPreference(input) {
     fail('Dados de consentimento indevidos');
   }
 
-  if (action === 'GRANT') {
+  if (['GRANT', 'BIRTHDAY_GRANT'].includes(action)) {
     if (
       typeof input.consentPhone !== 'string' ||
       normalizeWhatsAppPhone(input.consentPhone) !==
@@ -233,5 +258,14 @@ export function canReceiveWhatsApp(client, preference) {
     preference?.enabled &&
     preference.consentStatus === 'GRANTED' &&
     preference.consentPhone === phone
+  );
+}
+
+
+export function canReceiveWhatsAppBirthday(client, preference) {
+  return Boolean(
+    canReceiveWhatsApp(client, preference) &&
+    preference.birthdayConsentStatus === 'GRANTED' &&
+    preference.birthdayConsentRecordedAt
   );
 }

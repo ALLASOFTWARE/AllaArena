@@ -6,6 +6,7 @@ import {
 
 import {
   canReceiveWhatsApp,
+  canReceiveWhatsAppBirthday,
   normalizeWhatsAppPhone,
 } from '../validators/whatsappValidator.js';
 
@@ -143,6 +144,15 @@ export async function enqueueWhatsAppMessage(tx, event) {
     !canReceiveWhatsApp(client, client.whatsAppPreference)
   ) {
     return skip('CONSENT_REQUIRED');
+  }
+
+  if (
+    kind === 'BIRTHDAY' &&
+    !canReceiveWhatsAppBirthday(
+      client, client.whatsAppPreference
+    )
+  ) {
+    return skip('BIRTHDAY_CONSENT_REQUIRED');
   }
 
   const result = await tx.whatsAppMessage.createMany({
