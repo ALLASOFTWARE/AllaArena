@@ -1602,6 +1602,342 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         });
       }
 
+
+      // PROCESSAMENTO SIMULADO DA FILA
+
+      {
+        const whatsapp = await import(
+          '../src/services/whatsappService.js'
+        );
+
+        const birthdays = await import(
+          '../src/services/whatsappBirthdayService.js'
+        );
+
+        const delivery = await import(
+          '../src/services/whatsappDeliveryService.js'
+        );
+
+        const calendar = await import(
+          '../src/utils/mensalidade.js'
+        );
+
+        const clockUtils = await import(
+          '../src/utils/whatsappMonthly.js'
+        );
+
+        const dates = await import(
+          '../src/utils/whatsappNotifications.js'
+        );
+
+        // Arena exclusiva para os testes de processamento.
+
+        const deliveryActor = await arena('delivery');
+
+        await whatsapp.saveWhatsAppSettings(
+          db, deliveryActor, input, env
+        );
+
+        await tx.whatsAppConnection.update({
+          where: { arenaId: deliveryActor.arenaId },
+          data: {
+            active: true,
+            automationEnabled: true,
+            status: 'CONNECTED',
+            providerVersion: '2.4.0',
+            automationStartedAt: new Date(
+              Date.now() - 3600000
+            ),
+          },
+        });
+
+        await whatsapp.saveWhatsAppTemplate(
+          db, deliveryActor, 'BIRTHDAY', {
+            expectedVersion: 0,
+            providerName: 'aniversario_teste',
+            language: 'pt_BR',
+            bodyParameters: [
+              'CLIENT_NAME',
+              'ARENA_NAME',
+            ],
+            enabled: true,
+          }
+        );
+
+        let day = calendar.todayBrazil();
+
+        let now = clockUtils.brazilScheduledAt(
+          day, 1079
+        );
+
+        if (now.getTime() <= Date.now() + 60000) {
+          day = dates.addDays(day, 1);
+          now = clockUtils.brazilScheduledAt(day, 540);
+        }
+
+        const clock = () => new Date(now);
+
+        let counter = 0;
+
+        async function fixture(name) {
+          counter++;
+
+          const phone =
+            '8399999000' + counter;
+
+          const customer = await tx.client.create({
+            data: {
+              arenaId: deliveryActor.arenaId,
+              name,
+              phone,
+              birthDate: new Date(Date.UTC(
+                2000,
+                day.getUTCMonth(),
+                day.getUTCDate()
+              )),
+            },
+          });
+
+          const granted =
+            await whatsapp.saveWhatsAppPreference(
+              db, deliveryActor, customer.id, {
+                expectedVersion: 0,
+                action: 'GRANT',
+                consentPhone: '+55' + phone,
+                consentSource: 'Autorização sintética',
+              }
+            );
+
+          const enabled =
+            await whatsapp.saveWhatsAppPreference(
+              db, deliveryActor, customer.id, {
+                expectedVersion: granted.version,
+                action: 'ENABLE',
+              }
+            );
+
+          await whatsapp.saveWhatsAppPreference(
+            db, deliveryActor, customer.id, {
+              expectedVersion: enabled.version,
+              action: 'BIRTHDAY_GRANT',
+              consentPhone: '+55' + phone,
+              consentSource: 'Aniversário sintético',
+            }
+          );
+
+          assert.equal(
+            (await birthdays.generateWhatsAppBirthdays(
+              db, deliveryActor.arenaId, now
+            )).queued,
+            1
+          );
+
+          const message =
+            await tx.whatsAppMessage.findFirstOrThrow({
+              where: {
+                arenaId: deliveryActor.arenaId,
+                clientId: customer.id,
+                kind: 'BIRTHDAY',
+              },
+            });
+
+          return { customer, message, phone };
+        }
+
+        const read = fixture =>
+          tx.whatsAppMessage.findUniqueOrThrow({
+            where: {
+              arenaId_id: {
+                arenaId: deliveryActor.arenaId,
+                id: fixture.message.id,
+              },
+            },
+          });
+
+        async function process(transport) {
+          return delivery.processNextWhatsAppMessage(
+            db,
+            deliveryActor.arenaId,
+            { transport, clock }
+          );
+        }
+
+        // Provedor aceita a mensagem.
+
+        const accepted = await fixture('Aceite sintético');
+
+        let sends = 0;
+
+        await assert.rejects(
+          delivery.processNextWhatsAppMessage(
+            db, deliveryActor.arenaId, { clock }
+          ),
+          /Transporte WhatsApp não configurado/
+        );
+
+        assert.equal(
+          (await read(accepted)).status,
+          'PENDING'
+        );
+
+        const acceptedResult = await process({
+          verifyTemplate: async (connection, template) => {
+            assert.equal(
+              connection.arenaId,
+              deliveryActor.arenaId
+            );
+
+            assert.equal(
+              template.providerName,
+              'aniversario_teste'
+            );
+
+            return true;
+          },
+
+          sendTemplate: async (connection, payload) => {
+            sends++;
+
+            assert.equal(
+              payload.phone,
+              '+55' + accepted.phone
+            );
+
+            assert.deepEqual(payload.parameters, [
+              'Aceite sintético',
+              'Arena delivery',
+            ]);
+
+            assert.equal(payload.language, 'pt_BR');
+
+            return {
+              status: 'ACCEPTED',
+              providerMessageId: 'synthetic-' + randomUUID(),
+            };
+          },
+        });
+
+        assert.equal(acceptedResult.persisted, true);
+        assert.equal(acceptedResult.status, 'ACCEPTED');
+        assert.equal(sends, 1);
+
+        const acceptedRow = await read(accepted);
+
+        assert.ok(acceptedRow.acceptedAt);
+        assert.equal(acceptedRow.deliveredAt, null);
+
+        // Modelo não aprovado.
+
+        const rejected = await fixture('Modelo rejeitado');
+
+        const rejectedResult = await process({
+          verifyTemplate: async () => false,
+
+          sendTemplate: async () => {
+            sends++;
+            throw new Error('Envio não deveria ocorrer');
+          },
+        });
+
+        assert.equal(rejectedResult.status, 'FAILED');
+
+        assert.equal(
+          (await read(rejected)).lastErrorCode,
+          'TEMPLATE_NOT_APPROVED'
+        );
+
+        assert.equal(sends, 1);
+
+        // Consentimento revogado durante a verificação.
+
+        const canceled = await fixture('Consentimento revogado');
+
+        const canceledResult = await process({
+          verifyTemplate: async () => {
+            const preference =
+              await whatsapp.getWhatsAppPreference(
+                db,
+                deliveryActor,
+                canceled.customer.id
+              );
+
+            await whatsapp.saveWhatsAppPreference(
+              db,
+              deliveryActor,
+              canceled.customer.id, {
+                expectedVersion: preference.version,
+                action: 'REVOKE',
+                consentSource: 'Revogação durante verificação',
+              }
+            );
+
+            return true;
+          },
+
+          sendTemplate: async () => {
+            sends++;
+            throw new Error('Envio não deveria ocorrer');
+          },
+        });
+
+        assert.equal(canceledResult.status, 'CANCELED');
+
+        assert.equal(
+          (await read(canceled)).lastErrorCode,
+          'CONSENT_REQUIRED'
+        );
+
+        assert.equal(sends, 1);
+
+        // Resultado desconhecido após tentativa de envio.
+
+        const uncertain = await fixture('Resultado desconhecido');
+
+        const uncertainResult = await process({
+          verifyTemplate: async () => true,
+
+          sendTemplate: async () => {
+            sends++;
+            throw new Error('Timeout sintético');
+          },
+        });
+
+        assert.equal(uncertainResult.status, 'UNKNOWN');
+
+        const unknown = await read(uncertain);
+
+        assert.equal(
+          unknown.lastErrorCode,
+          'DELIVERY_RESULT_UNKNOWN'
+        );
+
+        assert.equal(unknown.attemptCount, 1);
+        assert.equal(unknown.nextAttemptAt, null);
+
+        // Mensagem desconhecida não volta à fila.
+
+        assert.deepEqual(
+          await process({
+            verifyTemplate: async () => true,
+            sendTemplate: async () => {
+              sends++;
+              throw new Error('Reenvio indevido');
+            },
+          }),
+          { processed: false }
+        );
+
+        assert.equal(sends, 2);
+
+        await tx.whatsAppConnection.update({
+          where: { arenaId: deliveryActor.arenaId },
+          data: {
+            active: false,
+            automationEnabled: false,
+          },
+        });
+      }
+
       // Alteração cadastral não autoriza automaticamente
       // o envio para um novo telefone.
 
