@@ -1,0 +1,289 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID, randomBytes } from 'node:crypto';
+
+import { createDatabase } from '../src/config/database.js';
+import { loadConfig } from '../src/config/env.js';
+import { createArena } from '../src/services/plataformaArenaService.js';
+import { createPlan } from '../src/services/planoService.js';
+import { assignSubscription } from '../src/services/assinaturaService.js';
+
+import {
+  getWhatsAppSettings,
+  saveWhatsAppSettings,
+  getWhatsAppPreference,
+  saveWhatsAppPreference,
+} from '../src/services/whatsappService.js';
+
+test('WhatsApp: configuração, credenciais, isolamento e consentimento', async () => {
+  assert.equal(process.env.NODE_ENV, 'test');
+
+  const database = createDatabase(loadConfig().databaseUrl);
+  const rollback = new Error('Rollback sintético');
+
+  try {
+    const [dest] = await database.$queryRaw`
+      SELECT current_database() AS db,
+        current_user AS username,
+        host(inet_server_addr()) AS address
+    `;
+
+    assert.equal(dest.db, 'alla_arena_test');
+    assert.equal(dest.username, 'arena_test');
+    assert.equal(dest.address, '127.0.0.1');
+
+    await assert.rejects(database.$transaction(async tx => {
+      const db = new Proxy(tx, {
+        get(target, key) {
+          if (key === '$transaction') return fn => fn(tx);
+
+          const value = target[key];
+
+          return typeof value === 'function'
+            ? value.bind(target)
+            : value;
+        },
+      });
+
+      const suffix = randomUUID();
+
+      const platform = await tx.platformUser.create({
+        data: {
+          name: 'Teste WhatsApp',
+          email: suffix + '@example.invalid',
+          passwordHash: 'sintetico',
+        },
+      });
+
+      const plan = await createPlan(db, platform.id, {
+        name: 'Plano ' + suffix,
+        amount: '100.00',
+        trialDays: 0,
+        toleranceDays: 0,
+        userLimit: 10,
+        courtLimit: 5,
+      });
+
+      async function arena(n) {
+        const result = await createArena(db, platform.id, {
+          name: 'Arena ' + n,
+          slug: 'whatsapp-' + n + '-' + suffix,
+          ownerName: 'Dono',
+          ownerEmail: n + '-' + suffix + '@example.invalid',
+          ownerPassword: 'Senha sintética exclusiva de teste',
+        });
+
+        await assignSubscription(
+          db, platform.id, result.arena.id, {
+            versionId: plan.versions[0].id,
+            status: 'ACTIVE',
+          }
+        );
+
+        return {
+          arenaId: result.arena.id,
+          userId: result.owner.id,
+        };
+      }
+
+      const actor = await arena('a');
+      const other = await arena('b');
+
+      const env = {
+        NODE_ENV: 'test',
+        EVOLUTION_ALLOWED_BASE_URLS:
+          'https://evolution.example.invalid',
+        WHATSAPP_ENCRYPTION_KEY:
+          randomBytes(32).toString('base64'),
+      };
+
+      const defaults = await getWhatsAppSettings(db, actor);
+
+      assert.equal(defaults.version, 0);
+      assert.equal(defaults.active, false);
+      assert.equal(defaults.automationEnabled, false);
+      assert.equal(defaults.hasApiKey, false);
+
+      const input = {
+        expectedVersion: 0,
+        baseUrl: 'https://evolution.example.invalid',
+        apiKey: 'chave-sintetica-de-teste',
+        windowStartMinute: 480,
+        windowEndMinute: 1080,
+        defaultSendMinute: 540,
+      };
+
+      const settings = await saveWhatsAppSettings(
+        db, actor, input, env
+      );
+
+      assert.equal(settings.version, 1);
+      assert.equal(settings.hasApiKey, true);
+      assert.equal(settings.active, false);
+      assert.equal(settings.automationEnabled, false);
+      assert.equal(settings.apiKey, undefined);
+      assert.equal(settings.apiKeyCiphertext, undefined);
+
+      const stored = await tx.whatsAppConnection.findUniqueOrThrow({
+        where: { arenaId: actor.arenaId },
+      });
+
+      assert.notEqual(
+        stored.apiKeyCiphertext,
+        input.apiKey
+      );
+
+      assert.ok(stored.apiKeyCiphertext.startsWith('v1.'));
+
+      await assert.rejects(
+        saveWhatsAppSettings(db, actor, input, env),
+        /Configuração alterada/
+      );
+
+      await assert.rejects(
+        saveWhatsAppSettings(db, actor, {
+          ...input,
+          expectedVersion: 1,
+          baseUrl: 'https://externo.invalid',
+        }, env),
+        /Servidor Evolution não autorizado/
+      );
+
+      const external = await getWhatsAppSettings(db, other);
+
+      assert.equal(external.hasApiKey, false);
+      assert.notEqual(
+        external.instanceName,
+        settings.instanceName
+      );
+
+      const client = await tx.client.create({
+        data: {
+          arenaId: actor.arenaId,
+          name: 'Cliente sintético',
+          phone: '83999991234',
+        },
+      });
+
+      const starting = await getWhatsAppPreference(
+        db, actor, client.id
+      );
+
+      assert.equal(starting.enabled, false);
+      assert.equal(starting.eligible, false);
+
+      await assert.rejects(
+        saveWhatsAppPreference(db, actor, client.id, {
+          expectedVersion: 0,
+          action: 'ENABLE',
+        }),
+        /Consentimento válido necessário/
+      );
+
+      await assert.rejects(
+        getWhatsAppPreference(db, other, client.id),
+        /Cliente não encontrado/
+      );
+
+      const consent = await saveWhatsAppPreference(
+        db, actor, client.id, {
+          expectedVersion: 0,
+          action: 'GRANT',
+          consentPhone: '+5583999991234',
+          consentSource: 'Autorização sintética',
+        }
+      );
+
+      assert.equal(consent.consentStatus, 'GRANTED');
+      assert.equal(consent.enabled, false);
+
+      const enabled = await saveWhatsAppPreference(
+        db, actor, client.id, {
+          expectedVersion: consent.version,
+          action: 'ENABLE',
+        }
+      );
+
+      assert.equal(enabled.enabled, true);
+      assert.equal(enabled.eligible, true);
+
+      // Alteração cadastral não autoriza automaticamente
+      // o envio para um novo telefone.
+
+      await tx.client.update({
+        where: { id: client.id },
+        data: { phone: '83988881234' },
+      });
+
+      const changed = await getWhatsAppPreference(
+        db, actor, client.id
+      );
+
+      assert.equal(changed.eligible, false);
+      assert.equal(changed.needsReconsent, true);
+
+      const revoked = await saveWhatsAppPreference(
+        db, actor, client.id, {
+          expectedVersion: changed.version,
+          action: 'REVOKE',
+          consentSource: 'Revogação sintética',
+        }
+      );
+
+      assert.equal(revoked.consentStatus, 'REVOKED');
+      assert.equal(revoked.enabled, false);
+      assert.equal(revoked.eligible, false);
+
+      // Garçom não administra WhatsApp.
+
+      const role = await tx.role.findUniqueOrThrow({
+        where: {
+          arenaId_kind: {
+            arenaId: actor.arenaId,
+            kind: 'WAITER',
+          },
+        },
+      });
+
+      const waiter = await tx.user.create({
+        data: {
+          arenaId: actor.arenaId,
+          roleId: role.id,
+          name: 'Garçom',
+          email: 'waiter-' + suffix + '@example.invalid',
+          passwordHash: 'sintetico',
+        },
+      });
+
+      await tx.userPermission.create({
+        data: {
+          arenaId: actor.arenaId,
+          userId: waiter.id,
+          permission: 'whatsapp.read',
+          allowed: true,
+        },
+      });
+
+      await assert.rejects(
+        getWhatsAppSettings(db, {
+          arenaId: actor.arenaId,
+          userId: waiter.id,
+        }),
+        /Acesso negado/
+      );
+
+      await tx.$executeRawUnsafe(
+        'SET CONSTRAINTS ALL IMMEDIATE'
+      );
+
+      throw rollback;
+
+    }, {
+      isolationLevel: 'ReadCommitted',
+      timeout: 60000,
+    }), error => error === rollback);
+
+  } finally {
+    await database.$disconnect();
+  }
+});

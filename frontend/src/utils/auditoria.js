@@ -32,6 +32,10 @@ const entities = {
   User: 'um usuário',
   Role: 'um perfil de acesso',
   Arena: 'as configurações da arena',
+  WhatsAppConnection: 'a configuração do WhatsApp',
+  WhatsAppPreference: 'a preferência de WhatsApp de um cliente',
+  WhatsAppConnection: 'a configuração do WhatsApp',
+  WhatsAppPreference: 'a preferência de WhatsApp de um cliente',
 };
 
 const verbs = {
@@ -120,6 +124,14 @@ export const auditEntities = [
     ['Charge', 'Cobranças'], ['Payment', 'Recebimentos'], ['PaymentReversal', 'Estornos de recebimentos'],
     ['Payable', 'Despesas'], ['PayablePayment', 'Pagamentos de despesas'], ['PayablePaymentReversal', 'Estornos de despesas'],
     ['ExpenseRule', 'Despesas recorrentes'], ['ExpenseOccurrence', 'Ocorrências de despesas recorrentes'], ['ExpenseCategory', 'Categorias de despesas'],
+  ]],
+  ['WhatsApp', [
+    ['WhatsAppConnection', 'Configuração da conexão'],
+    ['WhatsAppPreference', 'Consentimento e preferências'],
+  ]],
+  ['WhatsApp', [
+    ['WhatsAppConnection', 'Configuração da conexão'],
+    ['WhatsAppPreference', 'Consentimento e preferências'],
   ]],
   ['Administração', [
     ['User', 'Usuários'], ['UserSession', 'Saídas do sistema'], ['Role', 'Perfis de acesso'],

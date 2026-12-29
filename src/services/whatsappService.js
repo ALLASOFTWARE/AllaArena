@@ -1,0 +1,415 @@
+import {
+  loadFinancialActor,
+  withFinancialTransaction,
+  auditFinancialOperation,
+} from './financeiroAccessService.js';
+
+import {
+  requireOperationalSubscription,
+} from './assinaturaService.js';
+
+import {
+  WhatsAppError,
+  allowedEvolutionUrl,
+  parseWhatsAppSettings,
+  parseWhatsAppPreference,
+  normalizeWhatsAppPhone,
+  canReceiveWhatsApp,
+} from '../validators/whatsappValidator.js';
+
+import {
+  encryptApiKey,
+  decryptApiKey,
+} from '../utils/whatsappCrypto.js';
+
+import {
+  isValidId,
+} from '../validators/commonValidator.js';
+
+function fail(status, message) {
+  throw new WhatsAppError(status, message);
+}
+
+function authorize(context, permissions) {
+  if (
+    !['OWNER', 'ADMIN'].includes(context.user.role.kind) ||
+    !permissions.every(p => context.permissions.includes(p))
+  ) {
+    fail(403, 'Acesso negado');
+  }
+}
+
+function instanceName(arenaId) {
+  return 'alla-' + arenaId.toLowerCase();
+}
+
+function settingsJSON(row, arenaId) {
+  return {
+    instanceName: row?.instanceName ?? instanceName(arenaId),
+    baseUrl: row?.baseUrl ?? null,
+    hasApiKey: Boolean(row?.apiKeyCiphertext),
+    providerVersion: row?.providerVersion ?? null,
+
+    status: row?.status ?? 'NOT_CONFIGURED',
+    active: row?.active ?? false,
+    automationEnabled: row?.automationEnabled ?? false,
+
+    windowStartMinute: row?.windowStartMinute ?? 480,
+    windowEndMinute: row?.windowEndMinute ?? 1080,
+    defaultSendMinute: row?.defaultSendMinute ?? 540,
+
+    lastCheckedAt: row?.lastCheckedAt ?? null,
+    version: row?.version ?? 0,
+  };
+}
+
+function checkVersion(previous, expected) {
+  if ((previous?.version ?? 0) !== expected) {
+    fail(409, 'Configuração alterada. Atualize os dados');
+  }
+}
+
+export async function getWhatsAppSettings(db, actor) {
+  const context = await loadFinancialActor(
+    db, actor, ['whatsapp.read']
+  );
+
+  authorize(context, ['whatsapp.read']);
+
+  const row = await db.whatsAppConnection.findUnique({
+    where: { arenaId: actor.arenaId },
+  });
+
+  return settingsJSON(row, actor.arenaId);
+}
+
+export async function saveWhatsAppSettings(
+  db, actor, input, env = process.env
+) {
+  const data = parseWhatsAppSettings(input);
+
+  return withFinancialTransaction(
+    db,
+    actor,
+    ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+      ]);
+
+      await requireOperationalSubscription(
+        tx, actor.arenaId
+      );
+
+      const previous = await tx.whatsAppConnection.findUnique({
+        where: { arenaId: actor.arenaId },
+      });
+
+      checkVersion(previous, data.expectedVersion);
+
+      const baseUrl = allowedEvolutionUrl(data.baseUrl, env);
+
+      const name =
+        previous?.instanceName ??
+        instanceName(actor.arenaId);
+
+      const changedCredentials =
+        !previous ||
+        previous.baseUrl !== baseUrl ||
+        data.apiKey !== undefined;
+
+      if (
+        !data.apiKey &&
+        (
+          !previous?.apiKeyCiphertext ||
+          previous.baseUrl !== baseUrl
+        )
+      ) {
+        fail(400, 'Informe a API Key do servidor');
+      }
+
+      const binding = {
+        arenaId: actor.arenaId.toLowerCase(),
+        instanceName: name,
+        baseUrl,
+      };
+
+      let ciphertext;
+
+      try {
+        if (data.apiKey !== undefined) {
+          ciphertext = encryptApiKey(
+            data.apiKey,
+            env.WHATSAPP_ENCRYPTION_KEY,
+            binding
+          );
+        } else {
+          ciphertext = previous.apiKeyCiphertext;
+
+          // Confirma que a credencial existente ainda
+          // pode ser aberta com a chave configurada.
+          decryptApiKey(
+            ciphertext,
+            env.WHATSAPP_ENCRYPTION_KEY,
+            binding
+          );
+        }
+      } catch {
+        fail(503, 'Proteção de credenciais não configurada');
+      }
+
+      const values = {
+        baseUrl,
+        apiKeyCiphertext: ciphertext,
+
+        windowStartMinute: data.windowStartMinute,
+        windowEndMinute: data.windowEndMinute,
+        defaultSendMinute: data.defaultSendMinute,
+
+        ...(changedCredentials ? {
+          status: 'DISCONNECTED',
+          active: false,
+          automationEnabled: false,
+          providerVersion: null,
+          lastCheckedAt: null,
+        } : {}),
+      };
+
+      const row = previous
+        ? await tx.whatsAppConnection.update({
+            where: { arenaId: actor.arenaId },
+            data: {
+              ...values,
+              version: { increment: 1 },
+            },
+          })
+        : await tx.whatsAppConnection.create({
+            data: {
+              arenaId: actor.arenaId,
+              instanceName: name,
+              ...values,
+            },
+          });
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        previous ? 'UPDATE' : 'CREATE',
+        'WhatsAppConnection',
+        row.id,
+        'Configuração da integração'
+      );
+
+      return settingsJSON(row, actor.arenaId);
+    }
+  );
+}
+
+function preferenceJSON(client, row) {
+  const phone = normalizeWhatsAppPhone(client.phone);
+
+  return {
+    clientId: client.id,
+    phone,
+    enabled: row?.enabled ?? false,
+    consentStatus: row?.consentStatus ?? 'NOT_RECORDED',
+    consentPhone: row?.consentPhone ?? null,
+    consentRecordedAt: row?.consentRecordedAt ?? null,
+    consentSource: row?.consentSource ?? null,
+
+    eligible: canReceiveWhatsApp(client, row),
+
+    needsReconsent:
+      row?.consentStatus === 'GRANTED' &&
+      row.consentPhone !== phone,
+
+    version: row?.version ?? 0,
+  };
+}
+
+function scoped(arenaId, clientId) {
+  return {
+    arenaId_clientId: { arenaId, clientId },
+  };
+}
+
+async function findClient(db, actor, clientId) {
+  if (!isValidId(clientId)) {
+    fail(404, 'Cliente não encontrado');
+  }
+
+  const client = await db.client.findUnique({
+    where: {
+      arenaId_id: {
+        arenaId: actor.arenaId,
+        id: clientId,
+      },
+    },
+
+    select: {
+      id: true,
+      phone: true,
+      active: true,
+    },
+  });
+
+  if (!client) {
+    fail(404, 'Cliente não encontrado');
+  }
+
+  return client;
+}
+
+export async function getWhatsAppPreference(
+  db, actor, clientId
+) {
+  const context = await loadFinancialActor(
+    db, actor, ['whatsapp.read']
+  );
+
+  authorize(context, [
+    'whatsapp.read',
+    'clients.read',
+  ]);
+
+  const client = await findClient(db, actor, clientId);
+
+  const row = await db.whatsAppPreference.findUnique({
+    where: scoped(actor.arenaId, clientId),
+  });
+
+  return preferenceJSON(client, row);
+}
+
+export async function saveWhatsAppPreference(
+  db, actor, clientId, input
+) {
+  const data = parseWhatsAppPreference(input);
+
+  if (!isValidId(clientId)) {
+    fail(404, 'Cliente não encontrado');
+  }
+
+  return withFinancialTransaction(
+    db,
+    actor,
+    ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+        'clients.read',
+        'clients.write',
+      ]);
+
+      // Permite retirar autorização mesmo quando
+      // a assinatura não permite novas operações.
+      if (['GRANT', 'ENABLE'].includes(data.action)) {
+        await requireOperationalSubscription(
+          tx, actor.arenaId
+        );
+      }
+
+      await tx.$queryRaw`
+        SELECT id
+        FROM "Client"
+        WHERE "arenaId" = ${actor.arenaId}::uuid
+          AND id = ${clientId}::uuid
+        FOR UPDATE
+      `;
+
+      const client = await findClient(tx, actor, clientId);
+      const where = scoped(actor.arenaId, clientId);
+
+      const previous = await tx.whatsAppPreference.findUnique({
+        where,
+      });
+
+      checkVersion(previous, data.expectedVersion);
+
+      let values;
+
+      switch (data.action) {
+        case 'GRANT': {
+          const phone = normalizeWhatsAppPhone(client.phone);
+
+          if (
+            !client.active ||
+            !phone ||
+            phone !== data.consentPhone
+          ) {
+            fail(409, 'Telefone ou cadastro não autorizado');
+          }
+
+          values = {
+            consentStatus: 'GRANTED',
+            consentPhone: phone,
+            consentRecordedAt: new Date(),
+            consentSource: data.consentSource,
+
+            // Registrar consentimento não ativa
+            // automaticamente os lembretes.
+            enabled: false,
+          };
+
+          break;
+        }
+
+        case 'REVOKE':
+          values = {
+            consentStatus: 'REVOKED',
+            consentRecordedAt: new Date(),
+            consentSource: data.consentSource,
+            enabled: false,
+          };
+
+          break;
+
+        case 'ENABLE':
+          if (!canReceiveWhatsApp(client, {
+            ...previous,
+            enabled: true,
+          })) {
+            fail(409, 'Consentimento válido necessário');
+          }
+
+          values = { enabled: true };
+          break;
+
+        case 'DISABLE':
+          values = { enabled: false };
+          break;
+      }
+
+      const row = previous
+        ? await tx.whatsAppPreference.update({
+            where,
+            data: {
+              ...values,
+              updatedById: actor.userId,
+              version: { increment: 1 },
+            },
+          })
+        : await tx.whatsAppPreference.create({
+            data: {
+              arenaId: actor.arenaId,
+              clientId,
+              updatedById: actor.userId,
+              ...values,
+            },
+          });
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        previous ? 'UPDATE' : 'CREATE',
+        'WhatsAppPreference',
+        clientId,
+        data.action
+      );
+
+      return preferenceJSON(client, row);
+    }
+  );
+}

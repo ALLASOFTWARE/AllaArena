@@ -1,3 +1,4 @@
+import { createWhatsAppRouter } from './routes/whatsappRoutes.js';
 import { createLessonsRouter } from './routes/aulaRoutes.js';
 import { createAgendaRouter } from './routes/agendaRoutes.js';
 import { createCourtsRouter } from './routes/quadraRoutes.js';
@@ -150,6 +151,11 @@ export function createApp({
   app.use('/agenda', createAgendaRouter({ config, database }));
 
   app.use('/lessons', createLessonsRouter({ config, database }));
+
+  app.use('/whatsapp', createWhatsAppRouter({
+    config,
+    database,
+  }));
 
   app.use(notFound);
 

@@ -58,6 +58,8 @@ const ownerPermissions = [
   'associations.manage',
   'lessons.read',
   'lessons.manage',
+  'whatsapp.read',
+  'whatsapp.manage',
   'courts.read',
   'courts.manage',
   'reservations.read',

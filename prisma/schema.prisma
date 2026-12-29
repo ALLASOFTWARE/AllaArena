@@ -24,6 +24,8 @@ enum RoleKind {
 }
 
 model Arena {
+  whatsAppConnection WhatsAppConnection?
+  whatsAppPreferences WhatsAppPreference[]
   dayUsePrice Decimal? @db.Decimal(18, 2)
   dayUseVersion Int @default(1)
   lessonEnrollments LessonEnrollment[]
@@ -100,6 +102,7 @@ model RolePermission {
 }
 
 model User {
+  updatedWhatsAppPreferences WhatsAppPreference[]
   lessonOccurrenceReleases LessonOccurrenceRelease[]
   createdCourtReservations CourtReservation[] @relation("CourtReservationCreator")
   canceledCourtReservations CourtReservation[] @relation("CourtReservationCanceler")
@@ -234,6 +237,7 @@ model Subscription {
 }
 
 model Client {
+  whatsAppPreference WhatsAppPreference?
   lessonEnrollments LessonEnrollment[]
   courtReservations CourtReservation[]
   associationMembers AssociationMember[]
@@ -1567,4 +1571,70 @@ model LessonOccurrenceRelease {
 enum SalesItemKind {
   PRODUCT
   DAY_USE
+}
+
+
+enum WhatsAppConnectionStatus {
+  NOT_CONFIGURED
+  CONNECTING
+  CONNECTED
+  DISCONNECTED
+  ERROR
+}
+
+enum WhatsAppConsentStatus {
+  NOT_RECORDED
+  GRANTED
+  REVOKED
+}
+
+model WhatsAppConnection {
+  id                String                   @id @default(uuid()) @db.Uuid
+  arenaId           String                   @unique @db.Uuid
+  instanceName      String                   @unique @db.VarChar(100)
+  baseUrl           String?                  @db.VarChar(500)
+  apiKeyCiphertext  String?                  @db.Text
+  providerVersion   String?                  @db.VarChar(40)
+
+  status            WhatsAppConnectionStatus @default(NOT_CONFIGURED)
+  active            Boolean                  @default(false)
+  automationEnabled Boolean                  @default(false)
+
+  windowStartMinute Int                      @default(480)
+  windowEndMinute   Int                      @default(1080)
+  defaultSendMinute Int                      @default(540)
+
+  lastCheckedAt     DateTime?                @db.Timestamptz(3)
+  version           Int                      @default(1)
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  @@unique([arenaId, id])
+}
+
+model WhatsAppPreference {
+  arenaId           String                @db.Uuid
+  clientId          String                @db.Uuid
+
+  enabled           Boolean               @default(false)
+  consentStatus     WhatsAppConsentStatus @default(NOT_RECORDED)
+  consentPhone      String?               @db.VarChar(16)
+  consentRecordedAt DateTime?             @db.Timestamptz(3)
+  consentSource     String?               @db.VarChar(200)
+
+  updatedById       String?               @db.Uuid
+  version           Int                   @default(1)
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+
+  client Client @relation(fields: [arenaId, clientId], references: [arenaId, id], onDelete: Restrict)
+
+  updatedBy User? @relation(fields: [arenaId, updatedById], references: [arenaId, id], onDelete: Restrict)
+
+  @@id([arenaId, clientId])
+  @@index([arenaId, enabled])
 }
