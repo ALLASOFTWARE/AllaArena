@@ -1667,7 +1667,7 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         let day = calendar.todayBrazil();
 
         let now = clockUtils.brazilScheduledAt(
-          day, 1079
+          day, 1070
         );
 
         if (now.getTime() <= Date.now() + 60000) {
@@ -1928,6 +1928,120 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         );
 
         assert.equal(sends, 2);
+
+        // Tentativas seguras antes de qualquer envio.
+
+        const retried = await fixture('Tentativas seguras');
+
+        const unavailable = {
+          verifyTemplate: async () => {
+            throw new Error('Falha temporária de consulta');
+          },
+
+          sendTemplate: async () => {
+            sends++;
+            throw new Error('Envio indevido');
+          },
+        };
+
+        const first = await process(unavailable);
+
+        assert.equal(first.status, 'RETRY_WAIT');
+
+        const firstRow = await read(retried);
+
+        assert.equal(firstRow.attemptCount, 1);
+        assert.equal(
+          firstRow.nextAttemptAt.getTime(),
+          now.getTime() + 60000
+        );
+
+        // Respeita o intervalo entre tentativas.
+
+        assert.deepEqual(
+          await process(unavailable),
+          { processed: false }
+        );
+
+        now = new Date(firstRow.nextAttemptAt);
+
+        const second = await process(unavailable);
+
+        assert.equal(second.status, 'RETRY_WAIT');
+
+        const secondRow = await read(retried);
+
+        assert.equal(secondRow.attemptCount, 2);
+        assert.equal(
+          secondRow.nextAttemptAt.getTime(),
+          now.getTime() + 300000
+        );
+
+        now = new Date(secondRow.nextAttemptAt);
+
+        const third = await process(unavailable);
+
+        assert.equal(third.status, 'FAILED');
+
+        const thirdRow = await read(retried);
+
+        assert.equal(thirdRow.attemptCount, 3);
+        assert.equal(thirdRow.nextAttemptAt, null);
+        assert.equal(sends, 2);
+
+        // Recuperação de uma reserva de processamento expirada.
+
+        const queueService = await import(
+          '../src/services/whatsappQueueService.js'
+        );
+
+        const job = await import(
+          '../src/services/whatsappJob.js'
+        );
+
+        const expired = await fixture('Processamento expirado');
+
+        const claim = await queueService.claimWhatsAppMessage(
+          db, deliveryActor.arenaId, now
+        );
+
+        assert.equal(claim.id, expired.message.id);
+
+        now = new Date(
+          claim.leaseExpiresAt.getTime() + 1
+        );
+
+        const automatic = await fixture('Worker automático');
+
+        const cycle = await job.runWhatsAppCycle(db, {
+          clock,
+
+          transport: {
+            verifyTemplate: async () => true,
+
+            sendTemplate: async () => ({
+              status: 'ACCEPTED',
+              providerMessageId: 'worker-' + randomUUID(),
+            }),
+          },
+        });
+
+        assert.ok(cycle.recovered >= 1);
+        assert.ok(cycle.processed >= 1);
+
+        const expiredRow = await read(expired);
+
+        assert.equal(expiredRow.status, 'UNKNOWN');
+        assert.equal(
+          expiredRow.lastErrorCode,
+          'LEASE_EXPIRED'
+        );
+        assert.equal(expiredRow.nextAttemptAt, null);
+
+        assert.equal(
+          (await read(automatic)).status,
+          'ACCEPTED'
+        );
 
         await tx.whatsAppConnection.update({
           where: { arenaId: deliveryActor.arenaId },

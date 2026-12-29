@@ -31,6 +31,7 @@ import {
 import {
   claimWhatsAppMessage,
   finishWhatsAppClaim,
+  retryWhatsAppClaim,
   withinWhatsAppWindow,
 } from './whatsappQueueService.js';
 
@@ -253,6 +254,25 @@ export async function processNextWhatsAppMessage(
     };
   }
 
+  async function retryOrFinish(errorCode) {
+    const scheduled = await retryWhatsAppClaim(
+      db, claim, errorCode, clock()
+    );
+
+    if (scheduled) {
+      return {
+        processed: true,
+        status: 'RETRY_WAIT',
+        persisted: true,
+      };
+    }
+
+    return finish({
+      status: 'FAILED',
+      errorCode,
+    });
+  }
+
   let prepared;
 
   try {
@@ -260,10 +280,7 @@ export async function processNextWhatsAppMessage(
       db, claim, clock()
     );
   } catch {
-    return finish({
-      status: 'FAILED',
-      errorCode: 'PREPARATION_FAILED',
-    });
+    return retryOrFinish('PREPARATION_FAILED');
   }
 
   if (!prepared.ready) {
@@ -283,10 +300,7 @@ export async function processNextWhatsAppMessage(
       prepared.template
     );
   } catch {
-    return finish({
-      status: 'FAILED',
-      errorCode: 'TEMPLATE_VERIFICATION_FAILED',
-    });
+    return retryOrFinish('TEMPLATE_VERIFICATION_FAILED');
   }
 
   if (approved !== true) {
@@ -306,10 +320,7 @@ export async function processNextWhatsAppMessage(
       db, claim, clock()
     );
   } catch {
-    return finish({
-      status: 'FAILED',
-      errorCode: 'PREPARATION_FAILED',
-    });
+    return retryOrFinish('PREPARATION_FAILED');
   }
 
   if (!current.ready) {
@@ -339,10 +350,7 @@ export async function processNextWhatsAppMessage(
     claim.leaseExpiresAt.getTime() -
       clock().getTime() < 15000
   ) {
-    return finish({
-      status: 'FAILED',
-      errorCode: 'LEASE_INSUFFICIENT',
-    });
+    return retryOrFinish('LEASE_INSUFFICIENT');
   }
 
   let outcome;

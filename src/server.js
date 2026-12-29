@@ -1,3 +1,7 @@
+import {
+  startWhatsAppJob,
+} from './services/whatsappJob.js';
+
 import { startMembershipGenerationJob } from './services/mensalidadeJob.js';
 import 'dotenv/config';
 
@@ -41,6 +45,7 @@ const app = createApp({
 let closing = false;
 let recurrenceJob = null;
 let membershipJob = null;
+let whatsappJob = null;
 
 const server = app.listen(
   config.port,
@@ -51,6 +56,7 @@ const server = app.listen(
     if (!closing) {
       recurrenceJob = startExpenseGenerationJob(database);
       membershipJob = startMembershipGenerationJob(database);
+      whatsappJob = startWhatsAppJob(database);
     }
   }
 );
@@ -82,6 +88,7 @@ async function shutdown(exitCode = 0) {
     await Promise.all([
       recurrenceJob?.stop(),
       membershipJob?.stop(),
+      whatsappJob?.stop(),
 
       new Promise(resolve => {
         server.close(() => resolve());

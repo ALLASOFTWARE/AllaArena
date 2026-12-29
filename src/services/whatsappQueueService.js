@@ -348,3 +348,78 @@ export async function recoverExpiredWhatsAppClaims(
 
   return result.count;
 }
+
+// Reagenda exclusivamente falhas anteriores ao envio.
+
+export async function retryWhatsAppClaim(
+  db, claim, errorCode, now = new Date()
+) {
+  const retryable = [
+    'PREPARATION_FAILED',
+    'TEMPLATE_VERIFICATION_FAILED',
+    'LEASE_INSUFFICIENT',
+  ];
+
+  if (
+    !retryable.includes(errorCode) ||
+    ![claim?.id, claim?.arenaId, claim?.leaseToken]
+      .every(isValidId) ||
+    !validDate(now)
+  ) {
+    return false;
+  }
+
+  const message = await db.whatsAppMessage.findFirst({
+    where: {
+      id: claim.id,
+      arenaId: claim.arenaId,
+      status: 'PROCESSING',
+      leaseToken: claim.leaseToken,
+      leaseExpiresAt: { gt: now },
+    },
+
+    include: { connection: true },
+  });
+
+  if (
+    !message ||
+    message.attemptCount >= 3 ||
+    !connectionEnabled(message.connection)
+  ) {
+    return false;
+  }
+
+  const delay = message.attemptCount === 1
+    ? 60000
+    : 300000;
+
+  const next = new Date(now.getTime() + delay);
+
+  if (
+    !withinWhatsAppWindow(message.connection, next) ||
+    localTime(next).date !==
+      message.occurrenceDate.toISOString().slice(0, 10)
+  ) {
+    return false;
+  }
+
+  const result = await db.whatsAppMessage.updateMany({
+    where: {
+      id: claim.id,
+      arenaId: claim.arenaId,
+      status: 'PROCESSING',
+      leaseToken: claim.leaseToken,
+      leaseExpiresAt: { gt: now },
+    },
+
+    data: {
+      status: 'RETRY_WAIT',
+      nextAttemptAt: next,
+      lastErrorCode: errorCode,
+      leaseToken: null,
+      leaseExpiresAt: null,
+    },
+  });
+
+  return result.count === 1;
+}
