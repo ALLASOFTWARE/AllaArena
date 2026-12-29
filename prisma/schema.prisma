@@ -1592,6 +1592,8 @@ enum WhatsAppConsentStatus {
 }
 
 model WhatsAppConnection {
+  monthlyBeforeDays Int @default(3)
+  monthlyAfterDays  Int @default(3)
   messages WhatsAppMessage[]
   id                String                   @id @default(uuid()) @db.Uuid
   arenaId           String                   @unique @db.Uuid

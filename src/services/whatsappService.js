@@ -1,4 +1,8 @@
 import {
+  parseMonthlyReminderPolicy,
+} from '../utils/whatsappMonthly.js';
+
+import {
   templateParameters,
   parseTemplateKind,
   parseTemplateSettings,
@@ -67,6 +71,8 @@ function settingsJSON(row, arenaId) {
     windowStartMinute: row?.windowStartMinute ?? 480,
     windowEndMinute: row?.windowEndMinute ?? 1080,
     defaultSendMinute: row?.defaultSendMinute ?? 540,
+    monthlyBeforeDays: row?.monthlyBeforeDays ?? 3,
+    monthlyAfterDays: row?.monthlyAfterDays ?? 3,
 
     lastCheckedAt: row?.lastCheckedAt ?? null,
     version: row?.version ?? 0,
@@ -653,6 +659,59 @@ export async function saveWhatsAppTemplate(
       );
 
       return templateJSON(kind, row);
+    }
+  );
+}
+
+
+export async function saveWhatsAppMonthlyPolicy(
+  db, actor, input
+) {
+  const { expectedVersion, ...values } =
+    parseMonthlyReminderPolicy(input);
+
+  return withFinancialTransaction(
+    db,
+    actor,
+    ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.read',
+        'whatsapp.manage',
+      ]);
+
+      await requireOperationalSubscription(
+        tx, actor.arenaId
+      );
+
+      const previous = await tx.whatsAppConnection.findUnique({
+        where: { arenaId: actor.arenaId },
+      });
+
+      if (!previous) {
+        fail(409, 'Configure a conexão primeiro');
+      }
+
+      checkVersion(previous, expectedVersion);
+
+      const row = await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          ...values,
+          version: { increment: 1 },
+        },
+      });
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        'UPDATE',
+        'WhatsAppConnection',
+        row.id,
+        'Configuração dos lembretes de mensalidade'
+      );
+
+      return settingsJSON(row, actor.arenaId);
     }
   );
 }

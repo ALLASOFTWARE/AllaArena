@@ -11,6 +11,7 @@ import {
 import {
   getWhatsAppSettings,
   saveWhatsAppSettings,
+  saveWhatsAppMonthlyPolicy,
   verifyWhatsAppConnection,
   listWhatsAppTemplates,
   saveWhatsAppTemplate,
@@ -66,6 +67,12 @@ export function createWhatsAppRouter({ config, database }) {
       database, req.actor, req.body
     )
   ));
+
+  router.patch('/settings/monthly-reminders', handle(async req => ({
+    settings: await saveWhatsAppMonthlyPolicy(
+      database, req.actor, req.body
+    ),
+  })));
 
   router.get('/templates', handle(async req => ({
     templates: await listWhatsAppTemplates(

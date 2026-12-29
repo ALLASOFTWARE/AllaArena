@@ -1,3 +1,37 @@
+import * as lessons from '../src/services/aulaService.js';
+
+import {
+  generateLessonInvoices,
+} from '../src/services/geracaoMensalidadeAulaService.js';
+
+import {
+  generateMonthlyWhatsAppReminders,
+  getMonthlyReminderSource,
+} from '../src/services/whatsappMonthlyService.js';
+
+import {
+  createPlan as createAssociationPlan,
+  createGroup,
+  createMember,
+  cancelMembershipCharge,
+} from '../src/services/associacaoService.js';
+
+import {
+  generateMembershipInvoices,
+} from '../src/services/geracaoMensalidadeService.js';
+
+import {
+  createCashRegister,
+  openCashSession,
+} from '../src/services/caixaService.js';
+
+import {
+  receivePayment,
+} from '../src/services/pagamentoService.js';
+
+import { todayBrazil } from '../src/utils/mensalidade.js';
+import { brazilScheduledAt } from '../src/utils/whatsappMonthly.js';
+
 import {
   enqueueWhatsAppMessage,
   claimWhatsAppMessage,
@@ -19,6 +53,7 @@ import {
   getWhatsAppSettings,
   saveWhatsAppSettings,
   verifyWhatsAppConnection,
+  saveWhatsAppMonthlyPolicy,
   listWhatsAppTemplates,
   saveWhatsAppTemplate,
   getWhatsAppPreference,
@@ -289,6 +324,19 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
       assert.equal(replaced.automationEnabled, false);
       assert.equal(replaced.providerVersion, null);
 
+      const policy = await saveWhatsAppMonthlyPolicy(
+        db, actor, {
+          expectedVersion: replaced.version,
+          monthlyBeforeDays: 5,
+          monthlyAfterDays: 2,
+        }
+      );
+
+      assert.equal(policy.monthlyBeforeDays, 5);
+      assert.equal(policy.monthlyAfterDays, 2);
+
+
+
       const client = await tx.client.create({
         data: {
           arenaId: actor.arenaId,
@@ -529,6 +577,315 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
 
 
 
+
+
+      // Geração de lembretes a partir de cobranças reais,
+      // sempre no banco de testes e dentro do rollback.
+
+      const monthlyToday = todayBrazil();
+
+      const monthlyNow = brazilScheduledAt(
+        monthlyToday, 540
+      );
+
+      const associationPlan = await createAssociationPlan(
+        db, actor, {
+          name: 'Plano de teste WhatsApp',
+          amount: '60.00',
+          dueDay: monthlyToday.getUTCDate(),
+        }
+      );
+
+      async function makeMonthly(clientId, label) {
+        const group = await createGroup(db, actor, {
+          name: 'Grupo ' + label,
+          planId: associationPlan.id,
+          schedules: [{
+            weekDay: 1,
+            startMinute: 1080,
+            endMinute: 1200,
+          }],
+        });
+
+        const member = await createMember(db, actor, {
+          clientId,
+          groupId: group.id,
+          startsOn: monthlyToday.toISOString().slice(0, 10),
+        });
+
+        await generateMembershipInvoices(
+          tx, actor.arenaId, member.id
+        );
+
+        return tx.charge.findFirstOrThrow({
+          where: {
+            arenaId: actor.arenaId,
+            origin: { membershipId: member.id },
+          },
+        });
+      }
+
+      const partialMonthly = await makeMonthly(
+        client.id, 'Parcial'
+      );
+
+      const paidMonthly = await makeMonthly(
+        client.id, 'Quitada'
+      );
+
+      const canceledMonthly = await makeMonthly(
+        client.id, 'Cancelada'
+      );
+
+      const noConsentClient = await tx.client.create({
+        data: {
+          arenaId: actor.arenaId,
+          name: 'Cliente sem autorização',
+          phone: '83988880000',
+        },
+      });
+
+      await makeMonthly(
+        noConsentClient.id,
+        'Sem consentimento'
+      );
+
+      await cancelMembershipCharge(
+        db, actor,
+        canceledMonthly.originId
+          ? (await tx.chargeOrigin.findUniqueOrThrow({
+              where: { id: canceledMonthly.originId },
+            })).membershipId
+          : null,
+        canceledMonthly.id,
+        {
+          expectedVersion: canceledMonthly.version,
+          cancelKey: randomUUID(),
+          cancelReason: 'Cancelamento sintético',
+        }
+      );
+
+      const register = await createCashRegister(
+        db, actor, { name: 'Caixa WhatsApp' }
+      );
+
+      const cashSession = await openCashSession(
+        db, actor, {
+          cashRegisterId: register.id,
+          openingAmount: '0.00',
+          openingKey: randomUUID(),
+        }
+      );
+
+      async function payMonthly(charge, amount) {
+        return receivePayment(db, actor, {
+          sessionId: cashSession.id,
+          method: 'CASH',
+          amount,
+          tenderedAmount: amount,
+          changeAmount: '0.00',
+          operationKey: randomUUID(),
+          allocations: [{
+            chargeId: charge.id,
+            amount,
+          }],
+        });
+      }
+
+      await payMonthly(partialMonthly, '20.00');
+      await payMonthly(paidMonthly, '60.00');
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          status: 'CONNECTED',
+          active: true,
+          automationEnabled: true,
+        },
+      });
+
+      const generated = await generateMonthlyWhatsAppReminders(
+        db, actor.arenaId, monthlyNow
+      );
+
+      assert.equal(generated.queued, 1);
+
+      const reminder = await tx.whatsAppMessage.findFirstOrThrow({
+        where: {
+          arenaId: actor.arenaId,
+          sourceId: partialMonthly.id,
+          kind: 'MONTHLY_DUE',
+        },
+      });
+
+      const source = await getMonthlyReminderSource(
+        tx, reminder, monthlyToday
+      );
+
+      assert.equal(source.amountDue, '40.00');
+
+      assert.equal(
+        (await generateMonthlyWhatsAppReminders(
+          db, actor.arenaId, monthlyNow
+        )).queued,
+        0
+      );
+
+      await payMonthly(partialMonthly, '40.00');
+
+      const whatsappLessonPlan = await lessons.createPlan(
+        db, actor, {
+          ...{
+        name: 'Plano mensal',
+        billingKind: 'MONTHLY',
+        amount: '120.50',
+        dueDay: 10,
+      },
+          name: 'Plano mensal WhatsApp',
+          amount: '90.00',
+          dueDay: monthlyToday.getUTCDate(),
+        }
+      );
+
+      const whatsappLessonClass = await lessons.createClass(
+        db, actor, {
+          name: 'Turma WhatsApp',
+          modality: 'Beach Tennis',
+          kind: 'COLLECTIVE',
+        }
+      );
+
+      const whatsappLessonEnrollment =
+        await lessons.createEnrollment(
+          db, actor, {
+            clientId: client.id,
+            lessonClassId: whatsappLessonClass.id,
+            lessonPlanId: whatsappLessonPlan.id,
+            startDate: monthlyToday.toISOString().slice(0, 10),
+            amount: '90.00',
+            dueDay: monthlyToday.getUTCDate(),
+          }
+        );
+
+      await generateLessonInvoices(
+        tx,
+        actor.arenaId,
+        whatsappLessonEnrollment.id
+      );
+
+      const lessonInvoice = await tx.charge.findFirstOrThrow({
+        where: {
+          arenaId: actor.arenaId,
+          originKind: 'LESSON_ENROLLMENT',
+          origin: {
+            lessonEnrollmentId: whatsappLessonEnrollment.id,
+          },
+        },
+      });
+
+      assert.equal(
+        (await generateMonthlyWhatsAppReminders(
+          db, actor.arenaId, monthlyNow
+        )).queued,
+        1
+      );
+
+      const lessonReminder =
+        await tx.whatsAppMessage.findFirstOrThrow({
+          where: {
+            arenaId: actor.arenaId,
+            sourceId: lessonInvoice.id,
+            kind: 'MONTHLY_DUE',
+          },
+        });
+
+      assert.equal(
+        (await getMonthlyReminderSource(
+          tx, lessonReminder, monthlyToday
+        )).amountDue,
+        '90.00'
+      );
+
+      await payMonthly(lessonInvoice, '30.00');
+
+      assert.equal(
+        (await getMonthlyReminderSource(
+          tx, lessonReminder, monthlyToday
+        )).amountDue,
+        '60.00'
+      );
+
+      // Datas simuladas: cinco dias antes e dois depois.
+
+      for (const [kind, offset] of [
+        ['MONTHLY_BEFORE_DUE', -5],
+        ['MONTHLY_OVERDUE', 2],
+      ]) {
+        await saveWhatsAppTemplate(db, actor, kind, {
+          ...templateInput,
+          providerName: kind.toLowerCase(),
+        });
+
+        const reminderDate = new Date(
+          monthlyToday.getTime() + offset * 86400000
+        );
+
+        const reminderNow = brazilScheduledAt(
+          reminderDate, 540
+        );
+
+        assert.equal(
+          (await generateMonthlyWhatsAppReminders(
+            db, actor.arenaId, reminderNow
+          )).queued,
+          1
+        );
+
+        assert.equal(
+          await tx.whatsAppMessage.count({
+            where: {
+              arenaId: actor.arenaId,
+              sourceId: lessonInvoice.id,
+              kind,
+            },
+          }),
+          1
+        );
+
+        assert.equal(
+          (await generateMonthlyWhatsAppReminders(
+            db, actor.arenaId, reminderNow
+          )).queued,
+          0
+        );
+      }
+
+      await payMonthly(lessonInvoice, '60.00');
+
+      assert.equal(
+        await getMonthlyReminderSource(
+          tx, lessonReminder, monthlyToday
+        ),
+        null
+      );
+
+
+
+      assert.equal(
+        await getMonthlyReminderSource(
+          tx, reminder, monthlyToday
+        ),
+        null
+      );
+
+      await tx.whatsAppConnection.update({
+        where: { arenaId: actor.arenaId },
+        data: {
+          status: 'DISCONNECTED',
+          active: false,
+          automationEnabled: false,
+        },
+      });
 
       // Alteração cadastral não autoriza automaticamente
       // o envio para um novo telefone.
