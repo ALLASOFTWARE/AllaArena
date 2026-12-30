@@ -2244,6 +2244,307 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         /Situação inválida/
       );
 
+
+      // RECONCILIAÇÃO DE WEBHOOKS
+
+      {
+        const receipts = await import(
+          '../src/services/whatsappReceiptService.js'
+        );
+
+        const webhook = await import(
+          '../src/utils/whatsappWebhook.js'
+        );
+
+        const webhookEnv = {
+          ...authorizedEnv,
+          WHATSAPP_WEBHOOK_ENABLED: 'true',
+          EVOLUTION_WEBHOOK_HOMOLOGATED: 'true',
+          WHATSAPP_WEBHOOK_SECRET:
+            randomBytes(32).toString('base64'),
+        };
+
+        const token = webhook.deriveWhatsAppWebhookToken(
+          activationActor.arenaId,
+          webhookEnv
+        );
+
+        const receiptTime = new Date();
+
+        const pending = await tx.whatsAppMessage.findUniqueOrThrow({
+          where: { id: historyMessage.id },
+        });
+
+        async function processingFixture() {
+          return tx.whatsAppMessage.create({
+            data: {
+              arenaId: pending.arenaId,
+              connectionId: pending.connectionId,
+              clientId: pending.clientId,
+              templateId: pending.templateId,
+              kind: pending.kind,
+              sourceId: randomUUID(),
+              occurrenceDate: pending.occurrenceDate,
+              recipientPhone: pending.recipientPhone,
+              templateName: pending.templateName,
+              templateVersion: pending.templateVersion,
+              language: pending.language,
+              scheduledAt: pending.scheduledAt,
+              status: 'PROCESSING',
+              attemptCount: 1,
+              leaseToken: randomUUID(),
+              leaseExpiresAt: new Date(
+                receiptTime.getTime() + 60000
+              ),
+            },
+          });
+        }
+
+        const processing = await processingFixture();
+
+        const event = {
+          event: 'messages.update',
+          instance: activeConnection.instanceName,
+          data: {
+            keyId: 'wamid.' + randomUUID(),
+            remoteJid:
+              pending.recipientPhone.slice(1) +
+              '@s.whatsapp.net',
+            fromMe: true,
+            status: 'READ',
+          },
+        };
+
+        async function receive(payload, extra = {}) {
+          return receipts.receiveWhatsAppWebhook(
+            db,
+            activationActor.arenaId,
+            token,
+            payload,
+            {
+              env: webhookEnv,
+              now: receiptTime,
+              ...extra,
+            }
+          );
+        }
+
+        const receiptWhere = {
+          arenaId: activationActor.arenaId,
+          providerMessageId: event.data.keyId,
+        };
+
+        // Webhook desabilitado por padrão.
+
+        await assert.rejects(
+          receive(event, { env }),
+          error => error.status === 404
+        );
+
+        // Token inválido.
+
+        await assert.rejects(
+          receipts.receiveWhatsAppWebhook(
+            db,
+            activationActor.arenaId,
+            'a'.repeat(64),
+            event,
+            { env: webhookEnv }
+          ),
+          error => error.status === 401
+        );
+
+        // Identidade de outra arena.
+
+        await assert.rejects(
+          receive({
+            ...event,
+            instance: 'alla-' + other.arenaId,
+          }),
+          error => error.status === 400
+        );
+
+        assert.equal(
+          await tx.whatsAppReceipt.count({
+            where: receiptWhere,
+          }),
+          0
+        );
+
+        // Destinatário incorreto.
+
+        const foreignPhone = await receive({
+          ...event,
+          data: {
+            ...event.data,
+            remoteJid: '5583988880000@s.whatsapp.net',
+          },
+        });
+
+        assert.equal(foreignPhone.ignored, true);
+
+        // Leitura chega antes da confirmação do envio.
+
+        const early = await receive(event);
+
+        assert.equal(early.recorded, true);
+
+        const duplicate = await receive(event);
+
+        assert.equal(duplicate.recorded, false);
+
+        const storedReceipt =
+          await tx.whatsAppReceipt.findFirstOrThrow({
+            where: receiptWhere,
+          });
+
+        assert.equal(storedReceipt.processedAt, null);
+
+        assert.equal(
+          storedReceipt.recipientPhoneHash,
+          webhook.whatsappPhoneHash(pending.recipientPhone)
+        );
+
+        const awaiting = await tx.whatsAppMessage.findUniqueOrThrow({
+          where: { id: processing.id },
+        });
+
+        assert.equal(awaiting.status, 'PROCESSING');
+
+        // Confirmação do envio reconcilia o recibo antecipado.
+
+        const acceptedTime = new Date(
+          receiptTime.getTime() + 1000
+        );
+
+        assert.equal(
+          await queue.finishWhatsAppClaim(
+            db,
+            processing,
+            {
+              status: 'ACCEPTED',
+              providerMessageId: event.data.keyId,
+            },
+            acceptedTime
+          ),
+          true
+        );
+
+        let reconciled =
+          await tx.whatsAppMessage.findUniqueOrThrow({
+            where: { id: processing.id },
+          });
+
+        assert.equal(reconciled.status, 'READ');
+        assert.ok(reconciled.acceptedAt);
+        assert.ok(reconciled.deliveredAt);
+        assert.ok(reconciled.readAt);
+
+        assert.equal(
+          reconciled.providerMessageId,
+          event.data.keyId
+        );
+
+        assert.equal(
+          await tx.whatsAppReceipt.count({
+            where: {
+              ...receiptWhere,
+              processedAt: { not: null },
+            },
+          }),
+          1
+        );
+
+        // Entrega ou falha posterior não rebaixa leitura.
+
+        for (const status of ['DELIVERED', 'FAILED']) {
+          await receive({
+            ...event,
+            data: {
+              ...event.data,
+              status,
+            },
+          });
+        }
+
+        reconciled =
+          await tx.whatsAppMessage.findUniqueOrThrow({
+            where: { id: processing.id },
+          });
+
+        assert.equal(reconciled.status, 'READ');
+        assert.equal(reconciled.lastErrorCode, null);
+
+        // Falha reportada preserva o identificador externo.
+
+        const second = await processingFixture();
+        const secondId = 'wamid.' + randomUUID();
+
+        await queue.finishWhatsAppClaim(
+          db,
+          second,
+          {
+            status: 'ACCEPTED',
+            providerMessageId: secondId,
+          },
+          acceptedTime
+        );
+
+        await receive({
+          ...event,
+          data: {
+            ...event.data,
+            keyId: secondId,
+            status: 'FAILED',
+          },
+        });
+
+        const failed = await tx.whatsAppMessage.findUniqueOrThrow({
+          where: { id: second.id },
+        });
+
+        assert.equal(failed.status, 'FAILED');
+        assert.equal(failed.providerMessageId, secondId);
+        assert.ok(failed.acceptedAt);
+
+        assert.equal(
+          failed.lastErrorCode,
+          'PROVIDER_REPORTED_FAILURE'
+        );
+
+        // Uma confirmação positiva posterior prevalece.
+
+        await receive({
+          ...event,
+          data: {
+            ...event.data,
+            keyId: secondId,
+            status: 'DELIVERED',
+          },
+        });
+
+        const delivered =
+          await tx.whatsAppMessage.findUniqueOrThrow({
+            where: { id: second.id },
+          });
+
+        assert.equal(delivered.status, 'DELIVERED');
+        assert.equal(delivered.lastErrorCode, null);
+
+        // Eventos desconhecidos não são vinculados
+        // automaticamente a cobranças ou mensagens.
+
+        const unknown = await receive({
+          ...event,
+          data: {
+            ...event.data,
+            keyId: 'wamid.' + randomUUID(),
+          },
+        });
+
+        assert.equal(unknown.ignored, true);
+      }
+
       const deactivated = await wa.saveWhatsAppActivation(
         db, activationActor, {
           expectedVersion: activated.version,

@@ -24,6 +24,7 @@ enum RoleKind {
 }
 
 model Arena {
+  whatsAppReceipts WhatsAppReceipt[]
   whatsAppTemplates WhatsAppTemplate[]
   whatsAppMessages  WhatsAppMessage[]
   whatsAppConnection WhatsAppConnection?
@@ -1592,6 +1593,7 @@ enum WhatsAppConsentStatus {
 }
 
 model WhatsAppConnection {
+  whatsAppReceipts WhatsAppReceipt[]
   creditWeekDay Int @default(1)
   reservationReminderDays Int @default(1)
   automationStartedAt DateTime? @db.Timestamptz(3)
@@ -1742,4 +1744,28 @@ model WhatsAppMessage {
   @@index([status, nextAttemptAt])
   @@index([arenaId, createdAt])
   @@index([arenaId, clientId])
+}
+
+
+enum WhatsAppReceiptStatus {
+  DELIVERED
+  READ
+  FAILED
+}
+
+model WhatsAppReceipt {
+  id                   String @id @default(uuid()) @db.Uuid
+  arenaId              String @db.Uuid
+  connectionId         String @db.Uuid
+  providerMessageId    String @db.VarChar(255)
+  recipientPhoneHash   String @db.VarChar(64)
+  status               WhatsAppReceiptStatus
+  receivedAt           DateTime @default(now()) @db.Timestamptz(3)
+  processedAt          DateTime? @db.Timestamptz(3)
+
+  arena Arena @relation(fields: [arenaId], references: [id], onDelete: Restrict)
+  connection WhatsAppConnection @relation(fields: [arenaId, connectionId], references: [arenaId, id], onDelete: Restrict)
+
+  @@unique([arenaId, connectionId, providerMessageId, recipientPhoneHash, status], map: "WhatsAppReceipt_event_key")
+  @@index([receivedAt], map: "WhatsAppReceipt_receivedAt_idx")
 }

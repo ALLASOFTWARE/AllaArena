@@ -1,3 +1,7 @@
+import {
+  createWhatsAppWebhookHandler,
+} from './routes/whatsappWebhookRoutes.js';
+
 import { createWhatsAppRouter } from './routes/whatsappRoutes.js';
 import { createLessonsRouter } from './routes/aulaRoutes.js';
 import { createAgendaRouter } from './routes/agendaRoutes.js';
@@ -151,6 +155,14 @@ export function createApp({
   app.use('/agenda', createAgendaRouter({ config, database }));
 
   app.use('/lessons', createLessonsRouter({ config, database }));
+
+  app.post(
+    '/whatsapp/webhooks/:arenaId',
+    createWhatsAppWebhookHandler({
+      database,
+      logger,
+    })
+  );
 
   app.use('/whatsapp', createWhatsAppRouter({
     config,

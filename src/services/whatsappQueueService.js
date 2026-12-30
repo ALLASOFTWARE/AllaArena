@@ -1,3 +1,8 @@
+import {
+  withWhatsAppReceiptLock,
+  reconcileWhatsAppReceipts,
+} from './whatsappReceiptService.js';
+
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -290,7 +295,8 @@ export async function finishWhatsAppClaim(
     }
   }
 
-  const result = await db.whatsAppMessage.updateMany({
+  const persist = async tx => {
+    const result = await tx.whatsAppMessage.updateMany({
     where: {
       id: claim.id,
       arenaId: claim.arenaId,
@@ -317,7 +323,20 @@ export async function finishWhatsAppClaim(
     },
   });
 
-  return result.count === 1;
+    if (accepted && result.count === 1) {
+      await reconcileWhatsAppReceipts(
+        tx, claim.arenaId, claim.id, now
+      );
+    }
+
+    return result.count === 1;
+  };
+
+  if (!accepted) return persist(db);
+
+  return Boolean(await withWhatsAppReceiptLock(
+    db, claim.arenaId, persist
+  ));
 }
 
 // Uma reserva expirada pode representar envio realizado
