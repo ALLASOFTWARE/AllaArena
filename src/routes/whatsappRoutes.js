@@ -15,6 +15,7 @@ import {
   saveWhatsAppNotificationPolicy,
   saveWhatsAppActivation,
   listWhatsAppMessages,
+  retryWhatsAppMessage,
 
   verifyWhatsAppConnection,
   listWhatsAppTemplates,
@@ -95,6 +96,15 @@ export function createWhatsAppRouter({ config, database }) {
       database, req.actor, req.query
     )
   ));
+
+  router.post('/messages/:id/retry', handle(async req => ({
+    message: await retryWhatsAppMessage(
+      database,
+      req.actor,
+      req.params.id,
+      req.body
+    ),
+  })));
 
   router.get('/templates', handle(async req => ({
     templates: await listWhatsAppTemplates(

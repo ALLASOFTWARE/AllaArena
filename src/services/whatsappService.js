@@ -1,4 +1,16 @@
 import {
+  isManualRetryCandidate,
+} from '../utils/whatsappRetry.js';
+
+import {
+  todayBrazil as whatsappRetryToday,
+} from '../utils/mensalidade.js';
+
+import {
+  withinWhatsAppWindow,
+} from './whatsappQueueService.js';
+
+import {
   parseNotificationPolicy,
 } from '../utils/whatsappNotifications.js';
 
@@ -1084,6 +1096,7 @@ export async function listWhatsAppMessages(
       sourceId: true,
       clientId: true,
       recipientPhone: true,
+      providerMessageId: true,
       templateName: true,
       language: true,
       occurrenceDate: true,
@@ -1118,13 +1131,207 @@ export async function listWhatsAppMessages(
     hasMore: rows.length > 50,
 
     messages: rows.slice(0, 50).map(row => {
-      const { recipientPhone, ...fields } = row;
+      const {
+        recipientPhone,
+        providerMessageId,
+        ...fields
+      } = row;
 
       return {
         ...fields,
+        retryCandidate: isManualRetryCandidate(row),
         recipientPhoneMasked:
           '+55 ••••• ' + recipientPhone.slice(-4),
       };
     }),
   };
+}
+
+export async function retryWhatsAppMessage(
+  db, actor, messageId, input, {
+    env = process.env,
+    now = new Date(),
+  } = {}
+) {
+  if (!isValidId(messageId)) {
+    fail(404, 'Mensagem não encontrada');
+  }
+
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Array.isArray(input) ||
+    Object.keys(input).length !== 2 ||
+    !Object.hasOwn(input, 'expectedAttemptCount') ||
+    !Object.hasOwn(input, 'reason') ||
+    !Number.isInteger(input.expectedAttemptCount) ||
+    input.expectedAttemptCount < 1 ||
+    typeof input.reason !== 'string' ||
+    input.reason.trim().length < 5 ||
+    input.reason.trim().length > 300 ||
+    /[\x00-\x1f\x7f]/.test(input.reason)
+  ) {
+    fail(400, 'Solicitação de reenvio inválida');
+  }
+
+  if (
+    !(now instanceof Date) ||
+    !Number.isFinite(now.getTime())
+  ) {
+    fail(400, 'Data inválida');
+  }
+
+  return withFinancialTransaction(
+    db, actor, ['whatsapp.manage'],
+    async (tx, context) => {
+      authorize(context, [
+        'whatsapp.manage',
+        'whatsapp.read',
+        'clients.read',
+      ]);
+
+      const message = await tx.whatsAppMessage.findFirst({
+        where: {
+          arenaId: actor.arenaId,
+          id: messageId,
+        },
+        include: {
+          connection: true,
+          template: true,
+          client: true,
+        },
+      });
+
+      if (!message) {
+        fail(404, 'Mensagem não encontrada');
+      }
+
+      if (
+        message.attemptCount !== input.expectedAttemptCount
+      ) {
+        fail(409, 'Mensagem alterada. Atualize os dados');
+      }
+
+      if (!isManualRetryCandidate(message)) {
+        fail(409, 'Mensagem não elegível para reenvio');
+      }
+
+      if (
+        env.WHATSAPP_DELIVERY_ENABLED !== 'true' ||
+        env.EVOLUTION_DELIVERY_HOMOLOGATED !== 'true'
+      ) {
+        fail(409, 'Envio WhatsApp ainda não homologado');
+      }
+
+      await requireOperationalSubscription(
+        tx, actor.arenaId
+      );
+
+      const connection = message.connection;
+
+      if (
+        !connection.active ||
+        !connection.automationEnabled ||
+        connection.status !== 'CONNECTED' ||
+        !connection.automationStartedAt ||
+        connection.automationStartedAt > now ||
+        message.createdAt < connection.automationStartedAt
+      ) {
+        fail(409, 'Automação WhatsApp indisponível');
+      }
+
+      if (
+        whatsappRetryToday(now).getTime() !==
+          message.occurrenceDate.getTime() ||
+        message.scheduledAt > now ||
+        !withinWhatsAppWindow(connection, now)
+      ) {
+        fail(409, 'Mensagem fora do período de envio');
+      }
+
+      const template = message.template;
+
+      if (
+        !template.enabled ||
+        template.version !== message.templateVersion ||
+        template.providerName !== message.templateName ||
+        template.language !== message.language
+      ) {
+        fail(409, 'Modelo da mensagem foi alterado');
+      }
+
+      const preference =
+        await tx.whatsAppPreference.findFirst({
+          where: {
+            arenaId: actor.arenaId,
+            clientId: message.clientId,
+          },
+        });
+
+      let phone = null;
+
+      try {
+        phone = normalizeWhatsAppPhone(
+          message.client.phone
+        );
+      } catch {
+        phone = null;
+      }
+
+      if (
+        !message.client.active ||
+        !preference?.enabled ||
+        preference.consentStatus !== 'GRANTED' ||
+        !preference.consentRecordedAt ||
+        !phone ||
+        phone !== preference.consentPhone ||
+        phone !== message.recipientPhone ||
+        (
+          message.kind === 'BIRTHDAY' &&
+          preference.birthdayConsentStatus !== 'GRANTED'
+        )
+      ) {
+        fail(409, 'Cliente sem consentimento válido');
+      }
+
+      const result = await tx.whatsAppMessage.updateMany({
+        where: {
+          arenaId: actor.arenaId,
+          id: message.id,
+          status: 'FAILED',
+          attemptCount: input.expectedAttemptCount,
+          providerMessageId: null,
+          acceptedAt: null,
+          lastErrorCode: message.lastErrorCode,
+        },
+        data: {
+          status: 'RETRY_WAIT',
+          nextAttemptAt: now,
+        },
+      });
+
+      if (result.count !== 1) {
+        fail(409, 'Mensagem alterada. Atualize os dados');
+      }
+
+      await auditFinancialOperation(
+        tx,
+        actor,
+        'UPDATE',
+        'WhatsAppMessage',
+        message.id,
+        'Reenvio WhatsApp: ' + input.reason.trim()
+      );
+
+      // Somente recoloca na fila. O worker verifica
+      // novamente a origem, consentimento e modelo.
+
+      return {
+        id: message.id,
+        status: 'RETRY_WAIT',
+        attemptCount: message.attemptCount,
+        nextAttemptAt: now,
+      };
+    }
+  );
 }

@@ -1,6 +1,7 @@
 // Textos da auditoria. Cada operação vira uma frase: quem, o que fez, em quê.
 
 const entities = {
+  WhatsAppMessage: 'uma mensagem do WhatsApp',
   WhatsAppTemplate: 'um modelo de mensagem do WhatsApp',
   Client: 'um cliente',
   AssociationPlan: 'um plano de associação',
@@ -50,6 +51,7 @@ const verbs = {
 
 // Operações que não ficam naturais com verbo e registro.
 const phrases = {
+  'UPDATE:WhatsAppMessage': 'solicitou uma nova tentativa de envio pelo WhatsApp',
   'CREATE:SalesOrder': 'abriu uma comanda ou venda',
   'DISCOUNT:SalesOrder': 'deu desconto em uma comanda ou venda',
   'CREATE:SalesOrderItem': 'lançou um item em uma comanda',
@@ -128,6 +130,7 @@ export const auditEntities = [
   ]],
   ['WhatsApp', [
     ['WhatsAppConnection', 'Configuração da conexão'],
+    ['WhatsAppMessage', 'Mensagens WhatsApp'],
     ['WhatsAppTemplate', 'Modelos de mensagens'],
     ['WhatsAppPreference', 'Consentimento e preferências'],
   ]],

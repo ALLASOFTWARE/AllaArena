@@ -2545,6 +2545,248 @@ test('WhatsApp: configuração, credenciais, isolamento e consentimento', async 
         assert.equal(unknown.ignored, true);
       }
 
+
+      // REENVIO MANUAL SEGURO
+
+      {
+        const retryTime = brazilScheduledAt(historyDate, 600);
+
+        // Relógio sintético para não depender do horário
+        // em que a suíte estiver sendo executada.
+
+        await tx.whatsAppConnection.update({
+          where: { arenaId: activationActor.arenaId },
+          data: {
+            automationStartedAt: new Date(
+              retryTime.getTime() - 3600000
+            ),
+          },
+        });
+
+        const source = await tx.whatsAppMessage.findUniqueOrThrow({
+          where: { id: historyMessage.id },
+        });
+
+        const retryMessage = await tx.whatsAppMessage.create({
+          data: {
+            arenaId: source.arenaId,
+            connectionId: source.connectionId,
+            clientId: source.clientId,
+            templateId: source.templateId,
+            sourceId: randomUUID(),
+            kind: source.kind,
+            occurrenceDate: source.occurrenceDate,
+            recipientPhone: source.recipientPhone,
+            templateName: source.templateName,
+            templateVersion: source.templateVersion,
+            language: source.language,
+            scheduledAt: source.scheduledAt,
+            status: 'FAILED',
+            attemptCount: 3,
+            lastErrorCode: 'PREPARATION_FAILED',
+            createdAt: new Date(
+              retryTime.getTime() - 60000
+            ),
+          },
+        });
+
+        const options = {
+          env: authorizedEnv,
+          now: retryTime,
+        };
+
+        const retryInput = {
+          expectedAttemptCount: 3,
+          reason: 'Falha temporária corrigida',
+        };
+
+        const retry = (input = retryInput, opts = options) =>
+          wa.retryWhatsAppMessage(
+            db,
+            activationActor,
+            retryMessage.id,
+            input,
+            opts
+          );
+
+        // Isolamento entre arenas.
+
+        await assert.rejects(
+          wa.retryWhatsAppMessage(
+            db,
+            other,
+            retryMessage.id,
+            retryInput,
+            options
+          ),
+          /Mensagem não encontrada/
+        );
+
+        // Motivo obrigatório.
+
+        await assert.rejects(
+          retry({ ...retryInput, reason: '' }),
+          /Solicitação de reenvio inválida/
+        );
+
+        // Proteção contra alteração concorrente.
+
+        await assert.rejects(
+          retry({
+            ...retryInput,
+            expectedAttemptCount: 2,
+          }),
+          /Mensagem alterada/
+        );
+
+        // Homologação obrigatória.
+
+        await assert.rejects(
+          retry(retryInput, { env, now: retryTime }),
+          /ainda não homologado/
+        );
+
+        // Lembrete não pode ser enviado em outro dia.
+
+        await assert.rejects(
+          retry(retryInput, {
+            ...options,
+            now: new Date(
+              retryTime.getTime() + 86400000
+            ),
+          }),
+          /fora do período de envio/
+        );
+
+        const retryHistory = await wa.listWhatsAppMessages(
+          db, activationActor, {
+            status: 'FAILED',
+            clientId: source.clientId,
+          }
+        );
+
+        const candidate = retryHistory.messages.find(
+          row => row.id === retryMessage.id
+        );
+
+        assert.equal(candidate.retryCandidate, true);
+        assert.equal(candidate.providerMessageId, undefined);
+
+        const retried = await retry();
+
+        assert.equal(retried.status, 'RETRY_WAIT');
+        assert.equal(retried.attemptCount, 3);
+
+        const storedRetry =
+          await tx.whatsAppMessage.findUniqueOrThrow({
+            where: { id: retryMessage.id },
+          });
+
+        assert.equal(storedRetry.status, 'RETRY_WAIT');
+        assert.equal(storedRetry.attemptCount, 3);
+
+        assert.equal(
+          storedRetry.nextAttemptAt.getTime(),
+          retryTime.getTime()
+        );
+
+        // Solicitação duplicada não cria novo envio.
+
+        await assert.rejects(
+          retry(),
+          /não elegível para reenvio/
+        );
+
+        assert.equal(await tx.auditEvent.count({
+          where: {
+            arenaId: activationActor.arenaId,
+            entity: 'WhatsAppMessage',
+            action: 'UPDATE',
+          },
+        }), 1);
+
+        // Simula a quarta tentativa encerrada sem envio.
+
+        await tx.whatsAppMessage.update({
+          where: { id: retryMessage.id },
+          data: {
+            status: 'FAILED',
+            attemptCount: 4,
+            nextAttemptAt: null,
+          },
+        });
+
+        await assert.rejects(
+          retry({
+            ...retryInput,
+            expectedAttemptCount: 4,
+          }),
+          /não elegível para reenvio/
+        );
+
+        // Resultado desconhecido nunca é reenfileirado.
+
+        await tx.whatsAppMessage.update({
+          where: { id: retryMessage.id },
+          data: {
+            status: 'UNKNOWN',
+            attemptCount: 3,
+            lastErrorCode: 'DELIVERY_RESULT_UNKNOWN',
+          },
+        });
+
+        await assert.rejects(
+          retry(),
+          /não elegível para reenvio/
+        );
+
+        // Falha reportada após aceite do provedor.
+
+        await tx.whatsAppMessage.update({
+          where: { id: retryMessage.id },
+          data: {
+            status: 'FAILED',
+            providerMessageId: 'wamid.' + randomUUID(),
+            acceptedAt: retryTime,
+            lastErrorCode: 'PROVIDER_REPORTED_FAILURE',
+          },
+        });
+
+        await assert.rejects(
+          retry(),
+          /não elegível para reenvio/
+        );
+
+        // Consentimento revogado antes da nova tentativa.
+
+        await tx.whatsAppMessage.update({
+          where: { id: retryMessage.id },
+          data: {
+            providerMessageId: null,
+            acceptedAt: null,
+            lastErrorCode: 'PREPARATION_FAILED',
+          },
+        });
+
+        const currentPreference =
+          await getWhatsAppPreference(
+            db, activationActor, source.clientId
+          );
+
+        await saveWhatsAppPreference(
+          db, activationActor, source.clientId, {
+            expectedVersion: currentPreference.version,
+            action: 'REVOKE',
+            consentSource: 'Revogação sintética',
+          }
+        );
+
+        await assert.rejects(
+          retry(),
+          /Cliente sem consentimento válido/
+        );
+      }
+
       const deactivated = await wa.saveWhatsAppActivation(
         db, activationActor, {
           expectedVersion: activated.version,

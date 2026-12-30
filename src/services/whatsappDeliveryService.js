@@ -1,4 +1,8 @@
 import {
+  safeRetryErrorCodes,
+} from '../utils/whatsappRetry.js';
+
+import {
   canReceiveWhatsApp,
   canReceiveWhatsAppBirthday,
   normalizeWhatsAppPhone,
@@ -206,7 +210,9 @@ function normalizeOutcome(outcome) {
   ) {
     return {
       status: outcome.status,
-      errorCode: outcome.errorCode,
+      errorCode: safeRetryErrorCodes.includes(outcome.errorCode)
+        ? 'PROVIDER_RESULT_NOT_RETRYABLE'
+        : outcome.errorCode,
     };
   }
 
