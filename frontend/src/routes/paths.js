@@ -11,6 +11,7 @@ export const arenaPaths = {
   receivables: '/contas-receber',
   payables: '/contas-pagar',
   reports: '/relatorios',
+  whatsapp: '/whatsapp',
   products: '/produtos',
   sales: '/comandas',
   associations: '/associacoes',
@@ -19,6 +20,11 @@ export const arenaPaths = {
 
 export function clientPath(id) {
   return arenaPaths.clientDetail.replace(':clientId', encodeURIComponent(id));
+}
+
+// Mensagens de um cliente no histórico do WhatsApp.
+export function clientMessagesPath(id) {
+  return `${arenaPaths.whatsapp}?aba=historico&cliente=${encodeURIComponent(id)}`;
 }
 
 export const platformPaths = {

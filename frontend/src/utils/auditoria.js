@@ -36,8 +36,6 @@ const entities = {
   Arena: 'as configurações da arena',
   WhatsAppConnection: 'a configuração do WhatsApp',
   WhatsAppPreference: 'a preferência de WhatsApp de um cliente',
-  WhatsAppConnection: 'a configuração do WhatsApp',
-  WhatsAppPreference: 'a preferência de WhatsApp de um cliente',
 };
 
 const verbs = {
@@ -132,10 +130,6 @@ export const auditEntities = [
     ['WhatsAppConnection', 'Configuração da conexão'],
     ['WhatsAppMessage', 'Mensagens WhatsApp'],
     ['WhatsAppTemplate', 'Modelos de mensagens'],
-    ['WhatsAppPreference', 'Consentimento e preferências'],
-  ]],
-  ['WhatsApp', [
-    ['WhatsAppConnection', 'Configuração da conexão'],
     ['WhatsAppPreference', 'Consentimento e preferências'],
   ]],
   ['Administração', [

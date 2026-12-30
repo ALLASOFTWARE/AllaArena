@@ -828,3 +828,21 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Envios reais e webhooks permanecem desabilitados por padrão.
 - Remuneração de professores continua adiada.
 - Aviso de depreciação do driver pg permanece como débito técnico.
+
+### 30/12/2026 — Módulo 08: interface do WhatsApp
+
+- Nova área WhatsApp (`/whatsapp`), no grupo Administração do menu, com as abas Conexão, Avisos, Modelos e Histórico. Contrato em docs/api-whatsapp.md.
+- Aparece só para Proprietário e Administrador com `whatsapp.read`; o Histórico pede também `clients.read`. Alterações, reenvio e consentimento seguem as permissões efetivas de cada rota.
+- Conexão: mostra separadamente dados salvos, conexão verificada e envio automático. A chave não volta a aparecer, não é guardada no navegador e só é enviada quando preenchida.
+- Avisos: antecedência e atraso de mensalidades, dia do fiado, lembrete de reserva e horários, com a situação do modelo de cada aviso.
+- Modelos: os oito tipos, com nome, idioma, variáveis na ordem do modelo e ativação. A tela informa que não cria nem aprova modelos na Meta.
+- Histórico: filtros por situação, tipo e cliente, paginação e detalhes. "Reenviar" só aparece com `retryCandidate` e pede motivo.
+- Ficha do cliente: autorização geral, avisos ligados ou desligados e autorização específica de aniversário. A origem é sempre escrita e a autorização é confirmada à mão; nada é marcado previamente.
+- Conflito de versão (409): a tela busca os dados atuais, mostra o que está salvo e mantém o que foi preenchido.
+- Perfis e permissões passou a listar `whatsapp.read` e `whatsapp.manage`, que não apareciam na tela.
+- Auditoria: a área WhatsApp aparecia duas vezes no filtro; a repetição saiu.
+- Backend, regras financeiras, schema, migrations, permissões do servidor e dependências sem alteração.
+- Validação: 297 testes da suíte geral aprovados, 13 deles novos; teste de integração do módulo WhatsApp e build aprovados; fluxo completo no navegador (celular e computador) com backend e PostgreSQL isolados, dados fictícios e Evolution API inacessível.
+- Envios externos continuam desligados. "Ligar envio" usa a rota existente, e o servidor recusa enquanto não houver homologação. Nenhuma credencial real foi usada.
+- `tests/browser-smoke.integration.js` já estava desatualizado e não foi executado.
+- Pendente: homologação da Laura, teste em aparelho físico e homologação real da Evolution API.

@@ -63,6 +63,8 @@ export const permissionLabel = {
   'courts.manage': 'Cadastrar e gerenciar quadras',
   'reservations.read': 'Consultar agenda de quadras',
   'reservations.manage': 'Gerenciar reservas e horários',
+  'whatsapp.read': 'Consultar WhatsApp',
+  'whatsapp.manage': 'Configurar WhatsApp, autorizações e reenvios',
 };
 
 export function hasPermission(user, permission) {
@@ -71,6 +73,7 @@ export function hasPermission(user, permission) {
 
 // Áreas do sistema, na ordem do menu. `menu` é a permissão que faz a área
 // aparecer no menu (basta uma); as mesmas condições estão em ArenaPanel.jsx.
+// `note` avisa quando o servidor também limita a área pelo perfil.
 export const permissionGroups = [
   {
     label: 'Comandas e vendas',
@@ -119,6 +122,12 @@ export const permissionGroups = [
       'payables.read', 'payables.create', 'payables.update', 'payables.cancel', 'payables.pay',
       'payables.reverse', 'expenses.categories.manage', 'expenses.recurring.manage',
     ],
+  },
+  {
+    label: 'WhatsApp',
+    menu: ['whatsapp.read'],
+    note: 'Só vale para Proprietário e Administrador.',
+    permissions: ['whatsapp.read', 'whatsapp.manage'],
   },
   {
     label: 'Administração',
