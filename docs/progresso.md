@@ -806,3 +806,25 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Os arquivos são gerados no navegador com os dados já carregados (`utils/relatorioDocumento.js`, `arquivoPdf.js` e `arquivoExcel.js`). Sem biblioteca nova.
 - No PDF, caracteres fora do alfabeto latino, como emojis, aparecem como "?".
 - As rotas CSV do backend continuam existindo, sem uso pela tela. Regras, API, banco, permissões e dependências sem alteração.
+
+
+### 29/12/2026 — Módulo 08: backend WhatsApp
+
+- Configuração por arena e proteção criptográfica das credenciais.
+- Verificação da conexão Evolution API e modalidade oficial.
+- Consentimento geral e consentimento específico para aniversários.
+- Oito modelos de notificações configuráveis.
+- Lembretes de mensalidades, fiado, reservas e recebimentos.
+- Aniversários opcionais.
+- Fila assíncrona com deduplicação e tentativas seguras.
+- Ativação, histórico, webhooks autenticados e reconciliação.
+- Reenvio manual restrito a falhas anteriores ao envio e auditado.
+- Seis migrations aplicadas e validadas no banco de testes.
+- 284 testes da suíte geral aprovados.
+- Teste de integração do módulo WhatsApp aprovado.
+- Contrato de integração registrado em docs/api-whatsapp.md.
+- Backend funcional concluído no ambiente de testes.
+- Frontend, homologação real da Evolution API e infraestrutura pendentes.
+- Envios reais e webhooks permanecem desabilitados por padrão.
+- Remuneração de professores continua adiada.
+- Aviso de depreciação do driver pg permanece como débito técnico.

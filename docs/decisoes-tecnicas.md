@@ -410,3 +410,20 @@ Uma comanda pode ser aberta com cliente cadastrado, nome avulso ou sem identific
 - Day Use não implica ocupação automática de quadras.
 - Não calcular percentual de ocupação sem horários operacionais.
 - Exportação CSV reutiliza os filtros e permissões das APIs.
+
+
+### Módulo 08 — Implementação e limites operacionais
+
+- A implementação preserva Evolution API como integração escolhida na SPEC.
+- O adaptador utiliza o modo oficial WHATSAPP-BUSINESS, com versão candidata 2.4.0, sujeita à homologação da instalação real.
+- Não há substituição automática por Baileys nem conexão por QR fora da modalidade oficial prevista.
+- Modelos são cadastrados localmente e devem estar aprovados no provedor antes dos envios.
+- O consentimento é individual, vinculado ao telefone autorizado; aniversários exigem autorização adicional.
+- A automação é isolada do processamento financeiro.
+- Resultados externos desconhecidos são preservados sem reenvio automático.
+- São admitidas até três tentativas automáticas e reenvio manual seguro até o limite total de quatro.
+- Webhooks utilizam autorização por arena, deduplicação e reconciliação por identificador externo.
+- As chaves e os segredos permanecem no servidor.
+- A infraestrutura, a instalação real, a licença, a retenção de dados e a homologação externa continuam pendentes.
+- Os bloqueios globais de entrega e recebimento de webhooks permanecem desabilitados.
+- A documentação técnica não substitui nem altera unilateralmente a SPEC de Alan.
