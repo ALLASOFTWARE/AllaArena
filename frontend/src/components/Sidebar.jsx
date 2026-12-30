@@ -24,6 +24,7 @@ import {
   ShoppingBag,
   Volleyball,
   ChartColumn,
+  MessageCircle,
 } from 'lucide-react';
 
 import BrandLogo from './BrandLogo.jsx';
@@ -33,6 +34,7 @@ export function getMenuIcon(item) {
   const label = item.label.toLowerCase();
   if (item.id === 'lessons') return GraduationCap;
   if (item.id === 'reports') return ChartColumn;
+  if (item.id === 'whatsapp') return MessageCircle;
 
   if (label.includes('visão')) return LayoutDashboard;
   if (label.includes('assinatura')) return CreditCard;

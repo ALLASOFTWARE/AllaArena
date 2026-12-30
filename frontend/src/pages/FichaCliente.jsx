@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, Pencil, Plus, RefreshCw, Wallet } from 'lucide-
 
 import { arenaPaths } from '../routes/paths.js';
 import { hasPermission } from '../utils/permissoes.js';
+import { whatsappAccess } from '../utils/whatsapp.js';
 import {
   chargeCategoryLabel, formatCurrency, formatDateOnly, financialError, moneyToDecimal,
 } from '../utils/financeiro.js';
@@ -21,6 +22,7 @@ import DetalhesCobranca from '../components/financeiro/DetalhesCobranca.jsx';
 import HistoricoRecebimentos from '../components/financeiro/HistoricoRecebimentos.jsx';
 import ReceberCobranca, { readPendingPayment } from '../components/financeiro/ReceberCobranca.jsx';
 import ModalFinanceiro from '../components/financeiro/ModalFinanceiro.jsx';
+import PreferenciaWhatsApp from '../components/whatsapp/PreferenciaWhatsApp.jsx';
 import ListaContas, { BarraSelecao, FiltroSituacao } from '../components/financeiro/ListaContas.jsx';
 
 import '../components/financeiro/financeiro.css';
@@ -95,6 +97,7 @@ function ResumoCliente({ client, summary, loading, error, onEditLimit, canWrite,
 
 export default function FichaCliente({ clientId, user, csrf }) {
   const canWrite = hasPermission(user, 'clients.write');
+  const whatsapp = whatsappAccess(user);
   const canReadCharges = hasPermission(user, 'charges.read');
   const canCreate = canReadCharges && hasPermission(user, 'charges.create');
   const canCancel = canReadCharges && hasPermission(user, 'charges.cancel');
@@ -463,6 +466,10 @@ export default function FichaCliente({ clientId, user, csrf }) {
               )}
             </details>
           </div>
+
+          {whatsapp.preference && (
+            <PreferenciaWhatsApp client={client} csrf={csrf} canEdit={whatsapp.editPreference} refreshKey={revision} />
+          )}
 
           {message && <div className={`financial-feedback ${message.type}`} role="status">{message.text}</div>}
 

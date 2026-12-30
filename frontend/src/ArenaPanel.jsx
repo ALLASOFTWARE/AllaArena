@@ -37,6 +37,7 @@ import { arenaPaths } from './routes/paths.js';
 const Agenda = React.lazy(() => import('./pages/Agenda.jsx'));
 import { hasPermission } from './utils/permissoes.js';
 import { reportTabs } from './utils/relatorios.js';
+import { whatsappTabs } from './utils/whatsapp.js';
 
 // Organização do menu. Itens sem permissão já foram removidos da lista.
 // Grupos com collapsible ficam recolhidos até serem abertos ou visitados.
@@ -49,7 +50,7 @@ const menuGroups = [
   { label: 'Financeiro', ids: ['cash', 'receivables', 'payables', 'reports'] },
   {
     label: 'Administração',
-    ids: ['users', 'permissions', 'audit', 'settings'],
+    ids: ['whatsapp', 'users', 'permissions', 'audit', 'settings'],
     collapsible: true,
   },
 ];
@@ -72,6 +73,7 @@ const quickAccess = [
 
 const Aulas = React.lazy(() => import('./pages/Aulas.jsx'));
 const Relatorios = React.lazy(() => import('./pages/Relatorios.jsx'));
+const WhatsApp = React.lazy(() => import('./pages/WhatsApp.jsx'));
 
 export function ArenaPanel({
   user,
@@ -221,6 +223,14 @@ export function ArenaPanel({
             description: 'Gerencie produtos, categorias e movimentações.',
           },
         ]
+      : []),
+
+    ...(whatsappTabs(user).length
+      ? [{
+          id: 'whatsapp',
+          label: 'WhatsApp',
+          description: 'Configure a conexão, os avisos e os modelos, e consulte as mensagens.',
+        }]
       : []),
 
     ...(canReadUsers
@@ -461,6 +471,14 @@ export function ArenaPanel({
         <PermissaoRoute user={user} permission="products.read">
           <Produtos key={sessionKey} user={user} csrf={csrf} />
         </PermissaoRoute>
+      )}
+
+      {/* WhatsApp: o servidor também limita o acesso pelo perfil */}
+
+      {currentPage === 'whatsapp' && (
+        <React.Suspense fallback={<p>Carregando WhatsApp...</p>}>
+          <WhatsApp key={sessionKey} user={user} csrf={csrf} />
+        </React.Suspense>
       )}
 
       {/* Usuários */}

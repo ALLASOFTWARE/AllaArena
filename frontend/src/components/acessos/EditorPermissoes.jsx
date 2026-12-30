@@ -61,6 +61,7 @@ export default function EditorPermissoes({ selected, onChange, readOnly = false,
                   );
                 })}
               </ul>
+              {group.note && <p className="access-note">{group.note}</p>}
               {missingMenuPermission(group, selected) && (
                 <p className="access-warning">
                   Sem “{permissionLabel[group.menu[0]]}”, esta área não aparece no menu.
