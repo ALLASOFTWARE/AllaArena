@@ -846,3 +846,13 @@ Pacote módulo 05.1 integra schema, migration aditiva, API e testes. Nenhuma mig
 - Envios externos continuam desligados. "Ligar envio" usa a rota existente, e o servidor recusa enquanto não houver homologação. Nenhuma credencial real foi usada.
 - `tests/browser-smoke.integration.js` já estava desatualizado e não foi executado.
 - Pendente: homologação da Laura, teste em aparelho físico e homologação real da Evolution API.
+
+### 02/01/2027 — Nova marca do Alla Arena
+
+- Logo aprovado por Laura aplicado no menu (aberto, recolhido e celular) e no login. O símbolo e as letras seguem os arquivos oficiais da ALLA.
+- Arquivos do logo em `frontend/src/assets/brand/`; favicon em `frontend/public/favicon.svg` e `frontend/public/favicon.ico`.
+- Ícones prontos para o módulo 09 (PWA) em `frontend/public/icons/`: `icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png` e `apple-touch-icon.png` (180 × 180). Ainda não estão ligados a nenhum manifest; manifest, service worker e a tag `apple-touch-icon` ficam para a etapa do PWA.
+- Cores do logo: #14243B, #F58220 em fundo escuro e #E0670B em fundo claro. Os tokens da interface não mudaram.
+- A frase "Gestão inteligente" saiu do menu e continua no rodapé do login.
+- Backend, schema, permissões e dependências sem alteração.
+- Validação: build aprovado e telas conferidas no navegador (1366 e 390 px) com API simulada. A suíte do backend não foi executada, porque nada do backend mudou.

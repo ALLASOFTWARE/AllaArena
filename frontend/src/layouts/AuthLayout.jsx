@@ -1,16 +1,15 @@
 
 import React from 'react';
 
+import logoFundoClaro from '../assets/brand/logo-principal-fundo-claro.svg';
+import logoFundoEscuro from '../assets/brand/logo-principal-fundo-escuro.svg';
+
 export default function AuthLayout({ children }) {
   return (
     <div className="auth-layout">
       <aside className="auth-brand-panel">
         <div className="auth-brand">
-          <div className="brand-symbol">A</div>
-
-          <div className="brand-name">
-            alla<span>arena</span>
-          </div>
+          <img src={logoFundoEscuro} alt="Alla Arena" />
         </div>
 
         <div className="auth-presentation">
@@ -42,7 +41,7 @@ export default function AuthLayout({ children }) {
         <div className="auth-form-container">
 
           <div className="auth-mobile-brand">
-            alla<span>arena</span>
+            <img src={logoFundoClaro} alt="Alla Arena" />
           </div>
 
           {children}
