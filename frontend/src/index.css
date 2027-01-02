@@ -368,34 +368,15 @@ hr {
   padding: 28px 22px;
 }
 
-.brand-symbol {
-  display: grid;
-  place-items: center;
-  width: 40px;
+.brand-symbol,
+.brand-copy {
+  display: block;
+  width: auto;
   height: 40px;
+}
+
+.brand-symbol {
   flex-shrink: 0;
-  border-radius: 10px;
-  background: var(--brand);
-  color: var(--on-brand);
-  font-size: 24px;
-  font-weight: 800;
-}
-
-.brand-name {
-  color: white;
-  font-size: 24px;
-  font-weight: 750;
-  letter-spacing: -1.2px;
-}
-
-.brand-name span {
-  color: var(--brand);
-}
-
-.brand-description {
-  color: var(--primary-light);
-  font-size: 12px;
-  letter-spacing: 0.5px;
 }
 
 /* Identificação do ambiente */
@@ -731,10 +712,10 @@ hr {
   pointer-events: none;
 }
 
-.auth-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.auth-brand img {
+  display: block;
+  width: 224px;
+  height: auto;
 }
 
 .auth-presentation {
@@ -984,14 +965,12 @@ hr {
   .auth-mobile-brand {
     display: block;
     margin-bottom: 40px;
-    color: var(--sidebar);
-    font-size: 30px;
-    font-weight: 800;
-    letter-spacing: -1.5px;
   }
 
-  .auth-mobile-brand span {
-    color: var(--brand-text);
+  .auth-mobile-brand img {
+    display: block;
+    width: 196px;
+    height: auto;
   }
 }
 
@@ -1078,11 +1057,6 @@ hr {
 
 .sidebar-brand {
   min-height: 94px;
-}
-
-.brand-copy {
-  min-width: 0;
-  white-space: nowrap;
 }
 
 .sidebar-context {
@@ -1279,10 +1253,6 @@ hr {
   .sidebar-brand {
     padding: 24px 16px;
     gap: 9px;
-  }
-
-  .sidebar-brand .brand-name {
-    font-size: 21px;
   }
 
   .page-heading h1 {
